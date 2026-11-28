@@ -122,6 +122,19 @@ The main implemented results are:
   separate result. Coverage requires observation and a representative for
   each required macro action. The target allows arbitrary shared latent
   dependence with no hidden-alphabet or rational-denominator cutoff.
+  Conversely, exact coarse experimental laws constrain fine response
+  tables. Fine interventional and shared-unit multiworld queries have
+  certified infeasibility or attained bounds, with undefined conditional
+  evidence reported separately. Rational row-span membership characterizes
+  uniform identification over the full simplex. Fixed datasets can
+  identify extra queries on their feasible face. For finite feed-forward
+  contexts with exposed shared sources, supported tests of joint boundary
+  transcripts characterize replacement, including plans that reuse a unit.
+  The pointwise stabilizer of the retained rows and query responses gives
+  orbit-mass bounds and witnesses. Conditional tests retain both numerator
+  and evidence mass. The current reduction still enumerates all tables.
+  A finite scale search minimizes declared cost subject to experiment
+  coverage, exact compatibility and query-width requirements.
   These results do not establish a general renormalization-group flow or
   a physical length scale.
 - Three nested support-aware relations on finite SCMs. Observational
@@ -246,11 +259,15 @@ The main implemented results are:
   Supplied finite group actions coherently relabel hypotheses, graph and
   value labels, latent inputs and interventions. Local mechanism and prior
   transport give equivariance of every interventional event law. Invariant
-  complexity weights preserve invariant priors. Transforming the data and
-  hypotheses together transports the posterior, even when a fixed dataset
-  breaks symmetry. A class-level prior can be split uniformly among its
-  declared encodings, preserving the entire class law. Aggregation commutes
-  with updating when likelihoods depend only on the class.
+  complexity weights preserve invariant priors. Relabelling actual IID
+  cohorts transports their complete histograms, likelihoods and posterior,
+  including exhausted evidence. Reusing the prior requires prior invariance.
+  Dense structural costs respect vertex and separate latent relabellings.
+  Rational-law costs on a declared alphabet score reduced singleton masses
+  and respect relabelling, equivalent fractions and repeated atoms.
+  Complexity can reweight classes before their masses are split uniformly
+  among declared encodings. Aggregation commutes with updating when
+  likelihoods depend only on the class.
 - A declared finite family of hard interventions (set some coordinates
   to a value; empty `do` is observation), optionally the host's full
   finite list with an explicit cap on number of targets, can be searched
