@@ -7,6 +7,7 @@ import Thesis.CausalTransport.CausalAbstractionInverse
 import Thesis.CausalTransport.CausalAbstractionInverseConditional
 import Thesis.CausalTransport.CausalAbstractionRowSpan
 import Thesis.CausalTransport.CausalScaleSelection
+import Thesis.CausalTransport.LedgerScaleSelection
 import Thesis.CausalTransport.ResponseOrbitReduction
 import Thesis.CausalTransport.CausalAbstractionOrbits
 import Thesis.CausalTransport.LocalSCMReplacement
