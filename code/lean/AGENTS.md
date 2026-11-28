@@ -225,8 +225,13 @@ The main implemented results are:
   control states. Setup and cleanup change only unspecified counters.
   Encoding followed by decoding recovers the literal original word and both
   concrete markings (`Thesis.Examples.PetriExactEndpoints`). The reduction
-  requires a separate exact-reachability solver. Token-balance equations
-  can be feasible while no execution reaches the requested marking.
+  requires a separate exact-reachability solver. For finite sequences of
+  controlled segments, characteristic equations retain token balance,
+  control flow and exact guards on joining transitions. Every run gives a
+  natural solution. Infeasibility refutes all runs, and arithmetic count
+  bounds apply to actual occurrences. Feasible equations and successful
+  coverability can coexist with failure of exact reachability
+  (`Thesis.Examples.PetriCharacteristic`).
 - Exact undefined/zero/positive support analysis for the current formula and
   guard languages, finite causal support-profile coverage, and checked bounded
   proof enumeration and formula selection. A supplied checked query trace
