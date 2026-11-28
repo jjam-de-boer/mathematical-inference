@@ -20,7 +20,7 @@ variable {places states transitions : Nat}
 def occurrences (word : List (Fin transitions)) (edge : Fin transitions) : Nat :=
   word.countP (fun actual => decide (actual = edge))
 
-private theorem occurrences_cons (edge : Fin transitions) (rest : List (Fin transitions)) :
+theorem occurrences_cons (edge : Fin transitions) (rest : List (Fin transitions)) :
     occurrences (edge :: rest) = fun other => occurrences rest other + if other = edge then 1 else 0 := by
   funext other
   simp only [occurrences, List.countP_cons, decide_eq_true_eq]

@@ -62,6 +62,7 @@ import Thesis.Causality.PetriWordCompletion
 import Thesis.Causality.PetriControlWordCompletion
 import Thesis.Causality.PetriExactEndpointReduction
 import Thesis.Causality.PetriCharacteristicAnalysis
+import Thesis.Causality.PetriBoundedRefinement
 import Thesis.Causality.PetriReversal
 import Thesis.Causality.CoordinateBoxes
 import Thesis.Causality.CoordinateBoxScan
@@ -233,6 +234,12 @@ supplies a solution. Arithmetic infeasibility rules out all runs, and
 arithmetic coordinate bounds constrain their actual counts. Specified
 bridges retain their full firing guards. Interior firing order still
 requires a separate argument.
+
+`PetriBoundedRefinement` splits a segment around a selected set of
+literal edges. The removed occurrences become real bridges in their
+original order. Both directions retain concrete runs, and a proved
+occurrence bound gives a finite family of branches that the caller can
+construct individually.
 
 `CoordinateBoxScan` and `PetriCoverabilityScan` check finite supplied lists
 with exact success and failure statements. Hits retain literal box contexts
