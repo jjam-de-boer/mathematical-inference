@@ -133,6 +133,7 @@ import Thesis.Examples.PetriPartialCoverability
 import Thesis.Examples.PetriControlWordCompletion
 import Thesis.Examples.PetriExactEndpoints
 import Thesis.Examples.PetriCharacteristic
+import Thesis.Examples.PetriBoundedRefinement
 import Thesis.Examples.PetriControlPumping
 import Thesis.Examples.IntegerFeasibility
 import Thesis.Examples.IntegerCarryLoops
