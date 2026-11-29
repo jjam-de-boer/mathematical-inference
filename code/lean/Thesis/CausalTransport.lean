@@ -153,6 +153,7 @@ import Thesis.CausalTransport.CataloguePartition
 import Thesis.CausalTransport.LatentRootNativeModel
 import Thesis.CausalTransport.LatentRootNativeEvaluation
 import Thesis.CausalTransport.CliqueRootNative
+import Thesis.CausalTransport.CliqueDistrictNative
 import Thesis.CausalTransport.ProjectedHiddenDAGModels
 import Thesis.CausalTransport.ProjectionTemplateRepresentation
 import Thesis.CausalTransport.SharedResponseNative
@@ -466,6 +467,11 @@ The `HiddenDAG*Representation` and `ProjectionTemplateRepresentation`
 constructions give finite structural representatives preserving the whole
 observed law and the stated finite target family. Structural cardinality
 bounds and rational denominator bounds are separate parameters.
+
+`CliqueDistrictNative` represents any projected hidden DAG with clique
+districts by independent district response laws. The construction keeps
+all hard-intervention event masses. District-local equations on
+consecutive prefix masses characterize fitting the full observed law.
 
 `BinaryBowBounds`, `BinaryBowAttainable` and `BinaryInstrumental.Attainable`
 expose exact bounds, identification and attainable-set results. The
