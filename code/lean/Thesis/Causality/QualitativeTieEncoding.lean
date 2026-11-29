@@ -1,5 +1,6 @@
 import Thesis.Causality.QualitativeTies
-import Thesis.Probability.FiniteBinaryEncoding
+import Thesis.Probability.BitStreamFields
+import Thesis.Probability.CountedList
 
 namespace Thesis.Causality.QualitativeTies
 open Probability FiniteBinaryEncoding
@@ -110,5 +111,365 @@ theorem ExplicitInstance.encode_length (problem : ExplicitInstance) : problem.en
   rw [h₁, h₂, sum_constant, sum_constant]
   simp only [problem.parentCount]
   omega
+
+open BitStream
+
+/-!
+# Parsing the declared graph and ties
+
+Name fields are checked against the supplied alphabet. A missing parent
+or an observational regime has one specified padding pattern. The parser
+checks it as data. The graph checks below audit every declared vertex and
+exclude loops, children of children, and branching. Only these checks
+turn unchecked parent entries into an explicit instance.
+-/
+
+private def parentCodec (count : Nat) : Codec (Option (Fin count)) :=
+  ((Codec.fixed (padName count)).sum (nameCodec count)).relabel
+    (fun entry => match entry with | .inl () => none | .inr node => some node)
+    (fun entry => match entry with | none => .inl () | some node => .inr node)
+    (by intro entry; cases entry <;> rfl)
+    (by intro entry; cases entry with | inl u => cases u; rfl | inr i => rfl)
+
+private theorem parentCodec_encode {count : Nat} (entry : Option (Fin count)) :
+    (parentCodec count).encode entry = parentBits entry := by cases entry <;> rfl
+
+private def experimentCodec (count : Nat) : Codec (Experiment count) :=
+  ((Codec.fixed (false :: padName count)).sum (Codec.bit.product (nameCodec count))).relabel
+    (fun entry => match entry with | .inl () => .observe | .inr (value, node) => .set node value)
+    (fun entry => match entry with | .observe => .inl () | .set node value => .inr (value, node))
+    (by intro entry; cases entry <;> rfl)
+    (by intro entry; cases entry with | inl u => cases u; rfl | inr i => rfl)
+
+private theorem experimentCodec_encode {count : Nat} (entry : Experiment count) :
+    (experimentCodec count).encode entry = experimentBits entry := by cases entry <;> rfl
+
+private def literalCodec (count : Nat) : Codec (Literal count) :=
+  (Codec.bit.product (nameCodec count)).relabel
+    (fun (value, node) => ⟨node, value⟩) (fun event => (event.value, event.node))
+    (fun _ => rfl) (fun _ => rfl)
+
+private def tieCodec (count : Nat) : Codec (Tie count) :=
+  ((experimentCodec count).product (literalCodec count)).product (literalCodec count)
+    |>.relabel (fun ((experiment, left), right) => ⟨experiment, left, right⟩)
+      (fun tie => ((tie.experiment, tie.left), tie.right)) (fun _ => rfl) (fun _ => rfl)
+
+private theorem tieCodec_encode {count : Nat} (tie : Tie count) :
+    (tieCodec count).encode tie = tieBits tie := by
+  change ((experimentCodec count).encode tie.experiment ++ literalBits tie.left) ++ literalBits tie.right = _
+  rw [experimentCodec_encode]
+  rfl
+
+abbrev ExplicitFields := Σ count : Nat, List (Option (Fin count)) × List (Tie count)
+
+private def fieldsCodec : Codec ExplicitFields :=
+  Codec.unary.sigma fun count => (parentCodec count).sequence.product (tieCodec count).sequence
+
+private def ExplicitInstance.fields (problem : ExplicitInstance) : ExplicitFields :=
+  ⟨problem.count, (problem.parents, problem.ties)⟩
+
+private theorem ExplicitInstance.fields_encode (problem : ExplicitInstance) :
+    fieldsCodec.encode problem.fields = problem.encode := by
+  change (List.replicate problem.count true ++ [false]) ++
+    (sequence (parentCodec problem.count).encode problem.parents ++
+      sequence (tieCodec problem.count).encode problem.ties) = _
+  have parentSame : (parentCodec problem.count).encode = parentBits := funext parentCodec_encode
+  have tieSame : (tieCodec problem.count).encode = tieBits := funext tieCodec_encode
+  rw [parentSame, tieSame, List.append_assoc]
+  rfl
+
+private def checkParent (parent : Fin n → Option (Fin n)) (child : Fin n) : Bool :=
+  match parent child with
+  | none => true
+  | some source =>
+    decide (source.val < child.val) && decide (parent source = none) &&
+      (List.finRange n).all fun other => decide (parent other = some source → other = child)
+
+private theorem checkedParent {parent : Fin n → Option (Fin n)} {child source : Fin n}
+    (checked : checkParent parent child = true) (found : parent child = some source) :
+    source.val < child.val ∧ parent source = none ∧ ∀ other, parent other = some source → other = child := by
+  simp only [checkParent, found, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at checked
+  exact ⟨checked.1.1, checked.1.2, fun other => checked.2 other (List.mem_finRange other)⟩
+
+private def readParent (entries : List (Option (Fin n))) (length : entries.length = n)
+    (index : Fin n) : Counted (Option (Fin n)) :=
+  Counted.get entries ⟨index.val, length.symm ▸ index.isLt⟩
+
+private theorem readParent_value (entries : List (Option (Fin n))) (length : entries.length = n) (index : Fin n) :
+    (readParent entries length index).value = parentAt entries length index :=
+  Counted.get_value ..
+
+private theorem readParent_visits (entries : List (Option (Fin n))) (length : entries.length = n) (index : Fin n) :
+    (readParent entries length index).visits ≤ n := by
+  unfold readParent
+  rw [Counted.get_visits]
+  exact index.isLt
+
+private def checkParentCounted (parent : Fin n → Counted (Option (Fin n))) (vertices : List (Fin n))
+    (child : Fin n) : Counted Bool :=
+  let lookup := parent child
+  match lookup.value with
+  | none => ⟨true, lookup.visits + 1⟩
+  | some source =>
+    let root := parent source
+    let unique := Counted.all (fun other =>
+      let assigned := parent other
+      ⟨decide (assigned.value = some source → other = child), assigned.visits + 4⟩) vertices
+    ⟨decide (source.val < child.val) && decide (root.value = none) && unique.value,
+      lookup.visits + root.visits + unique.visits + 6⟩
+
+private theorem checkParentCounted_value (parent : Fin n → Counted (Option (Fin n))) (child : Fin n) :
+    (checkParentCounted parent (List.finRange n) child).value = checkParent (fun i => (parent i).value) child := by
+  cases found : (parent child).value <;> simp only [checkParentCounted, checkParent, found, Counted.all_value]
+
+private theorem checkParentCounted_visits (parent : Fin n → Counted (Option (Fin n))) (child : Fin n)
+    (lookups : ∀ i, (parent i).visits ≤ n) :
+    (checkParentCounted parent (List.finRange n) child).visits ≤ 2 * n + n * (n + 6) + 7 := by
+  have first := lookups child
+  cases found : (parent child).value with
+  | none => simp only [checkParentCounted, found]; omega
+  | some source =>
+    have root := lookups source
+    have unique := Counted.all_visits (fun other : Fin n =>
+      let assigned := parent other
+      ⟨decide (assigned.value = some source → other = child), assigned.visits + 4⟩)
+        (List.finRange n) (n + 4) (fun other _ => Nat.add_le_add_right (lookups other) 4)
+    simp only [List.length_finRange, show n + 4 + 2 = n + 6 by omega] at unique
+    simp only [checkParentCounted, found]
+    omega
+
+private def validateCounted (data : ExplicitFields) : Counted (Option ExplicitInstance) :=
+  let size := Counted.length data.2.1
+  if same : size.value = data.1 then
+    let length := (Counted.length_value _).symm.trans same
+    let parent := readParent data.2.1 length
+    let vertices := List.finRange data.1
+    let checks := Counted.all (checkParentCounted parent vertices) vertices
+    if checked : checks.value = true then
+      have oldCheck : vertices.all (checkParent (parentAt data.2.1 length)) = true := by
+        have projected : checks.value = vertices.all (checkParent (parentAt data.2.1 length)) := by
+          rw [Counted.all_value]
+          have one : (fun child => (checkParentCounted parent vertices child).value) =
+              checkParent (parentAt data.2.1 length) := by
+            funext child
+            rw [checkParentCounted_value]
+            congr 1
+            funext i
+            exact readParent_value _ _ _
+          rw [one]
+        exact projected.symm.trans checked
+      let verifies (child : Fin data.1) := List.all_eq_true.mp oldCheck child (List.mem_finRange child)
+      let problem : ExplicitInstance := {
+        count := data.1
+        parents := data.2.1
+        parentCount := length
+        ties := data.2.2
+        parentEarlier := fun {child} {_} found => (checkedParent (verifies child) found).1
+        parentRoot := fun {child} {_} found => (checkedParent (verifies child) found).2.1
+        uniqueChild := fun {left} {_} {_} first second =>
+          ((checkedParent (verifies left) first).2.2 _ second).symm
+      }
+      ⟨some problem, size.visits + 4 * data.1 + checks.visits + 9⟩
+    else ⟨none, size.visits + 4 * data.1 + checks.visits + 9⟩
+  else ⟨none, size.visits + 3⟩
+
+private def validateFields (data : ExplicitFields) : Option ExplicitInstance := (validateCounted data).value
+
+private theorem validateFields_fields (problem : ExplicitInstance) :
+    validateFields problem.fields = some problem := by
+  unfold validateFields validateCounted ExplicitInstance.fields
+  dsimp only
+  have countChecked : (Counted.length problem.parents).value = problem.count :=
+    (Counted.length_value _).trans problem.parentCount
+  rw [dif_pos countChecked]
+  have checked : (List.finRange problem.count).all (checkParent (parentAt problem.parents problem.parentCount)) = true := by
+    apply List.all_eq_true.mpr
+    intro child _
+    unfold checkParent
+    split
+    · rfl
+    · rename_i source found
+      simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+      exact ⟨⟨problem.parentEarlier found, problem.parentRoot found⟩,
+        fun other _ same => problem.uniqueChild same found⟩
+  have scanned : (Counted.all (checkParentCounted (readParent problem.parents problem.parentCount)
+      (List.finRange problem.count)) (List.finRange problem.count)).value = true := by
+    rw [Counted.all_value]
+    have same : (fun child => (checkParentCounted (readParent problem.parents problem.parentCount)
+        (List.finRange problem.count) child).value) =
+        checkParent (parentAt problem.parents problem.parentCount) := by
+      funext child
+      rw [checkParentCounted_value]
+      congr 1
+      funext i
+      exact readParent_value _ _ _
+    rw [same]
+    exact checked
+  rw [dif_pos scanned]
+
+private theorem validateFields_some (data : ExplicitFields) (problem : ExplicitInstance)
+    (found : validateFields data = some problem) : data = problem.fields := by
+  unfold validateFields validateCounted at found
+  dsimp only at found
+  split at found
+  · split at found
+    · cases found
+      cases data
+      rfl
+    · cases found
+  · cases found
+
+/-- Complete decoding shares the parser result with the validator.
+A valid prefix with a nonempty suffix is rejected before validation. -/
+def ExplicitInstance.decodeCounted (input : Bits) : Counted (Option ExplicitInstance) :=
+  let parsed := fieldsCodec.read input
+  match parsed.complete with
+  | none => ⟨none, parsed.visits + 3⟩
+  | some data =>
+    let validated := validateCounted data
+    ⟨validated.value, parsed.visits + validated.visits + 3⟩
+
+def ExplicitInstance.decode (input : Bits) : Option ExplicitInstance := (decodeCounted input).value
+
+private theorem ExplicitInstance.decode_eq_bind (input : Bits) :
+    decode input = (fieldsCodec.decode input).bind validateFields := by
+  change (decodeCounted input).value = ((fieldsCodec.read input).complete).bind validateFields
+  cases found : (fieldsCodec.read input).complete <;> simp only [decodeCounted, found,
+    Option.bind_none, Option.bind_some, validateFields]
+
+
+theorem ExplicitInstance.decode_iff (input : Bits) (problem : ExplicitInstance) :
+    decode input = some problem ↔ input = problem.encode := by
+  constructor
+  · intro success
+    rw [decode_eq_bind] at success
+    cases parsed : fieldsCodec.decode input with
+    | none => rw [parsed, Option.bind_none] at success; cases success
+    | some data =>
+      rw [parsed, Option.bind_some] at success
+      rw [(fieldsCodec.decode_iff input data).mp parsed, validateFields_some data problem success, fields_encode]
+  · intro same
+    rw [decode_eq_bind]
+    rw [(fieldsCodec.decode_iff _ _).mpr (same.trans problem.fields_encode.symm), Option.bind_some, validateFields_fields]
+
+@[simp] theorem ExplicitInstance.decode_encode (problem : ExplicitInstance) :
+    decode problem.encode = some problem := (decode_iff _ _).mpr rfl
+
+
+private theorem fieldsCodec_visits (input : Bits) :
+    (fieldsCodec.read input).visits ≤ (3 * nameReserve input.length + 53) * input.length + 13 := by
+  let nameWork := nameReserve input.length
+  have bodyCost (count : Nat) (fits : count ≤ input.length) :
+      ((parentCodec count).sequence.product (tieCodec count).sequence).read.Pays (3 * nameWork + 51) 7 := by
+    have nameCost : (nameCodec count).read.Pays 2 nameWork := nameCodec_pays _ _ fits
+    have paddingCost : (Codec.fixed (padName count)).read.Pays 2 nameWork :=
+      (Reader.expect_pays _).raise (Nat.le_refl _) (by unfold nameWork nameReserve; omega)
+    have parentCost : (parentCodec count).read.Pays 2 (nameWork + 9) := by
+      exact Codec.relabel_pays _ _ _ _ _ (Codec.sum_pays _ _ paddingCost nameCost (by decide))
+    have bitCost : Codec.bit.read.Pays 2 1 := Reader.bit_pays.raise (by decide) (Nat.le_refl _)
+    have literalBody : (Codec.bit.product (nameCodec count)).read.Pays 2 (nameWork + 6) :=
+      (Codec.product_pays _ _ bitCost nameCost).raise (Nat.le_refl _) (by omega)
+    have literalCost : (literalCodec count).read.Pays 2 (nameWork + 9) :=
+      Codec.relabel_pays _ _ _ _ _ literalBody
+    have observeCost : (Codec.fixed (false :: padName count)).read.Pays 2 (nameWork + 6) :=
+      (Reader.expect_pays _).raise (Nat.le_refl _) (by omega)
+    have experimentCost : (experimentCodec count).read.Pays 2 (nameWork + 15) :=
+      Codec.relabel_pays _ _ _ _ _ (Codec.sum_pays _ _ observeCost literalBody (by decide))
+    have tieBound : (tieCodec count).read.Pays 2
+        (nameWork + 15 + (nameWork + 9) + 5 + (nameWork + 9) + 5 + 3) :=
+      Codec.relabel_pays _ _ _ _ _
+      (Codec.product_pays _ _ (Codec.product_pays _ _ experimentCost literalCost) literalCost)
+    have tieCost : (tieCodec count).read.Pays 2 (3 * nameWork + 46) :=
+      tieBound.raise (Nat.le_refl _) (by omega)
+    have parents := Reader.sequence_pays _ _ _ parentCost
+    have ties := Reader.sequence_pays _ _ _ tieCost
+    have parentsAtRate : (parentCodec count).sequence.read.Pays (3 * nameWork + 51) 1 :=
+      parents.raise (by omega) (Nat.le_refl _)
+    have tiesAtRate : (tieCodec count).sequence.read.Pays (3 * nameWork + 51) 1 :=
+      ties.raise (by omega) (Nat.le_refl _)
+    exact Codec.product_pays _ _ parentsAtRate tiesAtRate
+  have paid := Codec.unary_sigma_visits _ input _ _ bodyCost
+  unfold fieldsCodec
+  change _ ≤ (3 * nameWork + 53) * input.length + 13
+  simp only [Nat.add_mul] at paid ⊢
+  omega
+
+private theorem parentList_le_encoding (parents : List (Option (Fin n))) :
+    parents.length ≤ (sequence parentBits parents).length := by
+  induction parents with
+  | nil => simp
+  | cons head tail ih =>
+    simp only [sequence, List.length_cons, List.length_append]
+    omega
+
+private theorem fieldsCodec_decodedSize (input : Bits) (data : ExplicitFields)
+    (found : fieldsCodec.decode input = some data) : data.1 ≤ input.length ∧ data.2.1.length ≤ input.length := by
+  have source := (fieldsCodec.decode_iff _ _).mp found
+  have parents : (parentCodec data.1).encode = parentBits := funext parentCodec_encode
+  change input = (List.replicate data.1 true ++ [false]) ++
+    (sequence (parentCodec data.1).encode data.2.1 ++ sequence (tieCodec data.1).encode data.2.2) at source
+  rw [parents] at source
+  have size := congrArg List.length source
+  simp only [List.length_append, List.length_replicate, List.length_cons, List.length_nil] at size
+  have parentBound := parentList_le_encoding data.2.1
+  exact ⟨by omega, by omega⟩
+
+private def checkBound (vertices : Nat) : Nat :=
+  1 + vertices * (2 * vertices + vertices * (vertices + 6) + 9)
+
+private theorem validateCounted_visits (data : ExplicitFields) (bound : Nat)
+    (countFits : data.1 ≤ bound) (listFits : data.2.1.length ≤ bound) :
+    (validateCounted data).visits ≤ bound + 1 + 4 * bound + checkBound bound + 9 := by
+  let size := Counted.length data.2.1
+  have measuredSize : size.visits ≤ bound + 1 := by
+    rw [Counted.length_visits]
+    exact Nat.add_le_add_right listFits _
+  unfold validateCounted
+  dsimp only
+  by_cases same : size.value = data.1
+  · have rawSame : (Counted.length data.2.1).value = data.1 := same
+    rw [dif_pos rawSame]
+    let length := (Counted.length_value data.2.1).symm.trans same
+    let vertices := List.finRange data.1
+    let checker := checkParentCounted (readParent data.2.1 length) vertices
+    have scan := Counted.all_visits checker vertices (2 * data.1 + data.1 * (data.1 + 6) + 7)
+      (fun vertex _ => checkParentCounted_visits _ vertex (readParent_visits data.2.1 length))
+    have scanBound : (Counted.all checker vertices).visits ≤ checkBound bound := by
+      have lengthVertices : vertices.length = data.1 := List.length_finRange
+      rw [lengthVertices] at scan
+      refine Nat.le_trans scan ?_
+      unfold checkBound
+      apply Nat.add_le_add_left
+      apply Nat.mul_le_mul countFits
+      have increment := Nat.mul_le_mul countFits (Nat.add_le_add_right countFits 6)
+      have linear := Nat.mul_le_mul_left 2 countFits
+      omega
+    have vertexCost := Nat.mul_le_mul_left 4 countFits
+    split <;> change size.visits + 4 * data.1 + (Counted.all checker vertices).visits + 9 ≤ _
+    all_goals omega
+  · have rawDifferent : ¬ (Counted.length data.2.1).value = data.1 := same
+    rw [dif_neg rawDifferent]
+    change size.visits + 3 ≤ _
+    omega
+
+/-- Both the visit bound for a failed raw parse and the bound for a failed
+graph check use the original number of bits. The graph check cannot start
+with a large unchecked binary declaration. A successful syntactic read has
+already consumed one header bit per vertex and one tag per parent entry. -/
+theorem ExplicitInstance.decodeCounted_visits (input : Bits) :
+    (decodeCounted input).visits ≤
+      (3 * nameReserve input.length + 53) * input.length + 13 +
+      (input.length + 1 + 4 * input.length + checkBound input.length + 9) + 3 := by
+  have parsedCost := fieldsCodec_visits input
+  unfold decodeCounted
+  dsimp only
+  cases found : (fieldsCodec.read input).complete with
+  | none =>
+    change (fieldsCodec.read input).visits + 3 ≤ _
+    omega
+  | some data =>
+    change (fieldsCodec.read input).visits + (validateCounted data).visits + 3 ≤ _
+    obtain ⟨countFits, listFits⟩ := fieldsCodec_decodedSize input data found
+    exact Nat.add_le_add_right (Nat.add_le_add parsedCost (validateCounted_visits data _ countFits listFits)) _
 
 end Thesis.Causality.QualitativeTies
