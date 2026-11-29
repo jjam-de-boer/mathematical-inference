@@ -7,6 +7,7 @@ import Thesis.Examples.LedgerScaleSelection
 import Thesis.Examples.ModeExperimentLedger
 import Thesis.Examples.CausalAbstractionOrbits
 import Thesis.Examples.LocalSCMReplacement
+import Thesis.Examples.PartialAccessReplacement
 import Thesis.Examples.CatalogueIIDSymmetry
 import Thesis.Examples.ModelDescriptionCost
 import Thesis.Examples.InferenceWorkflow
