@@ -227,6 +227,7 @@ import Thesis.CausalTransport.HiddenDAGNativeTemplateCoverage
 import Thesis.CausalTransport.HiddenDAGNativeTemplateRepresentation
 import Thesis.CausalTransport.HiddenDAGPolynomialEvidence
 import Thesis.CausalTransport.ProjectionPolynomialFeasibility
+import Thesis.CausalTransport.ProjectionPolynomialZeroTests
 import Thesis.CausalTransport.HiddenDAG
 import Thesis.CausalTransport.HiddenDAGFullFamily
 import Thesis.CausalTransport.HiddenDAGCollapse
@@ -483,6 +484,9 @@ for the stated structural templates.
 finitely many causal queries to a finite family of polynomial systems
 over rational source weights. A satisfying assignment realizes an
 actual model of the specified projection.
+`ProjectionPolynomialZeroTests` compiles compatibility and both
+causal evidence statuses into exact integer-polynomial zero tests over
+the rationals. A supplied zero recovers the corresponding model.
 
 `Thesis.AxiomAudit` is the collection gate for prefix axiom audits and the
 removed-identification name check. The permitted transitive kernel axioms

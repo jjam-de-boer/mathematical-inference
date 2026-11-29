@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.ProjectionTemplateRepresentation
+import Thesis.CausalTransport.ProjectionPolynomialZeroTests
 import Thesis.Examples.HiddenDAGCollapse
 import Thesis.Examples.HiddenDAGMultivaluedPresentation
 
@@ -93,6 +93,23 @@ theorem arbitrary_supported_conditional (intervention : HardIntervention signatu
   dsimp only
   exact (conditionalRepresentation intervention evidence event).conditionOn_probVal intervention evidence event
     List.mem_cons_self (List.mem_cons_of_mem _ List.mem_cons_self) supported
+
+/-- The same proper event is null factually and supported under
+the intervention. Both statements compile using the complete fixed
+observational law of the original hidden-relay model. -/
+theorem rational_zero_evidence_tests :
+    let graph := projection.observedGraph
+    let observed := model.observationalDist
+    (∃ problem ∈ graph.fixedLawZeroProblems observed
+      (.nullEvidence ⟨HardIntervention.empty signature, target.event⟩), problem.Solvable) ∧
+    (∃ problem ∈ graph.fixedLawZeroProblems observed (.positiveEvidence target), problem.Solvable) := by
+  dsimp only
+  constructor
+  · apply (projection.observedGraph.fixedLawZeroProblems_exact model.observationalDist _).mpr
+    exact ⟨original, fun _ => QProb.equiv_refl _, observational_y_true_zero⟩
+  · apply (projection.observedGraph.fixedLawZeroProblems_exact model.observationalDist _).mpr
+    exact ⟨original, fun _ => QProb.equiv_refl _,
+      (QProb.equiv_num_pos_iff interventional_y_true_half).mpr Nat.zero_lt_one⟩
 
 end HiddenRelay
 
