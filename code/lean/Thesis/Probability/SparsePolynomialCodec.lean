@@ -1,4 +1,5 @@
 import Thesis.Probability.BitStreamFields
+import Thesis.Probability.BitStreamWriter
 import Thesis.Probability.SparseIntegerPolynomial
 
 namespace Thesis.Probability
@@ -40,13 +41,19 @@ theorem SparseZeroProblem.codec_encode (problem : SparseZeroProblem) :
   rw [same, List.append_assoc]
   rfl
 
-def SparseZeroProblem.decode : Bits → Option SparseZeroProblem := codec.decode
+def SparseZeroProblem.decodeCounted (input : Bits) : Counted (Option SparseZeroProblem) :=
+  let parsed := codec.read input
+  ⟨parsed.complete, parsed.visits + 2⟩
+
+def SparseZeroProblem.decode (input : Bits) : Option SparseZeroProblem := (decodeCounted input).value
+
+private theorem SparseZeroProblem.decode_eq (input : Bits) : decode input = codec.decode input := rfl
 
 /-- Success is exactly membership in the range of the existing encoder.
 The parser must consume the entire input, including the final terminator. -/
 theorem SparseZeroProblem.decode_iff (input : Bits) (problem : SparseZeroProblem) :
     decode input = some problem ↔ input = problem.encode := by
-  rw [decode, codec.decode_iff, codec_encode]
+  rw [decode_eq, codec.decode_iff, codec_encode]
 
 @[simp] theorem SparseZeroProblem.decode_encode (problem : SparseZeroProblem) :
     decode problem.encode = some problem := (decode_iff _ _).mpr rfl
@@ -82,5 +89,51 @@ theorem SparseZeroProblem.codec_visits (input : Bits) :
     input _ _ bodyPaid
   simp only [Nat.add_mul] at paid ⊢
   omega
+
+theorem SparseZeroProblem.decodeCounted_visits (input : Bits) :
+    (decodeCounted input).visits ≤ (nameReserve input.length + 36) * input.length + 12 :=
+  Nat.add_le_add_right (codec_visits input) 2
+
+private def writeFactor (factor : Fin n × BinaryNatural) : Writer.Write :=
+  Writer.join (Writer.nameField factor.1) (Writer.binaryDigits factor.2)
+
+private def writeMonomial (term : SparseMonomial (Fin n)) : Writer.Write :=
+  Writer.cons term.coefficient.negative
+    (Writer.join (Writer.binaryDigits term.coefficient.magnitude) (Writer.sequence writeFactor term.factors))
+
+private theorem writeFactor_value (factor : Fin n × BinaryNatural) :
+    (writeFactor factor).value = name factor.1 ++ sequence List.singleton factor.2 := by
+  unfold writeFactor
+  rw [Writer.join_value, Writer.nameField_value, Writer.binaryDigits_value]
+
+private theorem writeMonomial_value (term : SparseMonomial (Fin n)) : (writeMonomial term).value = term.encode := by
+  unfold writeMonomial SparseMonomial.encode
+  simp only [Writer.cons, Writer.join_value, Writer.binaryDigits_value, Writer.sequence_value, writeFactor_value]
+
+private theorem writeFactor_linear (factor : Fin n × BinaryNatural) : (writeFactor factor).Linear 14 :=
+  Writer.join_linear (Writer.nameField_linear factor.1) (Writer.binaryDigits_linear factor.2)
+
+private theorem writeMonomial_linear (term : SparseMonomial (Fin n)) : (writeMonomial term).Linear 40 := by
+  have factors := Writer.sequence_linear_of_fields writeFactor term.factors 14 (fun factor _ => writeFactor_linear factor)
+  have coeff := (Writer.binaryDigits_linear term.coefficient.magnitude).raise (show 5 ≤ 18 by decide)
+  exact Writer.cons_linear _ (Writer.join_linear coeff factors) (by decide)
+
+def SparseZeroProblem.encodeCounted (problem : SparseZeroProblem) : Writer.Write :=
+  Writer.join (Writer.replicate problem.count true) (Writer.cons false (Writer.sequence writeMonomial problem.terms))
+
+theorem SparseZeroProblem.encodeCounted_value (problem : SparseZeroProblem) :
+    (problem.encodeCounted).value = problem.encode := by
+  unfold encodeCounted encode
+  simp only [Writer.join_value, Writer.replicate_value, Writer.cons, Writer.sequence_value, writeMonomial_value]
+
+theorem SparseZeroProblem.encodeCounted_visits (problem : SparseZeroProblem) :
+    (problem.encodeCounted).visits ≤ 92 * (problem.encode.length + 1) := by
+  have terms := Writer.sequence_linear_of_fields writeMonomial problem.terms 40 (fun term _ => writeMonomial_linear term)
+  have alphabet := (Writer.replicate_linear problem.count true).raise (show 1 ≤ 44 by decide)
+  have paid := Writer.join_linear alphabet (Writer.cons_linear false terms (by decide))
+  change problem.encodeCounted.Linear 92 at paid
+  unfold Counted.Linear at paid
+  rw [encodeCounted_value] at paid
+  exact paid
 
 end Thesis.Probability

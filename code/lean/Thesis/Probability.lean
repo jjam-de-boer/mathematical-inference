@@ -87,9 +87,11 @@ import Thesis.Probability.IntegerPolynomialSolvability
 import Thesis.Probability.RationalPolynomialClearing
 import Thesis.Probability.NonnegativePolynomialSystem
 import Thesis.Probability.FiniteBinaryEncoding
+import Thesis.Probability.BinaryWordExecution
 import Thesis.Probability.SparsePolynomialCodec
 import Thesis.Probability.CountedList
 import Thesis.Probability.SparseExpansionBounds
+import Thesis.Probability.SparseExpansionExecution
 import Thesis.Probability.SparsePolynomialCircuit
 import Thesis.Probability.ElementaryRationalEquations
 import Thesis.Probability.PellHalfRates

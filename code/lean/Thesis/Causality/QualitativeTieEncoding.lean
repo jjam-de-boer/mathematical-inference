@@ -1,6 +1,6 @@
 import Thesis.Causality.QualitativeTies
 import Thesis.Probability.BitStreamFields
-import Thesis.Probability.CountedList
+import Thesis.Probability.BitStreamWriter
 
 namespace Thesis.Causality.QualitativeTies
 open Probability FiniteBinaryEncoding
@@ -204,6 +204,19 @@ private theorem readParent_visits (entries : List (Option (Fin n))) (length : en
   unfold readParent
   rw [Counted.get_visits]
   exact index.isLt
+
+/-- Parent access for a compiled matching uses the concrete input list. -/
+def ExplicitInstance.readParent (problem : ExplicitInstance) (index : Fin problem.count) :
+    Counted (Option (Fin problem.count)) :=
+  QualitativeTies.readParent problem.parents problem.parentCount index
+
+theorem ExplicitInstance.readParent_value (problem : ExplicitInstance) (index : Fin problem.count) :
+    (problem.readParent index).value = problem.toInstance.graph.parent index :=
+  QualitativeTies.readParent_value _ _ _
+
+theorem ExplicitInstance.readParent_visits (problem : ExplicitInstance) (index : Fin problem.count) :
+    (problem.readParent index).visits ≤ problem.count :=
+  QualitativeTies.readParent_visits _ _ _
 
 private def checkParentCounted (parent : Fin n → Counted (Option (Fin n))) (vertices : List (Fin n))
     (child : Fin n) : Counted Bool :=
@@ -452,14 +465,18 @@ private theorem validateCounted_visits (data : ExplicitFields) (bound : Nat)
     change size.visits + 3 ≤ _
     omega
 
+/-- A polynomial in the number of supplied bits. The declaration bound
+also applies to the graph part of a syntactically valid but invalid matching. -/
+def ExplicitInstance.decodeVisitBound (bits : Nat) : Nat :=
+  (3 * nameReserve bits + 53) * bits + 13 + (bits + 1 + 4 * bits + checkBound bits + 9) + 3
+
 /-- Both the visit bound for a failed raw parse and the bound for a failed
 graph check use the original number of bits. The graph check cannot start
 with a large unchecked binary declaration. A successful syntactic read has
 already consumed one header bit per vertex and one tag per parent entry. -/
 theorem ExplicitInstance.decodeCounted_visits (input : Bits) :
-    (decodeCounted input).visits ≤
-      (3 * nameReserve input.length + 53) * input.length + 13 +
-      (input.length + 1 + 4 * input.length + checkBound input.length + 9) + 3 := by
+    (decodeCounted input).visits ≤ decodeVisitBound input.length := by
+  unfold decodeVisitBound
   have parsedCost := fieldsCodec_visits input
   unfold decodeCounted
   dsimp only
@@ -471,5 +488,73 @@ theorem ExplicitInstance.decodeCounted_visits (input : Bits) :
     change (fieldsCodec.read input).visits + (validateCounted data).visits + 3 ≤ _
     obtain ⟨countFits, listFits⟩ := fieldsCodec_decodedSize input data found
     exact Nat.add_le_add_right (Nat.add_le_add parsedCost (validateCounted_visits data _ countFits listFits)) _
+
+
+private def writeParent : Option (Fin n) → Writer.Write
+  | none => Writer.cons false (Writer.replicate (nameWidth n) false)
+  | some index => Writer.cons true (Writer.nameField index)
+
+private def writeExperiment : Experiment n → Writer.Write
+  | .observe => Writer.cons false (Writer.cons false (Writer.replicate (nameWidth n) false))
+  | .set node value => Writer.cons true (Writer.cons value (Writer.nameField node))
+
+private def writeLiteral (event : Literal n) : Writer.Write := Writer.cons event.value (Writer.nameField event.node)
+
+private def writeTie (tie : Tie n) : Writer.Write :=
+  Writer.join (Writer.join (writeExperiment tie.experiment) (writeLiteral tie.left)) (writeLiteral tie.right)
+
+private theorem writeParent_value (entry : Option (Fin n)) : (writeParent entry).value = parentBits entry := by
+  cases entry <;> simp only [writeParent, parentBits, padName, Writer.cons, Writer.replicate_value, Writer.nameField_value]
+
+private theorem writeExperiment_value (entry : Experiment n) : (writeExperiment entry).value = experimentBits entry := by
+  cases entry <;> simp only [writeExperiment, experimentBits, padName, Writer.cons, Writer.replicate_value, Writer.nameField_value]
+
+private theorem writeLiteral_value (event : Literal n) : (writeLiteral event).value = literalBits event := by
+  simp only [writeLiteral, Writer.cons, Writer.nameField_value, literalBits]
+
+private theorem writeTie_value (tie : Tie n) : (writeTie tie).value = tieBits tie := by
+  simp only [writeTie, Writer.join_value, writeExperiment_value, writeLiteral_value, tieBits]
+
+private theorem writeParent_linear (entry : Option (Fin n)) : (writeParent entry).Linear 5 := by
+  cases entry with
+  | none => exact Writer.cons_linear _ ((Writer.replicate_linear _ _).raise (by decide)) (by decide)
+  | some index => exact Writer.cons_linear _ (Writer.nameField_linear index) (by decide)
+
+private theorem writeExperiment_linear (entry : Experiment n) : (writeExperiment entry).Linear 5 := by
+  cases entry with
+  | observe =>
+    exact Writer.cons_linear _ (Writer.cons_linear _ ((Writer.replicate_linear _ _).raise (by decide)) (by decide)) (by decide)
+  | set node value =>
+    exact Writer.cons_linear _ (Writer.cons_linear _ (Writer.nameField_linear node) (by decide)) (by decide)
+
+private theorem writeLiteral_linear (event : Literal n) : (writeLiteral event).Linear 5 :=
+  Writer.cons_linear _ (Writer.nameField_linear event.node) (by decide)
+
+private theorem writeTie_linear (tie : Tie n) : (writeTie tie).Linear 32 := by
+  have first := Writer.join_linear (writeExperiment_linear tie.experiment) (writeLiteral_linear tie.left)
+  have last := (writeLiteral_linear tie.right).raise (show 5 ≤ 14 by decide)
+  exact Writer.join_linear first last
+
+def ExplicitInstance.encodeCounted (problem : ExplicitInstance) : Writer.Write :=
+  Writer.join (Writer.replicate problem.count true)
+    (Writer.cons false (Writer.join (Writer.sequence writeParent problem.parents) (Writer.sequence writeTie problem.ties)))
+
+theorem ExplicitInstance.encodeCounted_value (problem : ExplicitInstance) :
+    (problem.encodeCounted).value = problem.encode := by
+  unfold encodeCounted encode
+  simp only [Writer.join_value, Writer.replicate_value, Writer.cons, Writer.sequence_value,
+    writeParent_value, writeTie_value]
+
+theorem ExplicitInstance.encodeCounted_visits (problem : ExplicitInstance) :
+    (problem.encodeCounted).visits ≤ 156 * (problem.encode.length + 1) := by
+  have parents := Writer.sequence_linear_of_fields writeParent problem.parents 5 (fun entry _ => writeParent_linear entry)
+  have ties := Writer.sequence_linear_of_fields writeTie problem.ties 32 (fun tie _ => writeTie_linear tie)
+  have body := Writer.join_linear (parents.raise (show 9 ≤ 36 by decide)) ties
+  have header := (Writer.replicate_linear problem.count true).raise (show 1 ≤ 76 by decide)
+  have paid := Writer.join_linear header (Writer.cons_linear false body (by decide))
+  change problem.encodeCounted.Linear 156 at paid
+  unfold Counted.Linear at paid
+  rw [encodeCounted_value] at paid
+  exact paid
 
 end Thesis.Causality.QualitativeTies

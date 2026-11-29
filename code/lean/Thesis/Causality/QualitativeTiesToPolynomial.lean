@@ -1,4 +1,5 @@
 import Thesis.Causality.QualitativeTieMasses
+import Thesis.Causality.QualitativeTieEncoding
 import Thesis.Probability.IntegerPolynomialSolvability
 import Thesis.Probability.FourSquares
 import Thesis.Probability.SparseExpansionBounds
@@ -103,6 +104,97 @@ theorem residuals_length (problem : Instance) : (residuals problem).length = pro
       change 2 + 2 + 4 * rest.length = _
       omega
   simp only [residuals, List.length_append, List.length_map, perVertex, List.length_finRange]
+
+open BitStream in
+private def literalCounted (problem : ExplicitInstance) (experiment : Experiment problem.count)
+    (event : Literal problem.count) : Counted (Polynomial problem.count) :=
+  match experiment.forced event.node with
+  | some value => ⟨indicator value event.value, 6⟩
+  | none =>
+    let relation := problem.readParent event.node
+    match relation.value with
+    | none => ⟨row event.node false event.value, relation.visits + 12⟩
+    | some source => ⟨.add
+        (.mul (root experiment source false) (row event.node false event.value))
+        (.mul (root experiment source true) (row event.node true event.value)), relation.visits + 36⟩
+
+private theorem literalCounted_value (problem : ExplicitInstance) (experiment : Experiment problem.count)
+    (event : Literal problem.count) :
+    (literalCounted problem experiment event).value = literal problem.toInstance.graph experiment event := by
+  unfold literalCounted literal
+  generalize observed : Experiment.forced experiment event.node = selected
+  have same : @Experiment.forced problem.toInstance.count experiment event.node = selected := observed
+  rw [same]
+  cases selected with
+  | some value => rfl
+  | none =>
+    dsimp only
+    rw [ExplicitInstance.readParent_value]
+    cases problem.toInstance.graph.parent event.node <;> rfl
+
+private theorem literalCounted_visits (problem : ExplicitInstance) (experiment : Experiment problem.count)
+    (event : Literal problem.count) :
+    (literalCounted problem experiment event).visits ≤ problem.count + 36 := by
+  unfold literalCounted
+  split
+  · change 6 ≤ problem.count + 36
+    omega
+  · dsimp only
+    have look := problem.readParent_visits event.node
+    split <;> dsimp only <;> omega
+
+open BitStream in
+private def tieCounted (problem : ExplicitInstance) (tie : Tie problem.count) :
+    Counted (Polynomial problem.count) :=
+  let left := literalCounted problem tie.experiment tie.left
+  let right := literalCounted problem tie.experiment tie.right
+  ⟨left.value.sub right.value, left.visits + right.visits + 3⟩
+
+private theorem tieCounted_value (problem : ExplicitInstance) (tie : Tie problem.count) :
+    (tieCounted problem tie).value = tieEquation problem.toInstance.graph tie := by
+  simp only [tieCounted, tieEquation, literalCounted_value]
+  rfl
+
+private theorem tieCounted_visits (problem : ExplicitInstance) (tie : Tie problem.count) :
+    (tieCounted problem tie).visits ≤ 2 * problem.count + 75 := by
+  have left := literalCounted_visits problem tie.experiment tie.left
+  have right := literalCounted_visits problem tie.experiment tie.right
+  simp only [tieCounted]
+  omega
+
+open BitStream in
+/-- Both literal lookups use the explicit input list. The rest of each
+literal is a fixed-size expression template. Each vertex emits four
+fixed-size range residuals, using four constant witness slots per bound. -/
+def residualsCounted (problem : ExplicitInstance) : Counted (List (Polynomial problem.count)) :=
+  let ties := Counted.map (tieCounted problem) problem.ties
+  let nodes := Counted.finRange problem.count
+  let rows := Counted.flatMap (fun node => ⟨rowEquations node false ++ rowEquations node true, 200⟩) nodes.value
+  let joined := Counted.append ties.value rows.value
+  ⟨joined.value, ties.visits + nodes.visits + rows.visits + joined.visits + 4⟩
+
+open BitStream in
+theorem residualsCounted_value (problem : ExplicitInstance) :
+    (residualsCounted problem).value = residuals problem.toInstance := by
+  simp only [residualsCounted, residuals, Counted.append_value, Counted.flatMap_value,
+    Counted.map_value, Counted.finRange_value, tieCounted_value]
+  rfl
+
+open BitStream in
+theorem residualsCounted_visits (problem : ExplicitInstance) :
+    (residualsCounted problem).visits ≤ problem.ties.length * (2 * problem.count + 79) + 215 * problem.count + 8 := by
+  have ties := Counted.map_visits (tieCounted problem) problem.ties (2 * problem.count + 75)
+    (fun tie _ => tieCounted_visits problem tie)
+  have rows := Counted.flatMap_visits
+    (fun node => (⟨rowEquations node false ++ rowEquations node true, 200⟩ : Counted _))
+    (Counted.finRange problem.count).value 211 (fun node _ => by
+      change 200 + 2 * 4 + 3 ≤ 211
+      decide)
+  simp only [Counted.finRange_value, List.length_finRange] at rows
+  simp only [residualsCounted, Counted.append_visits, Counted.finRange_visits, Counted.map_value,
+    List.length_map, Counted.finRange_value]
+  simp only [Nat.mul_add] at ties ⊢
+  omega
 
 private theorem literal_bounds (graph : Matching n) (experiment : Experiment n) (event : Literal n) :
     let expression := literal graph experiment event

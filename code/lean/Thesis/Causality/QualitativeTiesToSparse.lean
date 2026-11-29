@@ -1,8 +1,9 @@
 import Thesis.Causality.QualitativeTiesToPolynomial
 import Thesis.Causality.QualitativeTieLocalTime
+import Thesis.Probability.SparseExpansionExecution
 
 namespace Thesis.Causality.QualitativeTies.TiesToSparse
-open Probability FiniteBinaryEncoding
+open Probability FiniteBinaryEncoding BitStream
 
 /-!
 # Sparse forward reduction
@@ -40,6 +41,50 @@ def compileExplicit (problem : ExplicitInstance) : SparseZeroProblem := compile 
 
 theorem compileExplicit_correct (problem : ExplicitInstance) :
     (compileExplicit problem).Solvable ↔ problem.toInstance.Realizable := compile_correct _
+
+/-- Emit exactly the ordinary sparse compiler's terms. Branching and
+allocation of the square, each term copy, and the assembly of each
+residual list are part of the counted run. -/
+def compileExplicitCounted (problem : ExplicitInstance) : Counted SparseZeroProblem :=
+  let residuals := TiesToPolynomial.residualsCounted problem
+  let terms := Counted.flatMap (fun residual =>
+    let expanded := residual.square.sparseTermsCounted
+    ⟨expanded.value, expanded.visits + 1⟩) residuals.value
+  ⟨⟨18 * problem.count, terms.value⟩, residuals.visits + terms.visits + 4⟩
+
+theorem compileExplicitCounted_value (problem : ExplicitInstance) :
+    (compileExplicitCounted problem).value = compileExplicit problem := by
+  unfold compileExplicitCounted compileExplicit compile
+  simp only [Counted.flatMap_value, IntegerPolynomial.sparseTermsCounted_value, TiesToPolynomial.residualsCounted_value]
+  rfl
+
+theorem compileExplicitCounted_visits (problem : ExplicitInstance) :
+    (compileExplicitCounted problem).visits ≤
+      problem.ties.length * (2 * problem.count + 67079) + 268215 * problem.count + 13 := by
+  let residuals := TiesToPolynomial.residualsCounted problem
+  let expand (residual : TiesToPolynomial.Polynomial problem.count) : Counted (List (SparseMonomial (Fin (18 * problem.count)))) :=
+    let expanded := residual.square.sparseTermsCounted
+    ⟨expanded.value, expanded.visits + 1⟩
+  have terms := Counted.flatMap_visits expand residuals.value 67000 (by
+    intro item present
+    change item ∈ (TiesToPolynomial.residualsCounted problem).value at present
+    rw [TiesToPolynomial.residualsCounted_value] at present
+    obtain ⟨_, terms, _, cost⟩ := TiesToPolynomial.residual_square_bounds problem.toInstance item present
+    change item.square.expansionSize.terms ≤ 256 at terms
+    change item.square.expansionSize.operations ≤ 65536 at cost
+    have work := item.square.sparseTermsCounted_visits
+    change item.square.sparseTermsCounted.visits + 1 + 2 * item.square.sparseTermsCounted.value.length + 3 ≤ _
+    rw [IntegerPolynomial.sparseTermsCounted_value, IntegerPolynomial.sparseTerms_length]
+    omega)
+  have construction := TiesToPolynomial.residualsCounted_visits problem
+  change residuals.visits ≤ _ at construction
+  change residuals.visits + (Counted.flatMap expand residuals.value).visits + 4 ≤ _
+  have size : residuals.value.length = problem.ties.length + 4 * problem.count := by
+    exact congrArg List.length (TiesToPolynomial.residualsCounted_value problem) |>.trans
+      (TiesToPolynomial.residuals_length problem.toInstance)
+  rw [size, Nat.add_mul] at terms
+  simp only [Nat.mul_add, Nat.mul_assoc] at construction terms ⊢
+  omega
 
 private theorem sum_bound (items : List V) (cost : V → Nat) (limit : Nat)
     (bounded : ∀ item ∈ items, cost item ≤ limit) : (items.map cost).sum ≤ items.length * limit := by
