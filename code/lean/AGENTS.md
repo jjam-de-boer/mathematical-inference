@@ -520,10 +520,11 @@ consolidate overlaps, and request approval before changing this section.
 - **Unresolved — unrestricted arbitrary-graph fixed-law rational identification.**
   A finite family of integer-polynomial zero tests over the rationals
   exactly characterizes compatibility and the existence of a fitting model
-  with null or positive causal evidence. A rational zero reconstructs that
-  model, with no denominator bound.
+  with null or positive causal evidence, or a pair of supported fitting
+  models with different conditional values. A rational zero reconstructs
+  the model or pair, with no denominator bound.
   Restricted-class and bounded-model procedures do not decide the general case.
-  Evidence: `Thesis.CausalTransport.ProjectionPolynomialZeroTests` and
+  Evidence: `Thesis.CausalTransport.ProjectionConditionalZeroTests` and
   `Thesis.Probability.IndependentBooleanObstruction`; the latter is a
   fixed-mechanism obstruction, not graph-wide impossibility. Revisit with a
   proved rational feasibility/uniqueness procedure or an impossibility reduction
