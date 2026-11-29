@@ -168,6 +168,24 @@ def compile (program : List (BoundedConstraint variables)) : Instance where
   graph := matching variables program.length
   ties := (List.finRange program.length).flatMap fun i => constraintTies i program[i]
 
+/-- The explicit graph adds a fixed block per constraint and the encoded
+comparison list adds at most seven entries per block. -/
+theorem compile_dimensions (program : List (BoundedConstraint variables)) :
+    (compile program).count = vertexCount variables program.length ∧
+    (compile program).ties.length ≤ 7 * program.length := by
+  refine ⟨rfl, ?_⟩
+  have chunk (i : Fin program.length) : (constraintTies i program[i]).length ≤ 7 := by
+    cases equation : program[i] <;> simp [constraintTies]
+  have sum (indices : List (Fin program.length)) :
+      (indices.flatMap fun i => constraintTies i program[i]).length ≤ 7 * indices.length := by
+    induction indices with
+    | nil => simp
+    | cons i rest ih =>
+      simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.mul_add, Nat.mul_one]
+      have bound := chunk i
+      omega
+  simpa only [compile, List.length_finRange] using sum (List.finRange program.length)
+
 /-!
 ## Probability calculations for a selector component
 

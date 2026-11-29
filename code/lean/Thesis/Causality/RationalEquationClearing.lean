@@ -95,6 +95,12 @@ def compile (system : RationalEquationSystem) : MonomialSystem where
   requirements := [.zero (zero system.count), .one (one system.count)]
   equations := pellEquation system.count :: system.equations.map equationFor
 
+theorem compile_dimensions (system : RationalEquationSystem) :
+    (compile system).count = 4 + 2 * system.count ∧
+    (compile system).requirements.length = 2 ∧
+    (compile system).equations.length = system.equations.length + 1 := by
+  simp [compile, width]
+
 private abbrev Expr := RationalPolynomial.Expression 9
 
 private def coefficient (i : Fin 9) : Expr :=

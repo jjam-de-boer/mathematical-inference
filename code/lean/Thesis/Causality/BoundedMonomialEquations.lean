@@ -88,6 +88,27 @@ def compile (system : MonomialSystem) : List (BoundedConstraint (width system.co
     system.requirements.map (rename (base m)) ++
     (List.finRange m).flatMap fun i => equationProgram i system.equations[i]
 
+/-- One monomial equality generates sixteen arithmetic instructions and
+one equality tie. The quarter scale is generated once for the system. -/
+theorem compile_length (system : MonomialSystem) :
+    (compile system).length = 2 + system.requirements.length + 17 * system.equations.length := by
+  have chunks (indices : List (Fin system.equations.length)) :
+      (indices.flatMap fun i => equationProgram i system.equations[i]).length = 17 * indices.length := by
+    induction indices with
+    | nil => rfl
+    | cons i rest ih =>
+      simp only [List.flatMap_cons, List.length_append, List.length_cons, ih]
+      change 17 + 17 * rest.length = _
+      omega
+  simp only [compile, List.length_append, List.length_cons, List.length_nil, List.length_map, chunks, List.length_finRange]
+
+theorem compile_graph_count (system : MonomialSystem) :
+    (BoundedArithmeticTies.compile (compile system)).count =
+      system.count + 2 + 16 * system.equations.length + 1 +
+      4 * (2 + system.requirements.length + 17 * system.equations.length) := by
+  simp only [BoundedArithmeticTies.compile, BoundedArithmeticTies.vertexCount, width]
+  exact congrArg (fun size => system.count + 2 + 16 * system.equations.length + 1 + 4 * size) (compile_length system)
+
 private def half : QProb := ⟨1, 2, by decide⟩
 private def quarter : QProb := ⟨1, 4, by decide⟩
 
