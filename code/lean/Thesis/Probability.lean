@@ -82,6 +82,7 @@ import Thesis.Probability.FiniteProductReindex
 import Thesis.Probability.FiniteProductSplicing
 import Thesis.Probability.FiniteProductSourceCompression
 import Thesis.Probability.FiniteProbabilityPolynomialCertificates
+import Thesis.Probability.FiniteProbabilityPolynomialRealization
 import Thesis.Probability.IntegerPolynomialSolvability
 import Thesis.Probability.FiniteBinaryEncoding
 import Thesis.Probability.SparseExpansionBounds

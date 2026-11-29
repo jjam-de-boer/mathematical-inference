@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.HiddenDAGPolynomialEvidence
+import Thesis.CausalTransport.HiddenDAGPolynomialRealization
 import Thesis.Examples.HiddenDAGCollapse
 
 namespace Thesis
@@ -84,6 +84,32 @@ theorem replacement_does_not_fit : ¬ (model.withSourceLaw falseLaw).SatisfiesPr
   intro fits
   exact (by decide +kernel : ¬ QProb.Equiv ((model.withSourceLaw falseLaw).interventionalValue observedQuery.intervention observedQuery.event) half)
     (fits ⟨0, by decide⟩)
+
+/-- The reverse direction reconstructs an actual record with the same
+full observed table, including zeros. The signed intervention expression
+is recovered from the same assignment without adding it to the data. -/
+theorem reconstruct_zero_source_observation :
+    let supplied := model.withSourceLaw falseLaw
+    ∃ recovered : FiniteHiddenDAGSCM signature projection,
+      (∀ event, QProb.Equiv (recovered.observationalValue event) (supplied.observationalValue event)) ∧
+      (recovered.expressionValue negativeTarget).Equiv (supplied.expressionValue negativeTarget) := by
+  let supplied := model.withSourceLaw falseLaw
+  let equations := FiniteHiddenDAGSCM.observationalEquations signature supplied.observationalDist
+  have observedFit := (supplied.satisfies_observationalEquations_iff supplied.observationalDist).mpr
+    (fun _ => QProb.equiv_refl _)
+  have fit : model.PolynomialFit equations supplied.polynomialParameters := by
+    refine ⟨supplied.polynomialParameters_nonnegative, ?_⟩
+    intro i
+    rw [← model.polynomialEvidenceEquations_withSourceLaw falseLaw]
+    exact supplied.polynomialEvidenceEquations_vanish _ observedFit i
+  let valid := fit.sourceAssignment model
+  let rebuilt := model.realizeParameters valid
+  refine ⟨rebuilt, (rebuilt.satisfies_observationalEquations_iff supplied.observationalDist).mp
+    (fit.realize model), ?_⟩
+  have value := supplied.expressionPolynomial_sound negativeTarget
+  rw [model.expressionPolynomial_withSourceLaw falseLaw] at value
+  exact SignedRatio.equiv_trans (SignedRatio.equiv_symm
+    (model.realizeParameters_expression valid negativeTarget)) value
 
 end HiddenDAGPolynomialEvidence
 end Examples

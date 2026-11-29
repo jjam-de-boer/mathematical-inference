@@ -226,6 +226,7 @@ import Thesis.CausalTransport.HiddenDAGNativeTemplates
 import Thesis.CausalTransport.HiddenDAGNativeTemplateCoverage
 import Thesis.CausalTransport.HiddenDAGNativeTemplateRepresentation
 import Thesis.CausalTransport.HiddenDAGPolynomialEvidence
+import Thesis.CausalTransport.ProjectionPolynomialFeasibility
 import Thesis.CausalTransport.HiddenDAG
 import Thesis.CausalTransport.HiddenDAGFullFamily
 import Thesis.CausalTransport.HiddenDAGCollapse
@@ -478,6 +479,10 @@ catalogues retain the actual guards and conditional-support premises.
 Search completeness concerns the supplied or generated finite family.
 `HiddenDAGPolynomialEvidence` checks supplied polynomial bound certificates
 for the stated structural templates.
+`ProjectionPolynomialFeasibility` reduces full observed-law fitting with
+finitely many causal queries to a finite family of polynomial systems
+over rational source weights. A satisfying assignment realizes an
+actual model of the specified projection.
 
 `Thesis.AxiomAudit` is the collection gate for prefix axiom audits and the
 removed-identification name check. The permitted transitive kernel axioms
