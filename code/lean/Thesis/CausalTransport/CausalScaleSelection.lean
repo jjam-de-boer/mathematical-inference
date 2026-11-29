@@ -235,30 +235,47 @@ inductive Selection (workload : Workload fine) (candidates : List (Candidate fin
       (accepted : candidate.Accepted workload)
       (least : ∀ other ∈ candidates, other.Accepted workload → candidate.cost ≤ other.cost)
 
-/-- Select the cheapest accepted scale in the finite candidate list, or
-prove every listed candidate fails the same workload. -/
-def select (workload : Workload fine) : (candidates : List (Candidate fine)) → Selection workload candidates
+/-- The cost comparison can retain the original item and its provenance,
+while reusing the same least-cost proof for each acceptance checker. -/
+inductive SelectionBy (cost : A → Nat) (accepts : A → Prop) (items : List A) where
+  | none (excluded : ∀ item ∈ items, ¬ accepts item)
+  | best (item : A) (listed : item ∈ items) (accepted : accepts item)
+      (least : ∀ other ∈ items, accepts other → cost item ≤ cost other)
+
+def selectBy (cost : A → Nat) (accepts : A → Prop) (check : (item : A) → Decidable (accepts item)) :
+    (items : List A) → SelectionBy cost accepts items
   | [] => .none (fun _ listed => False.elim (List.not_mem_nil listed))
-  | candidate :: rest =>
-    match candidate.check workload, select workload rest with
-    | .fail failure, .none excluded => .none (fun c listed =>
-        (List.mem_cons.mp listed).elim (fun same => same.symm ▸ failure.excludes) (excluded c))
-    | .fail failure, .best best listed accepted least =>
-        .best best (List.mem_cons_of_mem _ listed) accepted (fun c member qualifies =>
-          (List.mem_cons.mp member).elim (fun same => False.elim (failure.excludes (same ▸ qualifies)))
-            (fun later => least c later qualifies))
-    | .pass accepted, .none excluded =>
-        .best candidate (List.mem_cons_self ..) accepted (fun c member qualifies =>
-          (List.mem_cons.mp member).elim (fun same => same.symm ▸ Nat.le_refl candidate.cost)
-            (fun later => False.elim (excluded c later qualifies)))
-    | .pass accepted, .best best listed bestAccepted least =>
-      if cheaper : candidate.cost ≤ best.cost then
-        .best candidate (List.mem_cons_self ..) accepted (fun c member qualifies =>
-          (List.mem_cons.mp member).elim (fun same => same.symm ▸ Nat.le_refl candidate.cost)
-            (fun later => Nat.le_trans cheaper (least c later qualifies)))
-      else .best best (List.mem_cons_of_mem _ listed) bestAccepted (fun c member qualifies =>
+  | item :: rest =>
+    match check item, selectBy cost accepts check rest with
+    | .isFalse failure, .none excluded => .none (fun other listed =>
+        (List.mem_cons.mp listed).elim (fun same => same.symm ▸ failure) (excluded other))
+    | .isFalse failure, .best best listed accepted least =>
+        .best best (List.mem_cons_of_mem _ listed) accepted (fun other member qualifies =>
+          (List.mem_cons.mp member).elim (fun same => False.elim (failure (same ▸ qualifies)))
+            (fun later => least other later qualifies))
+    | .isTrue accepted, .none excluded =>
+        .best item (List.mem_cons_self ..) accepted (fun other member qualifies =>
+          (List.mem_cons.mp member).elim (fun same => same.symm ▸ Nat.le_refl (cost item))
+            (fun later => False.elim (excluded other later qualifies)))
+    | .isTrue accepted, .best best listed bestAccepted least =>
+      if cheaper : cost item ≤ cost best then
+        .best item (List.mem_cons_self ..) accepted (fun other member qualifies =>
+          (List.mem_cons.mp member).elim (fun same => same.symm ▸ Nat.le_refl (cost item))
+            (fun later => Nat.le_trans cheaper (least other later qualifies)))
+      else .best best (List.mem_cons_of_mem _ listed) bestAccepted (fun other member qualifies =>
         (List.mem_cons.mp member).elim
           (fun same => same.symm ▸ Nat.le_of_lt (Nat.lt_of_not_ge cheaper))
-          (fun later => least c later qualifies))
+          (fun later => least other later qualifies))
+
+/-- Select the cheapest accepted scale in the finite candidate list, or
+prove every listed candidate fails the same workload. -/
+def select (workload : Workload fine) (candidates : List (Candidate fine)) : Selection workload candidates :=
+  let check candidate :=
+    match Candidate.check candidate workload with
+    | .pass accepted => isTrue accepted
+    | .fail failure => isFalse failure.excludes
+  match selectBy Candidate.cost (fun candidate => candidate.Accepted workload) check candidates with
+  | .none excluded => .none excluded
+  | .best candidate listed accepted least => .best candidate listed accepted least
 
 end Thesis.Causality.CausalScaleSelection

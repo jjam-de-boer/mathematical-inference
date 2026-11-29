@@ -19,8 +19,8 @@ def main : IO Unit := do
   let some parent := winningCost parentWorkload | throw (IO.userError "Parent workload has no winner")
   IO.println s!"Cheapest exact conjunction answer costs {joint}"
   IO.println s!"Cheapest exact second-parent answer costs {parent}"
-  match merge.candidate.check parentWorkload with
-  | .fail (.query _ _ (.tooWide lower upper) _) =>
+  match losingMergeWidth with
+  | some (lower, upper) =>
     IO.println s!"The AND merge leaves the second-parent probability in [{endpoint lower}, {endpoint upper}]"
   | _ => throw (IO.userError "Expected the AND merge to leave a nonzero width")
   if coalescenceRejected && unjustifiedSettingRejected then

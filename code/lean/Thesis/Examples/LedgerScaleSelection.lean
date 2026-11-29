@@ -68,13 +68,24 @@ def winningCost (workload : Workload fine) : Option Nat :=
 /-- The same coarse information suffices for the conjunction. Keeping
 both original outcomes is necessary among the two candidates to
 point-identify the second parent's ordinary probability. -/
-def mergedParentBounds : Bool :=
-  match merge.candidate.check parentWorkload with
-  | .fail (.query _ _ (.tooWide lower upper) _) =>
-      decide (SignedRatio.Equiv lower ⟨1, 4, by decide⟩ ∧ SignedRatio.Equiv upper .one)
-  | _ => false
+def losingMergeWidth : Option (SignedRatio × SignedRatio) :=
+  match commonLedger.compareScales parentWorkload plans with
+  | .leastCost winner _ _ _ _ _ _ diagnose =>
+    if cheaper : merge.cost < winner.cost then
+      match diagnose merge (List.mem_cons_self ..) cheaper with
+      | .workloadFailure (.query _ _ (.tooWide lower upper) _) => some (lower, upper)
+      | _ => none
+    else none
+  | _ => none
 
-#guard mergedParentBounds
+#guard match losingMergeWidth with
+  | some (lower, upper) =>
+    decide (SignedRatio.Equiv lower ⟨1, 4, by decide⟩ ∧ SignedRatio.Equiv upper .one)
+  | none => false
+
+#guard match commonLedger.compareScales parentWorkload plans with
+  | .leastCost winner .. => winner.origins.map (·.original.id) == [10, 11]
+  | _ => false
 
 def splitParentAnswer : Bool :=
   match separate.specification.solveQuery secondRoot with
