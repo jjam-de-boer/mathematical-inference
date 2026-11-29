@@ -13,6 +13,7 @@ import Thesis.CausalTransport.ResponseOrbitReduction
 import Thesis.CausalTransport.CausalAbstractionOrbits
 import Thesis.CausalTransport.LocalSCMReplacement
 import Thesis.CausalTransport.PartialAccessReplacement
+import Thesis.CausalTransport.SerialPartialAccessReplacement
 import Thesis.CausalTransport.CatalogueSampling
 import Thesis.CausalTransport.CertifiedModeInference
 import Thesis.CausalTransport.DSeparation
