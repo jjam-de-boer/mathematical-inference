@@ -79,11 +79,11 @@ inductive SourceCheck (ledger : Ledger fine) where
 /-- Exact feasibility with a fine-model witness, or a refutation of every
 model of the given fine signature. -/
 def Ledger.check (ledger : Ledger fine) : SourceCheck ledger :=
-  match ledger.reference.problem.solvePruned with
-  | .infeasible certificate => .incompatible (fun ⟨model, fits⟩ =>
-      ledger.reference.infeasible_not_exists certificate
+  match ledger.reference.problem.solveZeroSupport with
+  | .error excluded => .incompatible (fun ⟨model, fits⟩ =>
+      ledger.reference.not_exists_of_noLaw excluded
         ⟨model, (ledger.reference_fits_iff model).mpr fits⟩)
-  | .feasible evidence =>
+  | .ok evidence =>
       let model := ledger.reference.fittedModel evidence
       .feasible model ((ledger.reference_fits_iff model).mp (ledger.reference.fittedModel_fits evidence))
 

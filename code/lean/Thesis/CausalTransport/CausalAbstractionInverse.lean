@@ -1,7 +1,7 @@
 import Thesis.Causality.CausalAbstractionProtocol
 import Thesis.Causality.Counterfactual
 import Thesis.Causality.SharedResponseModel
-import Thesis.Probability.Distros.PartialMomentBounds
+import Thesis.Probability.Distros.PartialMomentZeroSupport
 
 /-!
 # Sharp fine-level queries from coarse experimental laws
@@ -243,6 +243,13 @@ theorem table_support (spec : Specification fine coarse) (law : Distro (Table fi
   intro atom _ _
   exact SharedResponse.enumeration_complete fine atom.1
 
+theorem not_exists_of_noLaw (spec : Specification fine coarse)
+    (excluded : ¬ Nonempty spec.problem.CompatibleLaw) : ¬ ∃ model : ExactModel fine, spec.Fits model := by
+  rintro ⟨model, fits⟩
+  let law : Distro (Table fine) := ⟨SharedResponse.lawOf fine model⟩
+  exact excluded ⟨spec.problem.completeLaw law (spec.table_support law)
+    ((spec.moments_iff_responseFits law).mpr (spec.responseFits_of_fits model fits))⟩
+
 theorem infeasible_not_exists (spec : Specification fine coarse)
     (certificate : RationalLinear.Infeasibility spec.problem.cells.length spec.problem.rows) :
     ¬ ∃ model : ExactModel fine, spec.Fits model := by
@@ -310,9 +317,9 @@ inductive QueryResult (spec : Specification fine coarse) (query : EventQuery fin
 /-- Validate the experiment interface, then solve the fine query exactly. -/
 def solveQuery (spec : Specification fine coarse) (query : EventQuery fine) : spec.QueryResult query :=
   if valid : spec.Valid then
-    match spec.problem.solveEventBounds query.onTable with
-    | .infeasible certificate => .incompatible valid (spec.infeasible_not_exists certificate)
-    | .bounded bounds =>
+    match spec.problem.boundsZeroSupport (eventResponse query.onTable) with
+    | .error excluded => .incompatible valid (spec.not_exists_of_noLaw excluded)
+    | .ok bounds =>
         let sharp := spec.queryBoundsOfMoment query bounds
         if same : SignedRatio.Equiv sharp.lower sharp.upper then .point valid sharp same
         else .interval valid sharp same
