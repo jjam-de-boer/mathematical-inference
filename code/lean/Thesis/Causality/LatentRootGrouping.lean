@@ -1,5 +1,5 @@
 import Thesis.Causality.CliqueRootGraph
-import Thesis.Probability.FiniteProductGrouping
+import Thesis.Causality.LatentRootBlockGrouping
 
 namespace Thesis.Causality
 
@@ -55,89 +55,49 @@ theorem cliqueGroupOwner_mask (root : Fin model.latent.count) :
     graph.cliqueRootMask (model.cliqueGroupOwner graph projected root) = model.latent.incident root :=
   graph.cliqueRootMask_of _ (model.rootChildMask_isClique graph projected root)
 
-def cliqueGroupedLatent : LatentExtension.{u, v} S where
+def cliqueRootLayout : LatentRootLayout model.latent where
   count := graph.cliqueRootCount
-  Value := FiniteProductGrouping.Block model.latent.Value (model.cliqueGroupOwner graph projected)
-  valueEnumeration := FiniteProductGrouping.blockEnumeration (model.cliqueGroupOwner graph projected) model.latent.valueEnumeration
-  value_complete := FiniteProductGrouping.blockEnumeration_complete (model.cliqueGroupOwner graph projected)
-    model.latent.valueEnumeration model.latent.value_complete
-  valueDecidableEq := FiniteProductGrouping.blockDecidableEq (model.cliqueGroupOwner graph projected) model.latent.valueDecidableEq
+  owner := model.cliqueGroupOwner graph projected
   incident := graph.cliqueRootMask
+  covers := by
+    intro root child present
+    rw [model.cliqueGroupOwner_mask graph projected root]
+    exact present
 
-/-- A child reads an old source only from that source's owned block. The
-mask identity proves that this whole block is incident at that child. -/
+def cliqueGroupedLatent : LatentExtension.{u, v} S :=
+  model.blockGroupedLatent (model.cliqueRootLayout graph projected)
+
 def cliqueGroupedInputs (child : Fin S.count)
     (inputs : (model.cliqueGroupedLatent graph projected).Inputs child) : model.latent.Inputs child :=
-  fun root incident =>
-    (inputs (model.cliqueGroupOwner graph projected root) (by
-      change graph.cliqueRootMask (model.cliqueGroupOwner graph projected root) child = true
-      rw [model.cliqueGroupOwner_mask graph projected root]
-      exact incident)) root rfl
+  model.blockGroupedInputs (model.cliqueRootLayout graph projected) child inputs
 
-/-- Actual independent block factors and their actual product prior are
-installed. The original joint law is a proved comparison, not an input field. -/
-def cliqueGroupedModel : FiniteLatentSCM.{u, v} S where
-  latent := model.cliqueGroupedLatent graph projected
-  factor := FiniteProductGrouping.factor (model.cliqueGroupOwner graph projected) model.factor
-  prior := FiniteProductGrouping.prior (model.cliqueGroupOwner graph projected) model.factor
-  product_law := FiniteProductGrouping.product_law (model.cliqueGroupOwner graph projected) model.factor
-  mechanism := fun child parents inputs => model.mechanism child parents (model.cliqueGroupedInputs graph projected child inputs)
+def cliqueGroupedModel : FiniteLatentSCM.{u, v} S :=
+  model.blockGroupedModel (model.cliqueRootLayout graph projected)
 
 theorem cliqueGroupedModel_projectedGraph (left right : Fin S.count) :
     (model.cliqueGroupedModel graph projected).latent.projectedBidirected left right = graph.bidirected left right :=
   graph.cliqueRootIncident_projected left right
 
 def decodeCliqueGroups (blocks : (model.cliqueGroupedLatent graph projected).Assignment) : model.latent.Assignment :=
-  FiniteProductGrouping.decode (model.cliqueGroupOwner graph projected) blocks
+  model.decodeRootBlocks (model.cliqueRootLayout graph projected) blocks
 
-/-- Pointwise simulation uses the observed topological order, with exactly
-the same public intervention values and no factual-equation substitution. -/
 theorem cliqueGroupedModel_evalNodeUnder (target : (child : Fin S.count) → Option (S.Value child))
     (blocks : (model.cliqueGroupedLatent graph projected).Assignment) (child : Fin S.count) :
     (model.cliqueGroupedModel graph projected).evalNodeUnder target blocks child =
-      model.evalNodeUnder target (model.decodeCliqueGroups graph projected blocks) child := by
-  rw [evalNodeUnder, evalNodeUnder]
-  unfold equationUnder
-  cases selected : target child with
-  | some value => rfl
-  | none =>
-      change model.mechanism child
-          (fun parent _ => (model.cliqueGroupedModel graph projected).evalNodeUnder target blocks parent)
-          (fun root _ => blocks (model.cliqueGroupOwner graph projected root) root rfl) =
-        model.mechanism child
-          (fun parent _ => model.evalNodeUnder target (model.decodeCliqueGroups graph projected blocks) parent)
-          (fun root _ => blocks (model.cliqueGroupOwner graph projected root) root rfl)
-      have parentsAgree :
-          (fun parent (_ : S.directed parent child = true) =>
-            (model.cliqueGroupedModel graph projected).evalNodeUnder target blocks parent) =
-          (fun parent (_ : S.directed parent child = true) =>
-            model.evalNodeUnder target (model.decodeCliqueGroups graph projected blocks) parent) := by
-        funext parent edge
-        exact cliqueGroupedModel_evalNodeUnder target blocks parent
-      rw [parentsAgree]
-termination_by child.val
-decreasing_by exact S.directed_earlier edge
+      model.evalNodeUnder target (model.decodeCliqueGroups graph projected blocks) child :=
+  model.blockGroupedModel_evalNodeUnder (model.cliqueRootLayout graph projected) target blocks child
 
 theorem cliqueGroupedModel_evalUnder (target : (child : Fin S.count) → Option (S.Value child))
     (blocks : (model.cliqueGroupedLatent graph projected).Assignment) :
     (model.cliqueGroupedModel graph projected).evalUnder target blocks =
-      model.evalUnder target (model.decodeCliqueGroups graph projected blocks) := by
-  funext child
-  exact model.cliqueGroupedModel_evalNodeUnder graph projected target blocks child
+      model.evalUnder target (model.decodeCliqueGroups graph projected blocks) :=
+  model.blockGroupedModel_evalUnder (model.cliqueRootLayout graph projected) target blocks
 
-/-- Preserve all causal event probabilities, not only factual cells or a
-preselected target list. The finite source alphabets are not yet compressed. -/
 theorem cliqueGroupedModel_interventionalValue (target : (child : Fin S.count) → Option (S.Value child))
     (event : Event S.Assignment) :
     QProb.Equiv ((model.cliqueGroupedModel graph projected).interventionalValue target event)
-      (model.interventionalValue target event) := by
-  have units := (model.cliqueGroupedModel graph projected).prior.probVal_congr _ _
-    (fun blocks => congrArg event (model.cliqueGroupedModel_evalUnder graph projected target blocks))
-  have law := FiniteProductGrouping.decoded_probVal (model.cliqueGroupOwner graph projected) model.factor
-    model.prior model.product_law model.latent.valueEnumeration model.latent.value_complete model.latent.valueDecidableEq
-    (fun roots => event (model.evalUnder target roots))
-  exact QProb.equiv_trans ((model.cliqueGroupedModel graph projected).interventionalValue_eq target event)
-    (QProb.equiv_trans units (QProb.equiv_trans law (QProb.equiv_symm (model.interventionalValue_eq target event))))
+      (model.interventionalValue target event) :=
+  model.blockGroupedModel_interventionalValue (model.cliqueRootLayout graph projected) target event
 
 theorem cliqueGroupedModel_observationalValue (event : Event S.Assignment) :
     QProb.Equiv ((model.cliqueGroupedModel graph projected).observationalValue event) (model.observationalValue event) :=

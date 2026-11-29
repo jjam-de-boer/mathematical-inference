@@ -105,6 +105,7 @@ import Thesis.Causality.LatentRootDAG
 import Thesis.Causality.LatentRootProjection
 import Thesis.Causality.CliqueRootGraph
 import Thesis.Causality.LatentRootGrouping
+import Thesis.Causality.CliqueDistrictFitting
 import Thesis.Causality.PairRoot
 import Thesis.Causality.PairRootUniqueness
 import Thesis.Causality.PairRootChannels
