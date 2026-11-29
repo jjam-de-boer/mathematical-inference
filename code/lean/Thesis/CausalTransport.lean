@@ -18,6 +18,8 @@ import Thesis.CausalTransport.SerialPartialAccessReplacement
 import Thesis.CausalTransport.CoupledSerialHost
 import Thesis.CausalTransport.CoupledExperimentLedger
 import Thesis.CausalTransport.CoupledReplacementBounds
+import Thesis.CausalTransport.HostMacroInstallation
+import Thesis.CausalTransport.HostSafeMacroSelection
 import Thesis.CausalTransport.CatalogueSampling
 import Thesis.CausalTransport.CertifiedModeInference
 import Thesis.CausalTransport.DSeparation

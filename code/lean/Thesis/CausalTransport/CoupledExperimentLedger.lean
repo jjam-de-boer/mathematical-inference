@@ -86,6 +86,20 @@ joint observations in the ledger and all four prescribed marginals. -/
 def Ledger.Fits (ledger : Ledger setup firstWorlds nextWorlds) (host : Host setup) : Prop :=
   ∀ measurement ∈ ledger.measurements host.response host.unitVerdict, measurement.Fits host.law
 
+/-- An exact readout of a population, on the original common unit. -/
+def Host.ReadsLaw (host : Host setup) (read : host.UnitState → A)
+    (law : FiniteProbRecord A) : Prop :=
+  ∀ event : Event A, QProb.Equiv (host.law.record.probVal (event ∘ read)) (law.probVal event)
+
+theorem Ledger.fits_iff_reads (ledger : Ledger setup firstWorlds nextWorlds) (host : Host setup) :
+    ledger.Fits host ↔
+      host.ReadsLaw (fun unit => (host.response unit).1) setup.face.first.outside.record ∧
+      host.ReadsLaw (fun unit => setup.originalUnit (host.response unit).2.1) setup.original.law.record ∧
+      host.ReadsLaw (fun unit => setup.replacementUnit (host.response unit).2.1) setup.replacement.law.record ∧
+      host.ReadsLaw (fun unit => (host.response unit).2.2) setup.downstream.law.record ∧
+      ∀ entry ∈ ledger.entries, host.ReadsLaw (entry.experiment.read host.unitVerdict) entry.law := by
+  simp [Ledger.Fits, Ledger.measurements, Measurement.Fits, Entry.measurement, Host.ReadsLaw]
+
 def Ledger.ResponseFits (ledger : Ledger setup firstWorlds nextWorlds) (law : Distro setup.Cell) : Prop :=
   ∀ measurement ∈ ledger.measurements id setup.verdict, measurement.Fits law
 

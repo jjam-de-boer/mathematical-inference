@@ -11,6 +11,7 @@ import Thesis.Examples.LocalSCMReplacement
 import Thesis.Examples.PartialAccessReplacement
 import Thesis.Examples.SerialPartialAccessReplacement
 import Thesis.Examples.CoupledReplacement
+import Thesis.Examples.HostSafeMacroSelection
 import Thesis.Examples.CatalogueIIDSymmetry
 import Thesis.Examples.ModelDescriptionCost
 import Thesis.Examples.InferenceWorkflow
