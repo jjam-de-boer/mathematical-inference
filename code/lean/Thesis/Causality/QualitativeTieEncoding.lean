@@ -114,6 +114,72 @@ theorem ExplicitInstance.encode_length (problem : ExplicitInstance) : problem.en
 
 open BitStream
 
+private theorem parentAt_congr {first second : List (Option (Fin n))} (same : first = second)
+    (firstSize : first.length = n) (secondSize : second.length = n) (i : Fin n) :
+    parentAt first firstSize i = parentAt second secondSize i := by
+  cases same
+  rfl
+
+/-- Materialize the parent oracle as a counted list of entries. The
+caller supplies the checked computation of one parent. The copied ties
+remain the same list and no second parent enumeration is performed. -/
+def Instance.explicitCounted (problem : Instance)
+    (parent : Fin problem.count → Counted (Option (Fin problem.count)))
+    (agrees : ∀ i, (parent i).value = problem.graph.parent i) : Counted ExplicitInstance :=
+  let slots := Counted.finRange problem.count
+  let entries := Counted.map parent slots.value
+  have computed : entries.value = (List.finRange problem.count).map problem.graph.parent := by
+    rw [Counted.map_value, Counted.finRange_value]
+    exact congrArg (fun f => (List.finRange problem.count).map f) (funext agrees)
+  have correctLength : entries.value.length = problem.count := by
+    simp only [computed, List.length_map, List.length_finRange]
+  have parentEq (i : Fin problem.count) :
+      parentAt entries.value correctLength i = problem.graph.parent i := by
+    exact (parentAt_congr computed _ (by simp) i).trans (parentAt_map problem.graph.parent i _)
+  ⟨{
+    count := problem.count
+    parents := entries.value
+    parentCount := correctLength
+    parentEarlier := fun {child} _ found => problem.graph.parentEarlier ((parentEq child).symm ▸ found)
+    parentRoot := fun {child} {source} found =>
+      (parentEq source).trans (problem.graph.parentRoot ((parentEq child).symm ▸ found))
+    uniqueChild := fun {left} {right} {_} a b => problem.graph.uniqueChild
+      ((parentEq left).symm ▸ a) ((parentEq right).symm ▸ b)
+    ties := problem.ties
+  }, slots.visits + entries.visits + 5⟩
+
+private theorem ExplicitInstance.eq_of_entries {left right : ExplicitInstance}
+    (count : left.count = right.count) (parents : HEq left.parents right.parents) (ties : HEq left.ties right.ties) :
+    left = right := by
+  cases left
+  cases right
+  dsimp only at count parents ties
+  cases count
+  cases eq_of_heq parents
+  cases eq_of_heq ties
+  rfl
+
+theorem Instance.explicitCounted_value (problem : Instance)
+    (parent : Fin problem.count → Counted (Option (Fin problem.count)))
+    (agrees : ∀ i, (parent i).value = problem.graph.parent i) :
+    (problem.explicitCounted parent agrees).value = problem.explicit := by
+  have same : (Counted.map parent (Counted.finRange problem.count).value).value =
+      (List.finRange problem.count).map problem.graph.parent := by
+    rw [Counted.map_value, Counted.finRange_value]
+    exact congrArg (fun f => (List.finRange problem.count).map f) (funext agrees)
+  exact ExplicitInstance.eq_of_entries rfl (heq_of_eq same) HEq.rfl
+
+theorem Instance.explicitCounted_visits (problem : Instance)
+    (parent : Fin problem.count → Counted (Option (Fin problem.count)))
+    (agrees : ∀ i, (parent i).value = problem.graph.parent i) (cap : Nat)
+    (limit : ∀ i, (parent i).visits ≤ cap) :
+    (problem.explicitCounted parent agrees).visits ≤ problem.count * (cap + 6) + 7 := by
+  have work := Counted.map_visits parent (Counted.finRange problem.count).value cap (fun i _ => limit i)
+  rw [Counted.finRange_value, List.length_finRange] at work
+  simp only [explicitCounted, Counted.finRange_visits, Counted.finRange_value, Nat.mul_add] at work ⊢
+  rw [Nat.mul_comm 4 problem.count]
+  omega
+
 /-!
 # Parsing the declared graph and ties
 

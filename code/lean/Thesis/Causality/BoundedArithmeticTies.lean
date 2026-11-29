@@ -1,3 +1,4 @@
+import Thesis.Causality.QualitativeTieEncoding
 import Thesis.Causality.QualitativeTieMasses
 
 namespace Thesis.Causality.QualitativeTies
@@ -167,6 +168,45 @@ def compile (program : List (BoundedConstraint variables)) : Instance where
   count := vertexCount variables program.length
   graph := matching variables program.length
   ties := (List.finRange program.length).flatMap fun i => constraintTies i program[i]
+
+open BitStream in
+private def constraintCounted (program : List (BoundedConstraint variables)) (i : Fin program.length) :
+    Counted (List (Tie (vertexCount variables program.length))) :=
+  let row := Counted.get program i
+  ⟨constraintTies i row.value, row.visits + 150⟩
+
+open BitStream in
+def compileCounted (program : List (BoundedConstraint variables)) : Counted Instance :=
+  let m := program.length
+  let indices := Counted.finRange m
+  let emitted := Counted.flatMap (constraintCounted program) indices.value
+  ⟨⟨vertexCount variables m, matching variables m, emitted.value⟩,
+    m + 1 + indices.visits + emitted.visits + 10⟩
+
+theorem compileCounted_value (program : List (BoundedConstraint variables)) :
+    (compileCounted program).value = compile program := by
+  simp only [compileCounted, compile, constraintCounted, BitStream.Counted.finRange_value,
+    BitStream.Counted.flatMap_value, BitStream.Counted.get_value]
+  rfl
+
+open BitStream in
+theorem compileCounted_visits (program : List (BoundedConstraint variables)) :
+    (compileCounted program).visits ≤ program.length * (program.length + 172) + 13 := by
+  have ties := Counted.flatMap_visits (constraintCounted program) (Counted.finRange program.length).value
+    (program.length + 167) (by
+      intro i _
+      have fits : (Counted.get program i).visits ≤ program.length := by
+        rw [Counted.get_visits]
+        exact i.isLt
+      change (Counted.get program i).visits + 150 +
+        2 * (constraintTies i (Counted.get program i).value).length + 3 ≤ _
+      have output : (constraintTies i (Counted.get program i).value).length ≤ 7 := by
+        cases equation : (Counted.get program i).value <;> simp [constraintTies]
+      omega)
+  rw [Counted.finRange_value, List.length_finRange] at ties
+  simp only [compileCounted, Counted.finRange_value, Counted.finRange_visits, Nat.mul_add]
+  simp only [Nat.mul_add] at ties
+  omega
 
 /-- The explicit graph adds a fixed block per constraint and the encoded
 comparison list adds at most seven entries per block. -/

@@ -1,3 +1,4 @@
+import Thesis.Probability.CountedList
 import Thesis.Causality.BoundedMonomialEquations
 import Thesis.Probability.ElementaryRationalEquations
 import Thesis.Probability.PellHalfRates
@@ -94,6 +95,27 @@ def compile (system : RationalEquationSystem) : MonomialSystem where
   count := width system.count
   requirements := [.zero (zero system.count), .one (one system.count)]
   equations := pellEquation system.count :: system.equations.map equationFor
+
+open BitStream in
+/-- Each register equation selects a fixed template. Only names are
+captured in that template. The Pell witness belongs to correctness,
+so emitting the shared constraint does not search for its values. -/
+def compileCounted (system : RationalEquationSystem) : Counted MonomialSystem :=
+  let emitted := Counted.map (fun equation => ⟨equationFor equation, 40⟩) system.equations
+  ⟨⟨width system.count, [.zero (zero system.count), .one (one system.count)],
+    pellEquation system.count :: emitted.value⟩, emitted.visits + 20⟩
+
+theorem compileCounted_value (system : RationalEquationSystem) :
+    (compileCounted system).value = compile system := by
+  simp only [compileCounted, compile, BitStream.Counted.map_value]
+
+theorem compileCounted_visits (system : RationalEquationSystem) :
+    (compileCounted system).visits ≤ 42 * system.equations.length + 21 := by
+  have emitted := BitStream.Counted.map_visits
+    (fun equation => (⟨equationFor equation, 40⟩ : BitStream.Counted _)) system.equations 40
+    (fun _ _ => Nat.le_refl _)
+  simp only [compileCounted]
+  omega
 
 theorem compile_dimensions (system : RationalEquationSystem) :
     (compile system).count = 4 + 2 * system.count ∧

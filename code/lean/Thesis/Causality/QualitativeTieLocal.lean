@@ -1,7 +1,8 @@
+import Thesis.Probability.CountedList
 import Thesis.Causality.QualitativeTieLocalLinear
 
 namespace Thesis.Causality.QualitativeTies
-open Probability LocalTies
+open Probability LocalTies BitStream
 
 /-!
 # Constructive testing of component-local comparisons
@@ -46,11 +47,15 @@ theorem LocalTies.mem_normalize (judgment : Judgment) (judgments : List Judgment
     judgment ∈ LocalTies.normalize judgments ↔ judgment ∈ judgments := by
   simp [LocalTies.normalize, Judgment.mem_alphabet judgment]
 
-private def solveNormalized (judgments : List Judgment) : ComponentResult judgments :=
-  match solveComponent (LocalTies.normalize judgments) with
-  | .feasible recipe valid => .feasible recipe (fun j member => valid j ((LocalTies.mem_normalize j _).mpr member))
+def LocalTies.restoreNormalized (judgments : List Judgment)
+    (result : ComponentResult (normalize judgments)) : ComponentResult judgments :=
+  match result with
+  | .feasible recipe valid => .feasible recipe (fun j member => valid j ((mem_normalize j _).mpr member))
   | .infeasible refutes => .infeasible (fun recipe valid =>
-      refutes recipe (fun j member => valid j ((LocalTies.mem_normalize j _).mp member)))
+      refutes recipe (fun j member => valid j ((mem_normalize j _).mp member)))
+
+private def solveNormalized (judgments : List Judgment) : ComponentResult judgments :=
+  restoreNormalized judgments (solveComponent (normalize judgments))
 
 private inductive ComponentsResult (problem : Instance) (roots : List (Fin problem.count)) where
   | feasible (recipes : Fin problem.count → Recipe)
@@ -58,21 +63,58 @@ private inductive ComponentsResult (problem : Instance) (roots : List (Fin probl
   | infeasible (root : Fin problem.count) (present : root ∈ roots)
       (refutes : ∀ recipe : Recipe, ¬ ∀ judgment ∈ problem.componentJudgments root, judgment.Holds recipe)
 
-private def solveComponents (problem : Instance) : (roots : List (Fin problem.count)) → ComponentsResult problem roots
-  | [] => .feasible (fun _ => ⟨.zero, fun _ => .zero⟩) (by simp)
+private def solveComponentsUsing (problem : Instance)
+    (run : (root : Fin problem.count) → Counted (ComponentResult (problem.componentJudgments root))) :
+    (roots : List (Fin problem.count)) → Counted (ComponentsResult problem roots)
+  | [] => ⟨.feasible (fun _ => ⟨.zero, fun _ => .zero⟩) (by simp), 1⟩
   | root :: rest =>
-    match solveNormalized (problem.componentJudgments root) with
-    | .infeasible refutes => .infeasible root List.mem_cons_self refutes
-    | .feasible current satisfies => match solveComponents problem rest with
-      | .infeasible failed member refutes => .infeasible failed (List.mem_cons_of_mem _ member) refutes
-      | .feasible recipes valid =>
-        .feasible (fun index => if index = root then current else recipes index) (by
-          intro index member judgment appears
-          by_cases same : index = root
-          · subst index
-            simpa using satisfies judgment appears
-          · have later : index ∈ rest := (List.mem_cons.mp member).resolve_left same
-            simpa only [if_neg same] using valid index later judgment appears)
+    let here := run root
+    match here.value with
+    | .infeasible refutes => ⟨.infeasible root List.mem_cons_self refutes, here.visits + 2⟩
+    | .feasible current satisfies =>
+      let later := solveComponentsUsing problem run rest
+      let result := match later.value with
+        | .infeasible failed member refutes => .infeasible failed (List.mem_cons_of_mem _ member) refutes
+        | .feasible recipes valid =>
+          .feasible (fun index => if index = root then current else recipes index) (by
+            intro index member judgment appears
+            by_cases same : index = root
+            · subst index
+              simpa using satisfies judgment appears
+            · have later := (List.mem_cons.mp member).resolve_left same
+              simpa only [if_neg same] using valid index later judgment appears)
+      ⟨result, here.visits + later.visits + 5⟩
+
+private def defaultComponentRun (problem : Instance) (root : Fin problem.count) :
+    Counted (ComponentResult (problem.componentJudgments root)) :=
+  ⟨solveNormalized (problem.componentJudgments root), 0⟩
+
+private def solveComponents (problem : Instance) (roots : List (Fin problem.count)) : ComponentsResult problem roots :=
+  (solveComponentsUsing problem (defaultComponentRun problem) roots).value
+
+private theorem solveComponentsUsing_value (problem : Instance)
+    (run : (root : Fin problem.count) → Counted (ComponentResult (problem.componentJudgments root)))
+    (agrees : ∀ root, (run root).value = (defaultComponentRun problem root).value)
+    (roots : List (Fin problem.count)) :
+    (solveComponentsUsing problem run roots).value = solveComponents problem roots := by
+  induction roots with
+  | nil => rfl
+  | cons root rest ih =>
+    unfold solveComponents at ih ⊢
+    simp only [solveComponentsUsing, agrees, ih]
+    cases (defaultComponentRun problem root).value <;> rfl
+
+private theorem solveComponentsUsing_visits (problem : Instance)
+    (run : (root : Fin problem.count) → Counted (ComponentResult (problem.componentJudgments root)))
+    (roots : List (Fin problem.count)) (cap : Nat) (runs : ∀ root ∈ roots, (run root).visits ≤ cap) :
+    (solveComponentsUsing problem run roots).visits ≤ 1 + roots.length * (cap + 5) := by
+  induction roots with
+  | nil => simp [solveComponentsUsing]
+  | cons root rest ih =>
+    have here := runs root List.mem_cons_self
+    have tail := ih (fun node member => runs node (List.mem_cons_of_mem _ member))
+    cases outcome : (run root).value <;>
+      simp only [solveComponentsUsing, outcome, List.length_cons, Nat.add_mul, Nat.one_mul] <;> omega
 
 private theorem component_solutions (problem : Instance) (solved : ∀ root,
       ∃ recipe : Recipe, ∀ judgment ∈ problem.componentJudgments root, judgment.Holds recipe) :
@@ -101,12 +143,14 @@ inductive LocalResult (problem : Instance) where
           (tie.right.massFromRows problem.graph rates.rowMass tie.experiment))
   | infeasible (refutes : ¬ problem.Realizable)
 
-/-- Decide a local instance and retain the rates on success. The locality
-proof is erased. It can be checked separately by comparing the roots of
-the two endpoint variables in each supplied comparison. -/
-def Instance.solveLocal (problem : Instance) (locality : ∀ tie ∈ problem.ties, tie.IsLocal problem.graph) :
-    LocalResult problem := by
-  match solveComponents problem (List.finRange problem.count) with
+private theorem solveComponents_transport (problem : Instance) {source target : List (Fin problem.count)}
+    (same : source = target) : same ▸ solveComponents problem source = solveComponents problem target := by
+  cases same
+  rfl
+
+private def localFromComponents (problem : Instance) (locality : ∀ tie ∈ problem.ties, tie.IsLocal problem.graph)
+    (solved : ComponentsResult problem (List.finRange problem.count)) : LocalResult problem := by
+  match solved with
   | .feasible recipes valid =>
     refine .feasible (problem.graph.ratesFromComponents recipes) ?_
     intro tie member
@@ -116,6 +160,48 @@ def Instance.solveLocal (problem : Instance) (locality : ∀ tie ∈ problem.tie
     refine .infeasible (fun realized => ?_)
     obtain ⟨recipe, holds⟩ := (problem.realizable_iff_components locality).mp realized root
     exact refutes recipe holds
+
+/-- Decide a local instance and retain both parent-row rates on success. -/
+def Instance.solveLocal (problem : Instance) (locality : ∀ tie ∈ problem.ties, tie.IsLocal problem.graph) :
+    LocalResult problem :=
+  localFromComponents problem locality (solveComponents problem (List.finRange problem.count))
+
+/-- Run the supplied checked component executions in vertex order. This
+executor charges the short-circuiting component loop independently of
+the calculation of each component. The returned rates still refer to
+the recipes; the rate-table writer charges accessing those references. -/
+def Instance.solveLocalCounted (problem : Instance)
+    (locality : ∀ tie ∈ problem.ties, tie.IsLocal problem.graph)
+    (run : (root : Fin problem.count) → Counted (ComponentResult (problem.componentJudgments root))) :
+    Counted (LocalResult problem) :=
+  let roots := Counted.finRange problem.count
+  let solved := solveComponentsUsing problem run roots.value
+  let ready := (Counted.finRange_value problem.count) ▸ solved.value
+  ⟨localFromComponents problem locality ready, roots.visits + solved.visits + 4⟩
+
+theorem Instance.solveLocalCounted_value (problem : Instance)
+    (locality : ∀ tie ∈ problem.ties, tie.IsLocal problem.graph)
+    (run : (root : Fin problem.count) → Counted (ComponentResult (problem.componentJudgments root)))
+    (agrees : ∀ root, (run root).value = restoreNormalized (problem.componentJudgments root)
+      (solveComponent (normalize (problem.componentJudgments root)))) :
+    (problem.solveLocalCounted locality run).value = problem.solveLocal locality := by
+  unfold solveLocalCounted solveLocal
+  dsimp only
+  have all := solveComponentsUsing_value problem run agrees (Counted.finRange problem.count).value
+  rw [all, solveComponents_transport]
+
+theorem Instance.solveLocalCounted_visits (problem : Instance)
+    (locality : ∀ tie ∈ problem.ties, tie.IsLocal problem.graph)
+    (run : (root : Fin problem.count) → Counted (ComponentResult (problem.componentJudgments root)))
+    (cap : Nat) (runs : ∀ root, (run root).visits ≤ cap) :
+    (problem.solveLocalCounted locality run).visits ≤ problem.count * (cap + 9) + 6 := by
+  have count := solveComponentsUsing_visits problem run (Counted.finRange problem.count).value cap (fun i _ => runs i)
+  have size : (Counted.finRange problem.count).value.length = problem.count := by
+    rw [Counted.finRange_value, List.length_finRange]
+  rw [size] at count
+  simp only [solveLocalCounted, Counted.finRange_visits, Nat.mul_add] at count ⊢
+  rw [Nat.mul_comm problem.count 9]
+  omega
 
 theorem Instance.solveLocal_success_iff (problem : Instance)
     (locality : ∀ tie ∈ problem.ties, tie.IsLocal problem.graph) :
