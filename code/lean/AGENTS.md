@@ -130,11 +130,21 @@ The main implemented results are:
   identify extra queries on their feasible face. For finite feed-forward
   contexts with exposed shared sources, supported tests of joint boundary
   transcripts characterize replacement, including plans that reuse a unit.
+  In native staged SCMs with partial access, the joint signal and same-unit
+  transcript laws characterize the allowed host tests. Finite disagreement
+  yields a distinguishing host, and replacement preserves definedness and
+  values of conditionals. Adjacent replacements compose with output-dependent
+  routing when both units and the common outside draw are independent.
   The pointwise stabilizer of the retained rows and query responses gives
   orbit-mass bounds and witnesses. Conditional tests retain both numerator
   and evidence mass. The current reduction still enumerates all tables.
   A finite scale search minimizes declared cost subject to experiment
   coverage, exact compatibility and query-width requirements.
+  One exact fine experiment ledger supplies all candidate measurements with
+  provenance. The selector checks colliding coarse laws and source feasibility.
+  Admitted candidates preserve every source-compatible model, with a separate
+  entailment proof required for unrecorded representatives. A current-belief
+  mode can supply exact predictions conditional on its model and belief.
   These results do not establish a general renormalization-group flow or
   a physical length scale.
 - Three nested support-aware relations on finite SCMs. Observational
