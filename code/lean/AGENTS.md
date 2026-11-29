@@ -518,9 +518,12 @@ consolidate overlaps, and request approval before changing this section.
   support-preserving coverage and termination argument.
 
 - **Unresolved — unrestricted arbitrary-graph fixed-law rational identification.**
-  Projection-wide finite structural coverage leaves rational weights unbounded.
+  A finite family of integer-polynomial zero tests over the rationals
+  exactly characterizes compatibility and the existence of a fitting model
+  with null or positive causal evidence. A rational zero reconstructs that
+  model, with no denominator bound.
   Restricted-class and bounded-model procedures do not decide the general case.
-  Evidence: `Thesis.CausalTransport.ProjectionTemplateRepresentation` and
+  Evidence: `Thesis.CausalTransport.ProjectionPolynomialZeroTests` and
   `Thesis.Probability.IndependentBooleanObstruction`; the latter is a
   fixed-mechanism obstruction, not graph-wide impossibility. Revisit with a
   proved rational feasibility/uniqueness procedure or an impossibility reduction
