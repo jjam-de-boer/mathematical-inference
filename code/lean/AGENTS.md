@@ -242,6 +242,12 @@ The main implemented results are:
   bounds apply to actual occurrences. Feasible equations and successful
   coverability can coexist with failure of exact reachability
   (`Thesis.Examples.PetriCharacteristic`).
+  A proved occurrence bound gives a finite family of run-preserving
+  refinements. Splitting at strongly connected control-component
+  boundaries requires fewer crossings than there are control states.
+  Each new block stays in one component, and rejoining recovers the
+  original transition words and counter markings. Termination of
+  repeated refinement remains open.
 - Exact undefined/zero/positive support analysis for the current formula and
   guard languages, finite causal support-profile coverage, and checked bounded
   proof enumeration and formula selection. A supplied checked query trace
