@@ -140,6 +140,11 @@ The main implemented results are:
   yields a distinguishing host, and replacement preserves definedness and
   values of conditionals. Adjacent replacements compose with output-dependent
   routing when both units and the common outside draw are independent.
+  With a declared link between old and new units, an exact ledger of
+  single and paired host observations constrains the remaining joint
+  couplings. For a supplied finite test suite, attained bounds on signed
+  risk changes certify a tolerance or return an attaining coupling and
+  a violating native test. Inconsistent evidence has its own result.
   The pointwise stabilizer of the retained rows and query responses gives
   orbit-mass bounds and witnesses. Conditional tests retain both numerator
   and evidence mass. The current reduction still enumerates all tables.
@@ -150,6 +155,10 @@ The main implemented results are:
   Admitted candidates preserve every source-compatible model, with a separate
   entailment proof required for unrecorded representatives. A current-belief
   mode can supply exact predictions conditional on its model and belief.
+  Executable scale selection also requires a macro SCM on the declared
+  directed signature, allowing arbitrary finite shared noise. Its
+  retained laws agree with every compatible fine model at the covered
+  intervention representatives.
   These results do not establish a general renormalization-group flow or
   a physical length scale.
 - Three nested support-aware relations on finite SCMs. Observational

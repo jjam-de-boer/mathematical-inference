@@ -54,7 +54,7 @@ def SerialInterface.signature (face : SerialInterface I O V J P W E)
       (face.first.settings.vector firstWorlds) (face.first.outputs.vector firstWorlds)
       (face.nextOutputs.vector nextWorlds) Alphabet.bool)
 
-private def SerialContext.verdict (context : SerialContext I O V J P W E firstWorlds nextWorlds)
+def SerialContext.verdict (context : SerialContext I O V J P W E firstWorlds nextWorlds)
     (left : Component I O V) (right : Component J P W)
     (outside : E) (leftUnit : left.UnitState) (rightUnit : right.UnitState) : Bool :=
   let v := left.signal leftUnit
@@ -78,6 +78,45 @@ private def SerialInterface.mechanisms (face : SerialInterface I O V J P W E)
         right.transcript rightUnit (context.nextRoute v w outside (parents (1 : Fin 4) rfl)))
       (fun parents => context.test v w outside (parents (1 : Fin 4) rfl) (parents (2 : Fin 4) rfl))
 
+/-- Compile one unit into the response table of the actual native host. -/
+def SerialInterface.table (face : SerialInterface I O V J P W E)
+    (left : Component I O V) (right : Component J P W)
+    (context : SerialContext I O V J P W E firstWorlds nextWorlds)
+    (unit : E × (left.UnitState × right.UnitState)) :
+    SharedResponse.Table (face.signature firstWorlds nextWorlds) :=
+  (face.mechanisms left right context).table unit
+
+private def SerialInterface.execution (face : SerialInterface I O V J P W E)
+    (left : Component I O V) (right : Component J P W)
+    (context : SerialContext I O V J P W E firstWorlds nextWorlds) :
+    E × (left.UnitState × right.UnitState) → (face.signature firstWorlds nextWorlds).Assignment :=
+  fun (outside, leftUnit, rightUnit) =>
+    let v := left.signal leftUnit
+    let w := right.signal rightUnit
+    let firstPlan := context.firstRoute v w outside
+    let first := left.transcript leftUnit firstPlan
+    let next := right.transcript rightUnit (context.nextRoute v w outside first)
+    atFour (motive := (face.signature firstWorlds nextWorlds).Value)
+      firstPlan first next (context.test v w outside first next)
+
+/-- A fixed unit gives the same verdict in the native response table and
+the staged execution. This pointwise fact can also be used in paired
+tests before any joint law on the latent units has been chosen. -/
+theorem SerialInterface.evalTable_verdict (face : SerialInterface I O V J P W E)
+    (left : Component I O V) (right : Component J P W)
+    (context : SerialContext I O V J P W E firstWorlds nextWorlds)
+    (unit : E × (left.UnitState × right.UnitState)) :
+    SharedResponse.evalNode (face.signature firstWorlds nextWorlds)
+      (HardIntervention.empty (face.signature firstWorlds nextWorlds)).value
+      (face.table left right context unit) (3 : Fin 4) =
+      context.verdict left right unit.1 unit.2.1 unit.2.2 := by
+  apply (face.mechanisms left right context).eval_eq unit
+    (HardIntervention.empty (face.signature firstWorlds nextWorlds))
+    (face.execution left right context unit) _ (3 : Fin 4)
+  intro child
+  have possibilities : ∀ i : Fin 4, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by decide
+  rcases possibilities child with rfl | rfl | rfl | rfl <;> rfl
+
 def SerialInterface.host (face : SerialInterface I O V J P W E)
     (left : Component I O V) (right : Component J P W)
     (context : SerialContext I O V J P W E firstWorlds nextWorlds) :
@@ -100,23 +139,11 @@ theorem SerialInterface.risk_eq_boundary (face : SerialInterface I O V J P W E)
     QProb.Equiv (face.risk left right context)
       ((face.first.outside.record.product (left.law.record.product right.law.record)).probVal
         (fun (outside, leftUnit, rightUnit) => context.verdict left right outside leftUnit rightUnit)) := by
-  let execution : E × (left.UnitState × right.UnitState) →
-      (face.signature firstWorlds nextWorlds).Assignment :=
-    fun (outside, leftUnit, rightUnit) =>
-      let v := left.signal leftUnit
-      let w := right.signal rightUnit
-      let firstPlan := context.firstRoute v w outside
-      let first := left.transcript leftUnit firstPlan
-      let next := right.transcript rightUnit (context.nextRoute v w outside first)
-      atFour (motive := (face.signature firstWorlds nextWorlds).Value)
-        firstPlan first next (context.test v w outside first next)
-  apply (face.mechanisms left right context).interventionalValue
-    (face.first.outside.record.product (left.law.record.product right.law.record))
-    (HardIntervention.empty (face.signature firstWorlds nextWorlds))
-    execution _ (fun assignment => assignment (3 : Fin 4))
-  intro unit child
-  have possibilities : ∀ i : Fin 4, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by decide
-  rcases possibilities child with rfl | rfl | rfl | rfl <;> rfl
+  refine QProb.equiv_trans (SharedResponse.model_interventionalValue _ _ _ _) ?_
+  refine QProb.equiv_trans (FiniteProbRecord.map_probVal _ _ _) ?_
+  apply FiniteProbRecord.probVal_congr
+  intro unit
+  exact face.evalTable_verdict left right context unit
 
 /-- Two adjacent replacements preserve the native host's verdict. Fixing
 one unit and the outside draw leaves a legal signal-routed query of the

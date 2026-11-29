@@ -131,15 +131,21 @@ private def expand (problem : PartialMomentProblem A) [DecidableEq A]
     (law : problem.reduced.CompatibleLaw) : problem.CompatibleLaw :=
   problem.completeLaw law.distro (problem.expand_support law) (problem.expand_moments law)
 
+private theorem completeLaw_expectation (problem : PartialMomentProblem A) [DecidableEq A]
+    (law : Distro A) (support : law.AlmostSurely (fun cell => cell ∈ problem.cells))
+    (moments : ∀ row ∈ problem.intervals, row.LawHolds law) (response : A → Int) :
+    SignedRatio.Equiv ((problem.completeLaw law support moments).distro.rationalExpectation
+      (integerResponse response)) (law.rationalExpectation (integerResponse response)) :=
+  SignedRatio.equiv_trans (simplexGrid_integer_expectation _ _ _
+    (problem.vectorOfLaw law support moments).1 problem.nonempty response)
+    (SignedRatio.equiv_symm (gridMasses_integer_expectation law problem.cells problem.default
+      problem.distinct support response))
+
 private theorem expand_expectation (problem : PartialMomentProblem A) [DecidableEq A]
     (law : problem.reduced.CompatibleLaw) (response : A → Int) :
     SignedRatio.Equiv ((problem.expand law).distro.rationalExpectation (integerResponse response))
       (law.distro.rationalExpectation (integerResponse response)) :=
-  SignedRatio.equiv_trans (simplexGrid_integer_expectation _ _ _
-    (problem.vectorOfLaw law.distro (problem.expand_support law) (problem.expand_moments law)).1
-      problem.nonempty response)
-    (SignedRatio.equiv_symm (gridMasses_integer_expectation law.distro problem.cells problem.default
-      problem.distinct (problem.expand_support law) response))
+  problem.completeLaw_expectation law.distro (problem.expand_support law) (problem.expand_moments law) response
 
 private theorem excludes (problem : PartialMomentProblem A) [DecidableEq A]
     (certificate : RationalLinear.Infeasibility problem.reduced.cells.length problem.reduced.rows) :
@@ -161,10 +167,67 @@ def solveZeroSupport [DecidableEq A] (problem : PartialMomentProblem A) :
   | .feasible law => .ok (problem.expand law)
   | .infeasible certificate => .error (problem.excludes certificate)
 
+/-- Try to attain a proposed objective value by solving the evidence on
+the cells that individually have that value. Failure here only leads to
+the complete optimizer. -/
+private def tryEndpoint [DecidableEq A] (problem : PartialMomentProblem A) (response : A → Int)
+    (value : SignedRatio) :
+    Option {law : problem.CompatibleLaw //
+      SignedRatio.Equiv (law.distro.rationalExpectation (integerResponse response)) value} := by
+  let selected := problem.cells.filter (fun cell => decide (SignedRatio.Equiv (integerResponse response cell) value))
+  if nonempty : 0 < selected.length then
+    let p : PartialMomentProblem A :=
+      { problem with cells := selected, nonempty := nonempty, distinct := problem.distinct.filter _ }
+    match p.solvePruned with
+    | .infeasible _ => exact none
+    | .feasible candidate =>
+      have support : candidate.distro.AlmostSurely (fun cell => cell ∈ problem.cells) :=
+        fun atom listed weight => (List.mem_filter.mp (candidate.support atom listed weight)).1
+      have equal : candidate.distro.AlmostSurely
+          (fun cell => SignedRatio.Equiv (integerResponse response cell) value) :=
+        fun atom listed weight => of_decide_eq_true
+          (List.mem_filter.mp (candidate.support atom listed weight)).2
+      have lower := candidate.distro.rationalExpectation_mono (fun _ => value) (integerResponse response)
+        (fun atom listed weight => (SignedRatio.le_congr (SignedRatio.equiv_refl _)
+          (equal atom listed weight)).mpr (SignedRatio.le_refl _))
+      have upper := candidate.distro.rationalExpectation_mono (integerResponse response) (fun _ => value)
+        (fun atom listed weight => (SignedRatio.le_congr (equal atom listed weight)
+          (SignedRatio.equiv_refl _)).mpr (SignedRatio.le_refl _))
+      have constant := candidate.distro.rationalExpectation_constant value
+      have attained := SignedRatio.equiv_of_le_of_le
+        ((SignedRatio.le_congr (SignedRatio.equiv_refl _) constant).mp upper)
+        ((SignedRatio.le_congr constant (SignedRatio.equiv_refl _)).mp lower)
+      exact some ⟨problem.completeLaw candidate.distro support candidate.moments,
+        SignedRatio.equiv_trans
+          (problem.completeLaw_expectation candidate.distro support candidate.moments response) attained⟩
+  else exact none
+
+private def tryCellExtrema [DecidableEq A] (problem : PartialMomentProblem A) (response : A → Int) :
+    Option (problem.SharpBounds response) := do
+  let first := integerResponse response (problem.cells[0]'(problem.nonempty))
+  let values := problem.cells.map (integerResponse response)
+  let lower := SignedRatio.selectMin first values
+  let upper := SignedRatio.selectMax first values
+  let lo ← problem.tryEndpoint response lower
+  let hi ← problem.tryEndpoint response upper
+  return ⟨lower, upper, lo.val, hi.val, lo.property, hi.property, fun μ support _ => by
+    have atomValue (cell : A) (listed : cell ∈ problem.cells) :
+        integerResponse response cell ∈ first :: values :=
+      List.mem_cons_of_mem _ (List.mem_map_of_mem listed)
+    have above := μ.rationalExpectation_mono (fun _ => lower) (integerResponse response)
+      (fun atom listed weight => SignedRatio.selectMin_bounds _ _ _ (atomValue _ (support atom listed weight)))
+    have below := μ.rationalExpectation_mono (integerResponse response) (fun _ => upper)
+      (fun atom listed weight => SignedRatio.selectMax_bounds _ _ _ (atomValue _ (support atom listed weight)))
+    exact ⟨(SignedRatio.le_congr (μ.rationalExpectation_constant _) (SignedRatio.equiv_refl _)).mp above,
+      (SignedRatio.le_congr (SignedRatio.equiv_refl _) (μ.rationalExpectation_constant _)).mp below⟩⟩
+
 /-- Attained sharp bounds in the original feasible class. -/
 def boundsZeroSupport [DecidableEq A] (problem : PartialMomentProblem A) (response : A → Int) :
     ZeroSupportResult problem (problem.SharpBounds response) :=
-  match problem.reduced.solveBounds response with
+  let outcome : problem.reduced.BoundResult response := match problem.reduced.tryCellExtrema response with
+    | some sharp => .bounded sharp
+    | none => problem.reduced.solveBounds response
+  match outcome with
   | .infeasible certificate => .error (problem.excludes certificate)
   | .bounded sharp => .ok
     ⟨sharp.lower, sharp.upper, problem.expand sharp.lowerLaw, problem.expand sharp.upperLaw,
