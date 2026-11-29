@@ -83,7 +83,8 @@ private theorem Literal.mass_eq_ticket (literal : Literal n) (game : Game) (expe
   refine QProb.equiv_trans (game.superurn.probVal_map _ _) ?_
   exact QProb.equiv_symm (game.ticketLaw.toUrn_agrees _)
 
-private def bitMass (actual wanted : Bool) : QProb :=
+/-- Point mass of a forced reading, including the impossible opposite bit. -/
+def bitMass (actual wanted : Bool) : QProb :=
   if actual = wanted then QProb.one else QProb.zero
 
 private theorem ticketMass_forced (game : Game) (experiment : Experiment n)
@@ -280,7 +281,7 @@ one uniform function type for roots and children.
 def opposite (rate : QProb) : QProb :=
   ⟨rate.den - rate.num, rate.den, rate.den_pos⟩
 
-private theorem opposite_congr {first second : QProb} (same : QProb.Equiv first second) :
+theorem opposite_congr {first second : QProb} (same : QProb.Equiv first second) :
     QProb.Equiv (opposite first) (opposite second) := by
   change (first.den - first.num) * second.den = (second.den - second.num) * first.den
   rw [Nat.mul_sub_right_distrib, Nat.mul_sub_right_distrib, same, Nat.mul_comm first.den second.den]
@@ -384,7 +385,9 @@ theorem gameOfRates_recipeMass_eq (graph : Matching n) (rates : Rates n)
   | true => exact trueRate
   | false => exact opposite_congr trueRate
 
-private theorem Literal.rows_congr (literal : Literal n) (graph : Matching n)
+/-- Only the false-indexed row at a root and the two rows at a child can
+affect a literal. Agreement on those rows suffices in every experiment. -/
+theorem Literal.rows_congr (literal : Literal n) (graph : Matching n)
     (first second : Fin n → Bool → Bool → QProb) (experiment : Experiment n)
     (equal : ∀ node input output, (input = false ∨ (graph.parent node).isSome = true) →
       QProb.Equiv (first node input output) (second node input output)) :

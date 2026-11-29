@@ -9,6 +9,7 @@ import Thesis.Causality.CausalAbstractionProtocol
 import Thesis.Causality.CausalUrnTickets
 import Thesis.Causality.CausalUrnFreshness
 import Thesis.Causality.QualitativeTiesToPolynomial
+import Thesis.Causality.QualitativeTieLocalTime
 import Thesis.Causality.BoundedArithmeticTies
 import Thesis.Causality.PolynomialToQualitativeTies
 import Thesis.Causality.CausalUrnExperimentalLaw
