@@ -21,19 +21,18 @@ private theorem signedSum_nonnegative (values : List Int)
 
 private theorem signedAtomMass_positive (atoms : List (A × Nat)) (response : A → Int)
     (nonnegative : ∀ atom ∈ atoms, 0 < atom.2 → 0 ≤ response atom.1)
-    (hit : ∃ atom ∈ atoms, 0 < atom.2 ∧ 0 < response atom.1) :
-    0 < FiniteProbRecord.signedAtomMass atoms response := by
+    (atom : A × Nat) (listed : atom ∈ atoms) (weight : 0 < atom.2)
+    (positive : 0 < response atom.1) : 0 < FiniteProbRecord.signedAtomMass atoms response := by
   induction atoms with
-  | nil => obtain ⟨_, member, _⟩ := hit; exact False.elim (List.not_mem_nil member)
+  | nil => exact False.elim (List.not_mem_nil listed)
   | cons head tail ih =>
-    have tailNonnegative atom (listed : atom ∈ tail) := nonnegative atom (List.mem_cons_of_mem _ listed)
+    have tailNonnegative atom (inTail : atom ∈ tail) := nonnegative atom (List.mem_cons_of_mem _ inTail)
     have termNonnegative (atom : A × Nat) (bound : 0 < atom.2 → 0 ≤ response atom.1) :
         0 ≤ (atom.2 : Int) * response atom.1 := by
       by_cases weight : 0 < atom.2
       · exact Int.mul_nonneg (Int.natCast_nonneg _) (bound weight)
-      · have zero : atom.2 = 0 := by omega
+      · have zero : atom.2 = 0 := Nat.eq_zero_of_not_pos weight
         simp [zero]
-    obtain ⟨atom, listed, weight, positive⟩ := hit
     change 0 < (head.2 : Int) * response head.1 + FiniteProbRecord.signedAtomMass tail response
     rcases List.mem_cons.mp listed with same | later
     · subst atom
@@ -46,7 +45,7 @@ private theorem signedAtomMass_positive (atoms : List (A × Nat)) (response : A 
       have weighted := Int.mul_pos (show 0 < (head.2 : Int) by omega) positive
       omega
     · have headNonnegative := termNonnegative head (nonnegative head (List.mem_cons_self ..))
-      have restPositive := ih tailNonnegative ⟨atom, later, weight, positive⟩
+      have restPositive := ih tailNonnegative later
       omega
 
 private def ForcesZero (problem : PartialMomentProblem A) (row : MomentInterval A) : Prop :=
@@ -69,7 +68,7 @@ private theorem survives (problem : PartialMomentProblem A) (law : Distro A)
   intro row rowListed zero positive
   have mass := signedAtomMass_positive law.record.atoms row.response
     (fun other member supported => zero.2 other.1 (support other member supported))
-    ⟨atom, listed, weight, positive⟩
+    atom listed weight positive
   have upper := (SignedRatio.le_congr (law.rationalExpectation_int row.response)
     ((SignedRatio.equiv_zero_iff row.upper).mpr zero.1)).mp (moments row rowListed).2
   simp only [SignedRatio.LE, SignedRatio.Nonnegative, SignedRatio.sub, SignedRatio.add,

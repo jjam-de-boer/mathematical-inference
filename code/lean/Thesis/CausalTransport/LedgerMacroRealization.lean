@@ -68,8 +68,18 @@ private theorem Plan.forward_omega (plan : Plan ledger) (source : ExactModel fin
   cases mapped : plan.protocol.omega action with
   | none => simp [Plan.forward, mapped]
   | some mappedTarget =>
-    by_cases found : plan.Retains mappedTarget <;>
-      simp [Plan.forward, mapped, found] <;> grind
+    by_cases found : plan.Retains mappedTarget
+    · constructor
+      · intro same
+        have targets : mappedTarget = target := by simpa [Plan.forward, mapped, found] using same
+        exact ⟨congrArg some targets, targets ▸ found⟩
+      · rintro ⟨same, _⟩
+        simpa [Plan.forward, mapped, found] using same
+    · constructor
+      · intro impossible
+        simp [Plan.forward, mapped, found] at impossible
+      · rintro ⟨same, retained⟩
+        exact False.elim (found ((Option.some.inj same).symm ▸ retained))
 
 private theorem Plan.forward_valid (plan : Plan ledger) (valid : plan.specification.Valid)
     (source : ExactModel fine) : (plan.forward source).Valid := by
