@@ -226,5 +226,54 @@ theorem zeroProblem_exact :
     obtain ⟨valuation, zero, _⟩ := system.zero_of_solution values fits
     exact ⟨valuation, zero⟩
 
+/-- Conjoin two systems on disjoint blocks of variables. Each operand
+keeps its own nonnegativity and nonvanishing requirements. -/
+def pair (left : NonnegativePolynomialSystem n) (right : NonnegativePolynomialSystem m) :
+    NonnegativePolynomialSystem (n + m) :=
+  ⟨(left.equations.map fun p => p.rename (Fin.castAdd m)) ++
+    (right.equations.map fun p => p.rename (Fin.natAdd n)),
+    (left.nonzeros.map fun p => p.rename (Fin.castAdd m)) ++
+      (right.nonzeros.map fun p => p.rename (Fin.natAdd n))⟩
+
+private theorem all_renamed {L R W : Type} (left : List (IntegerPolynomial L))
+    (right : List (IntegerPolynomial R))
+    (injectLeft : L → W) (injectRight : R → W) (values : W → SignedRatio) (holds : SignedRatio → Prop) :
+    (∀ p ∈ (left.map fun p => p.rename injectLeft) ++ (right.map fun p => p.rename injectRight),
+      holds (p.evaluate values)) ↔
+      (∀ p ∈ left, holds (p.evaluate (values ∘ injectLeft))) ∧
+      (∀ p ∈ right, holds (p.evaluate (values ∘ injectRight))) := by
+  constructor
+  · intro all
+    exact ⟨fun p listed => by
+      rw [← IntegerPolynomial.evaluate_rename]
+      exact all _ (List.mem_append_left _ (List.mem_map_of_mem listed)), fun p listed => by
+      rw [← IntegerPolynomial.evaluate_rename]
+      exact all _ (List.mem_append_right _ (List.mem_map_of_mem listed))⟩
+  · rintro ⟨leftHolds, rightHolds⟩ p listed
+    rcases List.mem_append.mp listed with earlier | later
+    · obtain ⟨original, inLeft, rfl⟩ := List.mem_map.mp earlier
+      rw [IntegerPolynomial.evaluate_rename]
+      exact leftHolds original inLeft
+    · obtain ⟨original, inRight, rfl⟩ := List.mem_map.mp later
+      rw [IntegerPolynomial.evaluate_rename]
+      exact rightHolds original inRight
+
+theorem pair_exact (left : NonnegativePolynomialSystem n) (right : NonnegativePolynomialSystem m)
+    (values : Fin (n + m) → SignedRatio) :
+    (left.pair right).Satisfies values ↔
+      left.Satisfies (values ∘ Fin.castAdd m) ∧ right.Satisfies (values ∘ Fin.natAdd n) := by
+  have rows := all_renamed left.equations right.equations (Fin.castAdd m) (Fin.natAdd n)
+    values (fun value => value.Equiv .zero)
+  have nonzeros := all_renamed left.nonzeros right.nonzeros (Fin.castAdd m) (Fin.natAdd n)
+    values (fun value => ¬ value.Equiv .zero)
+  constructor
+  · intro fit
+    have eqn := rows.mp fit.2.1
+    have nz := nonzeros.mp fit.2.2
+    exact ⟨⟨fun i => fit.1 (i.castAdd m), eqn.1, nz.1⟩, fun i => fit.1 (i.natAdd n), eqn.2, nz.2⟩
+  · rintro ⟨leftFit, rightFit⟩
+    refine ⟨?_, rows.mpr ⟨leftFit.2.1, rightFit.2.1⟩, nonzeros.mpr ⟨leftFit.2.2, rightFit.2.2⟩⟩
+    exact Fin.addCases (motive := fun i => (values i).Nonnegative) leftFit.1 rightFit.1
+
 end NonnegativePolynomialSystem
 end Thesis.Probability

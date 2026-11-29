@@ -228,6 +228,7 @@ import Thesis.CausalTransport.HiddenDAGNativeTemplateRepresentation
 import Thesis.CausalTransport.HiddenDAGPolynomialEvidence
 import Thesis.CausalTransport.ProjectionPolynomialFeasibility
 import Thesis.CausalTransport.ProjectionPolynomialZeroTests
+import Thesis.CausalTransport.ProjectionConditionalZeroTests
 import Thesis.CausalTransport.HiddenDAG
 import Thesis.CausalTransport.HiddenDAGFullFamily
 import Thesis.CausalTransport.HiddenDAGCollapse
@@ -487,6 +488,9 @@ actual model of the specified projection.
 `ProjectionPolynomialZeroTests` compiles compatibility and both
 causal evidence statuses into exact integer-polynomial zero tests over
 the rationals. A supplied zero recovers the corresponding model.
+`ProjectionConditionalZeroTests` also compiles disagreement between
+two independently fitted positive-evidence models. Its negative
+condition is agreement throughout the supported part of the class.
 
 `Thesis.AxiomAudit` is the collection gate for prefix axiom audits and the
 removed-identification name check. The permitted transitive kernel axioms

@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.BoundedNativeConditionalSearch
+import Thesis.CausalTransport.ProjectionConditionalZeroTests
 
 namespace Thesis.Causality.Examples.BoundedNativeMixedConditionals
 
@@ -123,6 +124,16 @@ theorem one_supported : query.Supported (entry 1).model := by decide +kernel
 theorem two_supported : query.Supported (entry 2).model := by decide +kernel
 theorem different_supported_values :
     ¬ QProb.Equiv (query.value (entry 1).model one_supported) (query.value (entry 2).model two_supported) := by decide +kernel
+
+/-- The two supported models give a rational zero for the arbitrary
+projection-wide disagreement test, even though a third model fitting the
+same law has null evidence. The witness uses the proper event `Y ≠ 0`. -/
+theorem projection_disagreement_zero :
+    ∃ problem ∈ projection.observedGraph.conditionalDisagreementProblems observed query, problem.Solvable := by
+  apply (projection.observedGraph.conditionalDisagreementProblems_exact observed query).mpr
+  exact ⟨⟨.ofModel (entry 1).model (fun _ _ => rfl), .ofModel (entry 2).model (fun _ _ => rfl),
+    observational_agreement 1, observational_agreement 2, one_supported, two_supported,
+    different_supported_values⟩⟩
 
 def valueTag {candidates : List (NativeTemplateInstance projection)} :
     NativeTemplateInstance.ConditionalValueInspection query candidates → Nat
