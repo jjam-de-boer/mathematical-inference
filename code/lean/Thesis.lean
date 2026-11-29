@@ -136,6 +136,7 @@ import Thesis.Examples.PetriControlWordCompletion
 import Thesis.Examples.PetriExactEndpoints
 import Thesis.Examples.PetriCharacteristic
 import Thesis.Examples.PetriBoundedRefinement
+import Thesis.Examples.PetriComponentRefinement
 import Thesis.Examples.PetriControlPumping
 import Thesis.Examples.IntegerFeasibility
 import Thesis.Examples.IntegerCarryLoops

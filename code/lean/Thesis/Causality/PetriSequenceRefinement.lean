@@ -60,6 +60,13 @@ def refine (sequence : Sequence places states transitions links) (atIndex : Fin 
 
 variable {atIndex : Fin (links + 1)} {selected : Mask transitions} {bridges : List (Fin transitions)}
 
+/-- Identify a block using the splice's actual position test. -/
+theorem segment_of_inserted {pos : Fin (links + bridges.length + 1)}
+    {i : Fin (bridges.length + 1)} (located : SpliceIndices.segmentLocation atIndex pos = .inr i) :
+    (sequence.refine atIndex selected bridges).segment pos =
+      segmentBlock sequence.net selected (sequence.segment atIndex) bridges i := by
+  simp only [refine, chooseSegment, located, Sum.elim_inr]
+
 private theorem segment_local (i : Fin (bridges.length + 1)) :
     (sequence.refine atIndex selected bridges).segment (SpliceIndices.localSegment atIndex i) =
       segmentBlock sequence.net selected (sequence.segment atIndex) bridges i :=

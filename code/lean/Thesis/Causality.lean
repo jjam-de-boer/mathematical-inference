@@ -63,6 +63,7 @@ import Thesis.Causality.PetriControlWordCompletion
 import Thesis.Causality.PetriExactEndpointReduction
 import Thesis.Causality.PetriCharacteristicAnalysis
 import Thesis.Causality.PetriBoundedRefinement
+import Thesis.Causality.PetriComponentRefinement
 import Thesis.Causality.PetriReversal
 import Thesis.Causality.CoordinateBoxes
 import Thesis.Causality.CoordinateBoxScan
@@ -240,6 +241,12 @@ literal edges. The removed occurrences become real bridges in their
 original order. Both directions retain concrete runs, and a proved
 occurrence bound gives a finite family of branches that the caller can
 construct individually.
+
+`PetriComponentRefinement` uses that splitter to decompose an allowed
+control graph into strongly connected blocks. The crossing count is
+strictly below the number of states. Filtering incompatible endpoints
+and restricting each block's mask to its component preserve concrete
+runs in both directions.
 
 `CoordinateBoxScan` and `PetriCoverabilityScan` check finite supplied lists
 with exact success and failure statements. Hits retain literal box contexts

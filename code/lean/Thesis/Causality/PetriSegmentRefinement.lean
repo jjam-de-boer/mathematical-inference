@@ -70,7 +70,9 @@ theorem segmentBlock_last (net : ControlledPetriNet places states transitions) (
   | nil => exact ⟨rfl, rfl⟩
   | cons edge rest ih => exact ih (remainingSegment net segment edge)
 
-private theorem blockAllowed (net : ControlledPetriNet places states transitions) (selected : Mask transitions)
+/-- Each inserted block removes exactly the selected edge labels from
+the original mask. Its entry and exit constraints are handled separately. -/
+theorem segmentBlock_allowed (net : ControlledPetriNet places states transitions) (selected : Mask transitions)
     (segment : Segment places states transitions) (bridges : List (Fin transitions))
     (i : Fin (bridges.length + 1)) (edge : Fin transitions) :
     (segmentBlock net selected segment bridges i).allowed edge = (segment.allowed edge && !selected edge) := by
@@ -156,7 +158,7 @@ def rejoinSegment {net : ControlledPetriNet places states transitions}
     intro i edge member
     have allowed := run.allowed i edge member
     change (segmentBlock net selected segment bridges i).allowed edge = true at allowed
-    rw [blockAllowed] at allowed
+    rw [segmentBlock_allowed] at allowed
     exact (Bool.and_eq_true_iff.mp allowed).1) joins
 
 private theorem blockAdmission {allowed selected : Bool} (admitted : allowed = true)
