@@ -1,6 +1,7 @@
 import Thesis.Causality.QualitativeTieMasses
 import Thesis.Probability.IntegerPolynomialSolvability
 import Thesis.Probability.FourSquares
+import Thesis.Probability.SparseExpansionBounds
 
 namespace Thesis.Causality.QualitativeTies
 open Probability
@@ -85,13 +86,92 @@ def rowEquations (node : Fin n) (input : Bool) : List (Polynomial n) :=
   [ (rate node input).sub (fourSquares node input false),
     (IntegerPolynomial.sub (.constant 1) (rate node input)).sub (fourSquares node input true) ]
 
+/-- Small residuals, each involving only a single comparison or one
+bound on one recipe row. Keeping this list available also permits the
+sparse compiler to expand each square separately. -/
+def residuals (problem : Instance) : List (Polynomial problem.count) :=
+  (problem.ties.map (tieEquation problem.graph)) ++
+    (List.finRange problem.count).flatMap fun node => rowEquations node false ++ rowEquations node true
+
+theorem residuals_length (problem : Instance) : (residuals problem).length = problem.ties.length + 4 * problem.count := by
+  have perVertex (nodes : List (Fin problem.count)) :
+      (nodes.flatMap fun node => rowEquations node false ++ rowEquations node true).length = 4 * nodes.length := by
+    induction nodes with
+    | nil => rfl
+    | cons node rest ih =>
+      simp only [List.flatMap_cons, List.length_append, List.length_cons, ih]
+      change 2 + 2 + 4 * rest.length = _
+      omega
+  simp only [residuals, List.length_append, List.length_map, perVertex, List.length_finRange]
+
+private theorem literal_bounds (graph : Matching n) (experiment : Experiment n) (event : Literal n) :
+    let expression := literal graph experiment event
+    expression.UnitConstants ∧ expression.expansionSize.terms ≤ 8 ∧
+      expression.expansionSize.degree ≤ 2 ∧ expression.expansionSize.operations ≤ 1024 := by
+  obtain ⟨node, bit⟩ := event
+  simp only [literal]
+  cases own : experiment.forced node with
+  | some actual =>
+    cases bit <;> cases actual <;> simp [indicator, IntegerPolynomial.UnitConstants, IntegerPolynomial.expansionSize]
+  | none =>
+    cases edge : graph.parent node with
+    | none =>
+      cases bit <;> simp [row, rate, IntegerPolynomial.sub, IntegerPolynomial.UnitConstants, IntegerPolynomial.expansionSize]
+    | some source =>
+      unfold root
+      cases parentSet : experiment.forced source with
+      | none => cases bit <;> simp [parentSet, row, rate, IntegerPolynomial.sub, IntegerPolynomial.UnitConstants,
+          IntegerPolynomial.expansionSize]
+      | some actual => cases actual <;> cases bit <;> simp [parentSet, indicator, row, rate, IntegerPolynomial.sub,
+          IntegerPolynomial.UnitConstants, IntegerPolynomial.expansionSize]
+
+private theorem tie_bounds (graph : Matching n) (tie : Tie n) :
+    let expression := tieEquation graph tie
+    expression.UnitConstants ∧ expression.expansionSize.terms ≤ 16 ∧
+      expression.expansionSize.degree ≤ 2 ∧ expression.expansionSize.operations ≤ 2200 := by
+  obtain ⟨leftCoeffs, leftTerms, leftDegree, leftCost⟩ := literal_bounds graph tie.experiment tie.left
+  obtain ⟨rightCoeffs, rightTerms, rightDegree, rightCost⟩ := literal_bounds graph tie.experiment tie.right
+  simp only [tieEquation, IntegerPolynomial.sub, IntegerPolynomial.UnitConstants, IntegerPolynomial.expansionSize]
+  exact ⟨⟨leftCoeffs, rightCoeffs⟩, by omega, Nat.max_le.mpr ⟨leftDegree, rightDegree⟩, by omega⟩
+
+private theorem row_bounds (node : Fin n) (input : Bool) (expression : Polynomial n) (member : expression ∈ rowEquations node input) :
+    expression.UnitConstants ∧ expression.expansionSize.terms ≤ 16 ∧
+      expression.expansionSize.degree ≤ 2 ∧ expression.expansionSize.operations ≤ 2200 := by
+  simp only [rowEquations, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl
+  all_goals simp [rate, fourSquares, (show List.finRange 4 = [0, 1, 2, 3] by decide),
+    IntegerPolynomial.sumSquares, IntegerPolynomial.sum, IntegerPolynomial.square,
+    IntegerPolynomial.sub, IntegerPolynomial.UnitConstants, IntegerPolynomial.expansionSize]
+
+/-- Each emitted fragment has uniformly bounded shape. This bound charges
+the intermediate lists of the expansion as well as its final term count.
+The only data fields that can grow are the binary variable names. -/
+theorem residual_square_bounds (problem : Instance) (expression : Polynomial problem.count)
+    (member : expression ∈ residuals problem) :
+    expression.square.UnitConstants ∧ expression.square.expansionSize.terms ≤ 256 ∧
+      expression.square.expansionSize.degree ≤ 4 ∧ expression.square.expansionSize.operations ≤ 65536 := by
+  have large : expression.UnitConstants ∧ expression.expansionSize.terms ≤ 16 ∧
+      expression.expansionSize.degree ≤ 2 ∧ expression.expansionSize.operations ≤ 2200 := by
+    rcases List.mem_append.mp member with fromTie | row
+    · obtain ⟨tie, _, rfl⟩ := List.mem_map.mp fromTie
+      exact tie_bounds problem.graph tie
+    · obtain ⟨node, _, contained⟩ := List.mem_flatMap.mp row
+      exact (List.mem_append.mp contained).elim (row_bounds node false expression) (row_bounds node true expression)
+  obtain ⟨coeff, terms, degree, cost⟩ := large
+  simp only [IntegerPolynomial.square, IntegerPolynomial.UnitConstants, IntegerPolynomial.expansionSize]
+  refine ⟨⟨coeff, coeff⟩, Nat.mul_le_mul terms terms, Nat.add_le_add degree degree, ?_⟩
+  calc
+    _ ≤ 4 + 2200 + 16 * (2200 + 16 * (24 + 4 * (2 + 2))) := by
+      exact Nat.add_le_add (Nat.add_le_add_left cost _) (Nat.mul_le_mul terms
+        (Nat.add_le_add cost (Nat.mul_le_mul terms
+          (Nat.add_le_add_left (Nat.mul_le_mul_left 4 (Nat.add_le_add degree degree)) _))))
+    _ ≤ _ := by decide
+
 /-- The computable translation to a single polynomial in finitely many
 variables. It is defined even on empty graphs and empty comparison lists. -/
 def compile (problem : Instance) : RationalZeroProblem where
   count := 18 * problem.count
-  polynomial := IntegerPolynomial.sumSquares
-    ((problem.ties.map (tieEquation problem.graph)) ++
-      (List.finRange problem.count).flatMap fun node => rowEquations node false ++ rowEquations node true)
+  polynomial := IntegerPolynomial.sumSquares (residuals problem)
 
 private theorem held_rate_toSignedRatio (rate : {value : QProb // QProb.LE value QProb.one}) :
     (opposite rate.val).toSignedRatio.Equiv (SignedRatio.one.sub rate.val.toSignedRatio) := by
