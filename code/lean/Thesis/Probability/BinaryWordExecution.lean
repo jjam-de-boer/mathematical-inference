@@ -171,6 +171,337 @@ theorem multiply_visits (left right : Bits) :
       simp only [multiply, if_true, List.length_cons, Nat.add_mul, Nat.one_mul]
       omega
 
+
+private def digitOrder (high : Ordering) (a b : Bool) : Ordering :=
+  match high with
+  | .lt => .lt
+  | .gt => .gt
+  | .eq => if a = b then .eq else if a then .gt else .lt
+
+private theorem digitOrder_correct (a b : Bool) (left right : Nat) :
+    digitOrder (compare left right) a b = compare (a.toNat + 2 * left) (b.toNat + 2 * right) := by
+  cases ordering : compare left right with
+  | lt =>
+    have grows := Nat.compare_eq_lt.mp ordering
+    cases a <;> cases b <;>
+      simp only [digitOrder, Bool.toNat_false, Bool.toNat_true, Nat.zero_add] <;>
+      exact (Nat.compare_eq_lt.mpr (by omega)).symm
+  | gt =>
+    have grows := Nat.compare_eq_gt.mp ordering
+    cases a <;> cases b <;>
+      simp only [digitOrder, Bool.toNat_false, Bool.toNat_true, Nat.zero_add] <;>
+      exact (Nat.compare_eq_gt.mpr (by omega)).symm
+  | eq =>
+    have same := Nat.compare_eq_eq.mp ordering
+    subst right
+    cases a <;> cases b
+    · exact (Nat.compare_eq_eq.mpr rfl).symm
+    · exact (Nat.compare_eq_lt.mpr (by change 0 + 2 * left < 1 + 2 * left; omega)).symm
+    · exact (Nat.compare_eq_gt.mpr (by change 0 + 2 * left < 1 + 2 * left; omega)).symm
+    · exact (Nat.compare_eq_eq.mpr rfl).symm
+
+/-- Compare equal-width operands, or treat the missing high bits of a
+shorter operand as zero. The low digit orders equal high parts. -/
+def order : (left right : Bits) → Counted Ordering
+  | [], [] => ⟨.eq, 1⟩
+  | a :: left, [] =>
+    let upper := order left []
+    ⟨digitOrder upper.value a false, upper.visits + 5⟩
+  | [], b :: right =>
+    let upper := order [] right
+    ⟨digitOrder upper.value false b, upper.visits + 5⟩
+  | a :: left, b :: right =>
+    let upper := order left right
+    ⟨digitOrder upper.value a b, upper.visits + 5⟩
+termination_by left right => left.length + right.length
+
+theorem order_value (left right : Bits) :
+    (order left right).value = compare (BinaryNatural.decode left) (BinaryNatural.decode right) := by
+  match left, right with
+  | [], [] => rw [order]; rfl
+  | a :: left, [] =>
+    rw [order]
+    change digitOrder (order left []).value a false = _
+    rw [order_value left [], digitOrder_correct]
+    rfl
+  | [], b :: right =>
+    rw [order]
+    change digitOrder (order [] right).value false b = _
+    rw [order_value [] right, digitOrder_correct]
+    rfl
+  | a :: left, b :: right =>
+    rw [order]
+    change digitOrder (order left right).value a b = _
+    rw [order_value left right, digitOrder_correct]
+    rfl
+termination_by left.length + right.length
+
+theorem order_visits (left right : Bits) :
+    (order left right).visits ≤ 5 * (left.length + right.length) + 1 := by
+  match left, right with
+  | [], [] => rw [order]; exact Nat.le_refl _
+  | a :: left, [] =>
+    rw [order]
+    have tail := order_visits left []
+    simp only [List.length_cons, List.length_nil] at tail ⊢
+    omega
+  | [], b :: right =>
+    rw [order]
+    have tail := order_visits [] right
+    simp only [List.length_cons, List.length_nil] at tail ⊢
+    omega
+  | a :: left, b :: right =>
+    rw [order]
+    have tail := order_visits left right
+    simp only [List.length_cons]
+    omega
+termination_by left.length + right.length
+
+/-- Low zero bits are positional padding; high zero bits are removable
+without changing the represented unsigned value. -/
+def trim : Bits → Counted Bits
+  | [] => ⟨[], 1⟩
+  | bit :: tail =>
+    let upper := trim tail
+    match upper.value with
+    | [] => if bit then ⟨[true], upper.visits + 4⟩ else ⟨[], upper.visits + 4⟩
+    | _ :: _ => ⟨bit :: upper.value, upper.visits + 4⟩
+
+theorem trim_value (value : Bits) :
+    BinaryNatural.decode (trim value).value = BinaryNatural.decode value := by
+  induction value with
+  | nil => rfl
+  | cons bit tail ih =>
+    cases seen : (trim tail).value with
+    | nil =>
+      rw [seen] at ih
+      have empty : BinaryNatural.decode tail = 0 := ih.symm
+      cases bit <;> simp only [trim, seen, if_true, if_false, Bool.false_eq_true,
+        BinaryNatural.decode, Nat.mul_zero, Nat.add_zero, Bool.toNat_false, empty]
+    | cons head rest =>
+      simp only [trim, seen, BinaryNatural.decode]
+      rw [seen] at ih
+      rw [← ih]
+      rfl
+
+theorem trim_visits (value : Bits) : (trim value).visits = 4 * value.length + 1 := by
+  induction value with
+  | nil => rfl
+  | cons bit tail ih =>
+    cases seen : (trim tail).value <;> cases bit <;>
+      simp only [trim, seen, if_true, if_false, Bool.false_eq_true, ih, List.length_cons, Nat.mul_add, Nat.mul_one] <;> omega
+
+/-- Binary length can be determined by trimming and one scan. Using it
+as a word instruction costs a linear number of digit operations, even
+with noncanonical padded input. -/
+def activeWidth (value : Bits) : Counted Nat :=
+  let significant := trim value
+  let length := Counted.length significant.value
+  ⟨length.value, significant.visits + length.visits + 2⟩
+
+theorem trim_length_le (value : Bits) : (trim value).value.length ≤ value.length := by
+  induction value with
+  | nil => exact Nat.le_refl _
+  | cons bit tail ih =>
+    cases seen : (trim tail).value <;> cases bit <;>
+      simp only [trim, seen, if_true, if_false, Bool.false_eq_true, List.length_cons, List.length_nil] at ih ⊢ <;> omega
+
+theorem activeWidth_visits (value : Bits) : (activeWidth value).visits ≤ 5 * value.length + 4 := by
+  have fits := trim_length_le value
+  simp only [activeWidth, trim_visits, Counted.length_visits]
+  omega
+
+private def borrowBit (borrow a b : Bool) : Bool × Bool :=
+  (xor (xor a b) borrow, (!a && (b || borrow)) || (b && borrow))
+
+private theorem borrowBit_correct (borrow a b : Bool) :
+    a.toNat + 2 * (borrowBit borrow a b).2.toNat =
+      b.toNat + borrow.toNat + (borrowBit borrow a b).1.toNat := by
+  cases borrow <;> cases a <;> cases b <;> decide
+
+/-- The end flag records an underflow at the width of the wider operand. -/
+def borrowSubtract (borrow : Bool) : (left right : Bits) → Counted (Bits × Bool)
+  | [], [] => ⟨([], borrow), 1⟩
+  | a :: left, [] =>
+    let digit := borrowBit borrow a false
+    let rest := borrowSubtract digit.2 left []
+    ⟨(digit.1 :: rest.value.1, rest.value.2), rest.visits + 8⟩
+  | [], b :: right =>
+    let digit := borrowBit borrow false b
+    let rest := borrowSubtract digit.2 [] right
+    ⟨(digit.1 :: rest.value.1, rest.value.2), rest.visits + 8⟩
+  | a :: left, b :: right =>
+    let digit := borrowBit borrow a b
+    let rest := borrowSubtract digit.2 left right
+    ⟨(digit.1 :: rest.value.1, rest.value.2), rest.visits + 8⟩
+termination_by left right => left.length + right.length
+
+private theorem borrowSubtract_step_value (borrow a b : Bool) (left right : Bits) (rest : Bits × Bool)
+    (related : BinaryNatural.decode left + rest.2.toNat * 2 ^ rest.1.length =
+      BinaryNatural.decode right + (borrowBit borrow a b).2.toNat + BinaryNatural.decode rest.1) :
+    BinaryNatural.decode (a :: left) + rest.2.toNat * 2 ^ ((borrowBit borrow a b).1 :: rest.1).length =
+      BinaryNatural.decode (b :: right) + borrow.toNat + BinaryNatural.decode ((borrowBit borrow a b).1 :: rest.1) := by
+  have bit := borrowBit_correct borrow a b
+  simp only [BinaryNatural.decode, List.length_cons, Nat.pow_succ, ← Nat.mul_assoc]
+  have scaled : rest.2.toNat * (2 ^ rest.1.length * 2) = 2 * (rest.2.toNat * 2 ^ rest.1.length) := by ac_rfl
+  simp only [Nat.mul_assoc] at *
+  rw [scaled]
+  omega
+
+theorem borrowSubtract_value (borrow : Bool) (left right : Bits) :
+    let result := (borrowSubtract borrow left right).value
+    BinaryNatural.decode left + result.2.toNat * 2 ^ result.1.length =
+      BinaryNatural.decode right + borrow.toNat + BinaryNatural.decode result.1 := by
+  match left, right with
+  | [], [] => rw [borrowSubtract]; simp [BinaryNatural.decode]
+  | a :: left, [] =>
+    rw [borrowSubtract]
+    exact borrowSubtract_step_value borrow a false left [] _ (borrowSubtract_value _ left [])
+  | [], b :: right =>
+    rw [borrowSubtract]
+    exact borrowSubtract_step_value borrow false b [] right _ (borrowSubtract_value _ [] right)
+  | a :: left, b :: right =>
+    rw [borrowSubtract]
+    exact borrowSubtract_step_value borrow a b left right _ (borrowSubtract_value _ left right)
+termination_by left.length + right.length
+
+theorem borrowSubtract_visits (borrow : Bool) (left right : Bits) :
+    (borrowSubtract borrow left right).visits ≤ 8 * (left.length + right.length) + 1 := by
+  match left, right with
+  | [], [] => rw [borrowSubtract]; exact Nat.le_refl _
+  | a :: left, [] =>
+    rw [borrowSubtract]
+    have tail := borrowSubtract_visits (borrowBit borrow a false).2 left []
+    simp only [List.length_cons, List.length_nil] at tail ⊢
+    omega
+  | [], b :: right =>
+    rw [borrowSubtract]
+    have tail := borrowSubtract_visits (borrowBit borrow false b).2 [] right
+    simp only [List.length_cons, List.length_nil] at tail ⊢
+    omega
+  | a :: left, b :: right =>
+    rw [borrowSubtract]
+    have tail := borrowSubtract_visits (borrowBit borrow a b).2 left right
+    simp only [List.length_cons]
+    omega
+termination_by left.length + right.length
+
+private theorem decode_lt_pow_length (word : Bits) : BinaryNatural.decode word < 2 ^ word.length := by
+  induction word with
+  | nil => decide
+  | cons head rest ih =>
+    simp only [BinaryNatural.decode, List.length_cons, Nat.pow_succ]
+    cases head <;> simp only [Bool.toNat_false, Bool.toNat_true, Nat.zero_add] <;> omega
+
+def subtract (left right : Bits) : Counted Bits :=
+  let result := borrowSubtract false left right
+  ⟨if result.value.2 then [] else result.value.1, result.visits + 2⟩
+
+theorem subtract_value (left right : Bits) :
+    BinaryNatural.decode (subtract left right).value = BinaryNatural.decode left - BinaryNatural.decode right := by
+  let result := (borrowSubtract false left right).value
+  have difference := borrowSubtract_value false left right
+  change BinaryNatural.decode left + result.2.toNat * 2 ^ result.1.length =
+    BinaryNatural.decode right + false.toNat + BinaryNatural.decode result.1 at difference
+  have below := decode_lt_pow_length result.1
+  change BinaryNatural.decode (if result.2 then [] else result.1) =
+    BinaryNatural.decode left - BinaryNatural.decode right
+  cases sign : result.2
+  · simp only [sign, if_false, Bool.false_eq_true, Bool.toNat_false, Nat.zero_mul, Nat.add_zero] at difference ⊢
+    omega
+  · simp only [sign, if_true, Bool.toNat_true, Bool.toNat_false, Nat.one_mul, Nat.add_zero,
+      BinaryNatural.decode] at difference ⊢
+    omega
+
+theorem subtract_visits (left right : Bits) :
+    (subtract left right).visits ≤ 8 * (left.length + right.length) + 3 :=
+  Nat.add_le_add_right (borrowSubtract_visits false left right) 2
+
+/-- A uniform tariff for a scalar operation or a copy of a bounded word.
+The input bound is the number of digits of each operand. The tariff allows
+one padded carry digit and covers the schoolbook product, which is more
+expensive than the other scalar operations. -/
+def tariff (width : Nat) : Nat := 100 * (width + 1) ^ 2
+
+theorem tariff_covers (left right : Bits) (width : Nat)
+    (leftFits : left.length ≤ width) (rightFits : right.length ≤ width) :
+    (add false left right).visits ≤ tariff width ∧
+    (subtract left right).visits ≤ tariff width ∧
+    (multiply left right).visits ≤ tariff width ∧
+    (order left right).visits ≤ tariff width ∧
+    (activeWidth left).visits ≤ tariff width ∧
+    (Counted.append left ([] : Bits)).visits ≤ tariff width := by
+  let w := width + 1
+  have wPositive : 1 ≤ w := Nat.succ_pos width
+  have wSquare : w ≤ w ^ 2 := by
+    rw [Nat.pow_two]
+    exact Nat.le_mul_of_pos_right _ wPositive
+  have wOne : 1 ≤ w ^ 2 := Nat.le_trans wPositive wSquare
+  have ad := add_visits false left right
+  have su := subtract_visits left right
+  have cmp := order_visits left right
+  have size := activeWidth_visits left
+  have copied := Counted.append_visits left ([] : Bits)
+  have multiplied := multiply_visits left right
+  have common : 16 * (left.length + right.length + 1) + 5 ≤ 37 * w := by
+    dsimp only [w]
+    omega
+  have product : left.length * (16 * (left.length + right.length + 1) + 5) ≤ 37 * w ^ 2 := by
+    calc
+      _ ≤ w * (37 * w) := Nat.mul_le_mul (Nat.le_trans leftFits (Nat.le_succ _)) common
+      _ = _ := by rw [Nat.pow_two]; ac_rfl
+  have wid : width ≤ w ^ 2 := Nat.le_trans (Nat.le_succ _) wSquare
+  unfold tariff
+  change _ ≤ 100 * w ^ 2 ∧ _ ≤ 100 * w ^ 2 ∧ _ ≤ 100 * w ^ 2 ∧
+    _ ≤ 100 * w ^ 2 ∧ _ ≤ 100 * w ^ 2 ∧ _ ≤ 100 * w ^ 2
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> omega
+
 end BinaryWord
 
 end Thesis.Probability.BitStream
+
+namespace Thesis.Probability.BinaryNatural
+open BitStream
+
+/-- Canonical binary serialization reads parity and shifts the remaining
+word until it reaches zero. Both operations use the low bit and the
+high suffix of a binary representation. -/
+def encodeCounted (value : Nat) : Counted Bits :=
+  if positive : 0 < value then
+    let tail := encodeCounted (value / 2)
+    ⟨(value % 2 == 1) :: tail.value, tail.visits + 6⟩
+  else ⟨[], 1⟩
+termination_by value
+decreasing_by exact Nat.div_lt_self positive (by decide)
+
+theorem encodeCounted_value (value : Nat) : (encodeCounted value).value = encode value := by
+  rw [encodeCounted, encode]
+  split
+  · rename_i positive
+    simp only [encodeCounted_value (value / 2)]
+  · rfl
+termination_by value
+decreasing_by exact Nat.div_lt_self (by assumption) (by decide)
+
+theorem encodeCounted_visits (value : Nat) : (encodeCounted value).visits = 6 * (encode value).length + 1 := by
+  rw [encodeCounted, encode]
+  split
+  · rename_i positive
+    simp only [List.length_cons, encodeCounted_visits (value / 2), Nat.mul_add, Nat.mul_one]
+  · rfl
+termination_by value
+decreasing_by exact Nat.div_lt_self (by assumption) (by decide)
+
+theorem encode_length_le (value : Nat) : (encode value).length ≤ value := by
+  rw [encode]
+  split
+  · rename_i positive
+    have tail := encode_length_le (value / 2)
+    have smaller := Nat.div_lt_self positive (show 1 < 2 by decide)
+    simp only [List.length_cons]
+    omega
+  · exact Nat.zero_le _
+termination_by value
+decreasing_by exact Nat.div_lt_self (by assumption) (by decide)
+
+end Thesis.Probability.BinaryNatural

@@ -52,6 +52,14 @@ private theorem cost_le_maxCost (cost : α → Nat) (items : List α) {item : α
     · exact Nat.le_max_left ..
     · exact Nat.le_trans (ih later) (Nat.le_max_right ..)
 
+/-- Uniform specialization applies to the actual normalized list, including
+the empty list. The maximum over filter outputs is a proof bound and is
+not enumerated by the solver. -/
+theorem LocalTies.exists_normalized_visit_bound (cost : List Judgment → Nat) :
+    ∃ bound, ∀ judgments, cost (normalize judgments) ≤ bound :=
+  ⟨maxCost cost (filterResults Judgment.alphabet), fun _ =>
+    cost_le_maxCost _ _ (filter_mem_results _ _)⟩
+
 private theorem sum_cost_bound (cost : α → Nat) (items : List α) (ceiling : Nat)
     (bounded : ∀ item ∈ items, cost item ≤ ceiling) : (items.map cost).sum ≤ ceiling * items.length := by
   induction items with

@@ -114,10 +114,60 @@ theorem reduceToSparseCounted_visits (input : Bits) :
     have writerBound := Nat.mul_le_mul_left 92 (Nat.add_le_add_right output 1)
     omega
 
-def reduceToTies (input : Bits) : Bits :=
-  match SparseZeroProblem.decode input with
-  | none => tieNo.explicit.encode
-  | some problem => (SparsePolynomialToTies.compile problem).encode
+def reduceToTiesCounted (input : Bits) : Writer.Write :=
+  let decoded := SparseZeroProblem.decodeCounted input
+  match decoded.value with
+  | none =>
+    let output := tieNo.explicit.encodeCounted
+    ⟨output.value, decoded.visits + output.visits + 3⟩
+  | some polynomial =>
+    let compiled := SparsePolynomialToTies.compileCounted polynomial
+    let output := compiled.value.encodeCounted
+    ⟨output.value, decoded.visits + compiled.visits + output.visits + 5⟩
+
+def reduceToTies (input : Bits) : Bits := (reduceToTiesCounted input).value
+
+theorem reduceToTies_eq (input : Bits) :
+    reduceToTies input = (match SparseZeroProblem.decode input with
+      | none => tieNo.explicit.encode
+      | some polynomial => (SparsePolynomialToTies.compile polynomial).encode) := by
+  unfold reduceToTies reduceToTiesCounted SparseZeroProblem.decode
+  dsimp only
+  cases (SparseZeroProblem.decodeCounted input).value <;>
+    simp only [ExplicitInstance.encodeCounted_value, SparsePolynomialToTies.compileCounted_value]
+
+private def reverseVisitBound (bits : Nat) : Nat :=
+  (nameReserve bits + 36) * bits + 12 + 30000 * (bits + 2) ^ 2 +
+    156 * (1000000 * (bits + 2) ^ 2 + 1) + 5
+
+/-- Construction, shared gate emission, both bounded translations and
+serialization are included in the counted reverse run. The cost bound
+uses the original length even when the decoder fails. -/
+theorem reduceToTiesCounted_visits (input : Bits) :
+    (reduceToTiesCounted input).visits ≤ reverseVisitBound input.length := by
+  have decodeWork := SparseZeroProblem.decodeCounted_visits input
+  unfold reduceToTiesCounted reverseVisitBound
+  dsimp only
+  cases found : (SparseZeroProblem.decodeCounted input).value with
+  | none =>
+    have noWork : tieNo.explicit.encodeCounted.visits ≤ 1000 := by decide
+    have positive : 1 ≤ (input.length + 2) ^ 2 := by
+      rw [Nat.pow_two]
+      exact Nat.mul_pos (by omega) (by omega)
+    have cost := Nat.mul_le_mul_left 1000000 positive
+    change (SparseZeroProblem.decodeCounted input).visits + tieNo.explicit.encodeCounted.visits + 3 ≤ _
+    omega
+  | some polynomial =>
+    have same : input = polynomial.encode := (SparseZeroProblem.decode_iff input polynomial).mp found
+    have compiler := SparsePolynomialToTies.compileCounted_visits polynomial
+    have output := SparsePolynomialToTies.outputBits_polynomial polynomial
+    rw [← same] at compiler output
+    have writer := (SparsePolynomialToTies.compile polynomial).encodeCounted_visits
+    have writerBound := Nat.mul_le_mul_left 156 (Nat.add_le_add_right output 1)
+    change (SparseZeroProblem.decodeCounted input).visits + (SparsePolynomialToTies.compileCounted polynomial).visits +
+      (SparsePolynomialToTies.compileCounted polynomial).value.encodeCounted.visits + 5 ≤ _
+    rw [SparsePolynomialToTies.compileCounted_value]
+    omega
 
 theorem sparseLanguage_encode (problem : SparseZeroProblem) :
     sparseLanguage problem.encode ↔ problem.Solvable := by
@@ -162,14 +212,14 @@ theorem reduceToTies_correct (input : Bits) :
     tieLanguage (reduceToTies input) ↔ sparseLanguage input := by
   cases parsed : SparseZeroProblem.decode input with
   | none =>
-    rw [reduceToTies, parsed, tieLanguage_encode, Instance.explicit_roundtrip]
+    rw [reduceToTies_eq, parsed, tieLanguage_encode, Instance.explicit_roundtrip]
     constructor
     · exact fun impossible => (tieNo_refuted impossible).elim
     · rintro ⟨problem, accepted, _⟩
       rw [parsed] at accepted
       cases accepted
   | some problem =>
-    rw [reduceToTies, parsed, tieLanguage_encode, SparsePolynomialToTies.compile_correct]
+    rw [reduceToTies_eq, parsed, tieLanguage_encode, SparsePolynomialToTies.compile_correct]
     constructor
     · exact fun solution => ⟨problem, parsed, solution⟩
     · rintro ⟨decoded, accepted, solution⟩

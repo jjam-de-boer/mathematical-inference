@@ -1,4 +1,4 @@
-import Thesis.Probability.BitStreamCodec
+import Thesis.Probability.BitStreamWriter
 
 namespace Thesis.Probability.BitStream
 
@@ -292,11 +292,12 @@ alphabet, in which all names are invalid. -/
 def searchName (bits : Bits) : List (Fin n) → Option (Fin n) × Nat
   | [] => (none, 1)
   | index :: tail =>
-    let checked := compareBits bits (name index)
-    if checked.1 then (some index, checked.2 + 5 * nameWidth n + 3)
+    let encoded := Writer.nameField index
+    let checked := compareBits bits encoded.value
+    if checked.1 then (some index, checked.2 + encoded.visits + 2)
     else
       let following := searchName bits tail
-      (following.1, checked.2 + following.2 + 5 * nameWidth n + 3)
+      (following.1, checked.2 + following.2 + encoded.visits + 2)
 
 theorem searchName_some {bits : Bits} {indices : List (Fin n)} {index : Fin n}
     (found : (searchName bits indices).1 = some index) : bits = name index := by
@@ -304,10 +305,10 @@ theorem searchName_some {bits : Bits} {indices : List (Fin n)} {index : Fin n}
   | nil => cases found
   | cons head tail ih =>
     by_cases hit : (compareBits bits (name head)).1 = true
-    · have same : head = index := by simpa [searchName, hit] using found
+    · have same : head = index := by simpa [searchName, Writer.nameField_value, hit] using found
       subst head
       exact (compareBits_correct ..).mp hit
-    · exact ih (by simpa [searchName, hit] using found)
+    · exact ih (by simpa [searchName, Writer.nameField_value, hit] using found)
 
 theorem searchName_accepts {index : Fin n} {indices : List (Fin n)} (present : index ∈ indices) :
     (searchName (name index) indices).1 = some index := by
@@ -316,26 +317,28 @@ theorem searchName_accepts {index : Fin n} {indices : List (Fin n)} (present : i
   | cons head tail ih =>
     by_cases hit : (compareBits (name index) (name head)).1 = true
     · have same := name_injective ((compareBits_correct ..).mp hit)
-      rw [searchName, if_pos hit, same]
+      simp only [searchName, Writer.nameField_value]
+      rw [if_pos hit, same]
     · have different : index ≠ head := fun same => hit ((compareBits_correct ..).mpr (congrArg name same))
-      simpa [searchName, hit] using ih ((List.mem_cons.mp present).resolve_left different)
+      simpa [searchName, Writer.nameField_value, hit] using ih ((List.mem_cons.mp present).resolve_left different)
 
 theorem searchName_cost (bits : Bits) (indices : List (Fin n)) :
-    (searchName bits indices).2 ≤ 1 + indices.length * (bits.length + 5 * nameWidth n + 4) := by
+    (searchName bits indices).2 ≤ 1 + indices.length * (bits.length + 5 * nameWidth n + 7) := by
   induction indices with
   | nil => simp [searchName]
   | cons head tail ih =>
     have cost := compareBits_cost bits (name head)
     by_cases hit : (compareBits bits (name head)).1 = true
-    · simp only [searchName, if_pos hit, List.length_cons, Nat.add_mul, Nat.one_mul]
+    · simp only [searchName, Writer.nameField_value, Writer.nameField_visits, if_pos hit, List.length_cons, Nat.add_mul, Nat.one_mul]
       omega
-    · simp only [searchName, if_neg hit, List.length_cons, Nat.add_mul, Nat.one_mul]
+    · simp only [searchName, Writer.nameField_value, Writer.nameField_visits, if_neg hit, List.length_cons, Nat.add_mul, Nat.one_mul]
       omega
 
 def nameReader (count : Nat) : Reader (Fin count) :=
   (Reader.take (nameWidth count)).bind fun bits =>
-    let answer := searchName bits (List.finRange count)
-    Reader.checked answer.1 (answer.2 + 4 * count + 4)
+    let alphabet := Counted.finRange count
+    let answer := searchName bits alphabet.value
+    Reader.checked answer.1 (answer.2 + alphabet.visits + 3)
 
 def nameCodec (count : Nat) : Codec (Fin count) where
   encode := name
@@ -346,6 +349,8 @@ def nameCodec (count : Nat) : Codec (Fin count) where
     rw [name_length] at prefixRead
     have found := searchName_accepts (List.mem_finRange index)
     rw [nameReader, Reader.bind_parsed, prefixRead, Option.bind_some]
+    dsimp only
+    rw [Counted.finRange_value]
     change (Reader.checked (searchName (name index) (List.finRange count)).1 _ rest).parsed = _
     rw [Reader.checked_parsed, found, Option.map_some]
   consumed := by
@@ -356,6 +361,8 @@ def nameCodec (count : Nat) : Codec (Fin count) where
     | some value =>
       obtain ⟨bits, suffix⟩ := value
       rw [seen, Option.bind_some] at accepted
+      dsimp only at accepted
+      rw [Counted.finRange_value] at accepted
       change (Reader.checked (searchName bits (List.finRange count)).1 _ suffix).parsed = _ at accepted
       rw [Reader.checked_parsed] at accepted
       cases found : (searchName bits (List.finRange count)).1 with
@@ -411,13 +418,14 @@ theorem Reader.unary_count_le {input : Bits} {count : Nat} (found : (unary input
   omega
 
 theorem nameReader_pays (count : Nat) :
-    (nameReader count).Pays 2 (8 + 4 * count + count * (6 * nameWidth count + 4)) := by
+    (nameReader count).Pays 2 (8 + 4 * count + count * (6 * nameWidth count + 7)) := by
   unfold nameReader
   have paid := (Reader.take (nameWidth count)).bind_pays_when
     (fun bits =>
-      let answer := searchName bits (List.finRange count)
-      Reader.checked answer.1 (answer.2 + 4 * count + 4))
-    2 1 (1 + count * (6 * nameWidth count + 4) + 4 * count + 4)
+      let alphabet := Counted.finRange count
+      let answer := searchName bits alphabet.value
+      Reader.checked answer.1 (answer.2 + alphabet.visits + 3))
+    2 1 (1 + count * (6 * nameWidth count + 7) + 4 * count + 4)
     (Reader.take_pays _) (by
       intro input bits found
       have readOk : (Reader.take (nameWidth count) input).parsed =
@@ -426,11 +434,12 @@ theorem nameReader_pays (count : Nat) :
       have width := (Reader.take_consumed _ _ _ _ readOk).1
       have cost := searchName_cost bits (List.finRange count)
       rw [List.length_finRange, width] at cost
-      have arithmetic : nameWidth count + 5 * nameWidth count + 4 = 6 * nameWidth count + 4 := by omega
+      have arithmetic : nameWidth count + 5 * nameWidth count + 7 = 6 * nameWidth count + 7 := by omega
       rw [arithmetic] at cost
-      change (searchName bits (List.finRange count)).2 + 4 * count + 4 ≤
-        1 + count * (6 * nameWidth count + 4) + 4 * count + 4 + 2 * (_ - _)
-      exact Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_right cost _) _) (Nat.le_add_right _ _))
+      change (searchName bits (Counted.finRange count).value).2 + (Counted.finRange count).visits + 3 ≤
+        1 + count * (6 * nameWidth count + 7) + 4 * count + 4 + 2 * (_ - _)
+      rw [Counted.finRange_value, Counted.finRange_visits]
+      omega)
   exact paid.raise (Nat.le_refl _) (by omega)
 
 
@@ -448,7 +457,7 @@ theorem Codec.unary_sigma_visits {β : Nat → Type} (body : (count : Nat) → C
     (Nat.add_le_add_left (Nat.mul_le_mul_left rate (Reader.unary input).shorter) reserve)
   exact Nat.le_trans (Reader.relabel_visits_le ..) (Nat.add_le_add_right bodyCost' 3)
 
-def nameReserve (bound : Nat) : Nat := 8 + 4 * bound + bound * (6 * (bound + 1) + 4)
+def nameReserve (bound : Nat) : Nat := 8 + 4 * bound + bound * (6 * (bound + 1) + 7)
 
 theorem nameCodec_pays (count bound : Nat) (fits : count ≤ bound) :
     (nameCodec count).read.Pays 2 (nameReserve bound) := by
@@ -457,6 +466,6 @@ theorem nameCodec_pays (count bound : Nat) (fits : count ≤ bound) :
     Nat.succ_le_succ (Nat.le_trans (Nat.log2_le_self _) fits)
   apply Nat.add_le_add
   · exact Nat.add_le_add_left (Nat.mul_le_mul_left 4 fits) 8
-  · exact Nat.mul_le_mul fits (Nat.add_le_add_right (Nat.mul_le_mul_left 6 width) 4)
+  · exact Nat.mul_le_mul fits (Nat.add_le_add_right (Nat.mul_le_mul_left 6 width) 7)
 
 end Thesis.Probability.BitStream

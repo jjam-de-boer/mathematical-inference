@@ -3,7 +3,7 @@ import Thesis.Causality.PolynomialToQualitativeTies
 import Thesis.Causality.QualitativeTieEncoding
 
 namespace Thesis.Causality.QualitativeTies.SparsePolynomialToTies
-open Probability FiniteBinaryEncoding
+open Probability FiniteBinaryEncoding BitStream
 
 /-!
 # Sparse arithmetic reduces to the existing causal ties
@@ -22,6 +22,25 @@ private def build (problem : SparseZeroProblem) : Instance :=
     (RationalEquationClearing.compile (SparsePolynomialCircuit.compile problem)))
 
 def compile (problem : SparseZeroProblem) : ExplicitInstance := (build problem).explicit
+
+/-- Run the circuit, clearing, instruction, and graph stages in order.
+Each stage contributes its actual traversal and allocation count. Parent
+entries use the constructed matching's parity-and-offset rule and do
+not scan the graph. -/
+def compileCounted (problem : SparseZeroProblem) : Counted ExplicitInstance :=
+  let circuit := SparsePolynomialCircuit.compileCounted problem
+  let cleared := RationalEquationClearing.compileCounted circuit.value
+  let program := BoundedMonomialEquations.compileCounted cleared.value
+  let matching := BoundedArithmeticTies.compileCounted program.value
+  let explicit := matching.value.explicitCounted
+    (fun i => ⟨matching.value.graph.parent i, 16⟩) (fun _ => rfl)
+  ⟨explicit.value, circuit.visits + cleared.visits + program.visits + matching.visits + explicit.visits + 6⟩
+
+theorem compileCounted_value (problem : SparseZeroProblem) :
+    (compileCounted problem).value = compile problem := by
+  simp only [compileCounted, compile, build, Instance.explicitCounted_value,
+    BoundedMonomialEquations.compileCounted_value, BoundedArithmeticTies.compileCounted_value]
+  rw [RationalEquationClearing.compileCounted_value, SparsePolynomialCircuit.compileCounted_value]
 
 theorem compile_correct (problem : SparseZeroProblem) :
     (compile problem).toInstance.Realizable ↔ problem.Solvable := by
@@ -51,6 +70,82 @@ theorem compile_dimensions (problem : SparseZeroProblem) :
   change (build problem).ties.length ≤ _ at ties
   change (build problem).count ≤ _ ∧ (build problem).ties.length ≤ _
   constructor <;> omega
+
+set_option maxHeartbeats 500000 in
+theorem compileCounted_visits (problem : SparseZeroProblem) :
+    (compileCounted problem).visits ≤ 30000 * (problem.encode.length + 2) ^ 2 := by
+  let b := problem.encode.length + 2
+  let system := SparsePolynomialCircuit.compile problem
+  let monomial := RationalEquationClearing.compile system
+  let program := BoundedMonomialEquations.compile monomial
+  have positive : 2 ≤ b := by dsimp [b]; omega
+  have encLe : problem.encode.length ≤ b := by dsimp [b]; omega
+  have bSquare : b ≤ b ^ 2 := by
+    rw [Nat.pow_two]
+    exact Nat.le_mul_of_pos_right _ (by omega)
+  have equations := (SparsePolynomialCircuit.compile_dimensions problem).2
+  change system.equations.length ≤ _ at equations
+  obtain ⟨_, anchors, constraints⟩ := RationalEquationClearing.compile_dimensions system
+  change monomial.requirements.length = 2 at anchors
+  change monomial.equations.length = system.equations.length + 1 at constraints
+  have equationCap : monomial.equations.length ≤ 3 * b := by omega
+  have programCount := BoundedMonomialEquations.compile_length monomial
+  change program.length = _ at programCount
+  have instCap : program.length ≤ 40 * b := by omega
+  have nodes := (compile_dimensions problem).1
+  change (build problem).count ≤ _ at nodes
+  have registers := SparsePolynomialCircuit.compileCounted_visits problem
+  let circuitRun := SparsePolynomialCircuit.compileCounted problem
+  let clearedRun := RationalEquationClearing.compileCounted circuitRun.value
+  let programRun := BoundedMonomialEquations.compileCounted clearedRun.value
+  let matchingRun := BoundedArithmeticTies.compileCounted programRun.value
+  have circuitValue : circuitRun.value = system := SparsePolynomialCircuit.compileCounted_value problem
+  have clearedValue : clearedRun.value = monomial := by
+    dsimp only [clearedRun, monomial]
+    rw [RationalEquationClearing.compileCounted_value, circuitValue]
+  have programSize : programRun.value.length = program.length := by
+    simp only [programRun, BoundedMonomialEquations.compileCounted_value,
+      BoundedMonomialEquations.compile_length, program]
+    exact congrArg (fun data : MonomialSystem => 2 + data.requirements.length + 17 * data.equations.length) clearedValue
+  have matchingSize : matchingRun.value.count = (build problem).count := by
+    calc
+      _ = (BoundedArithmeticTies.compile (BoundedMonomialEquations.compile clearedRun.value)).count := by
+        simp only [matchingRun, BoundedArithmeticTies.compileCounted_value, programRun,
+          BoundedMonomialEquations.compileCounted_value]
+      _ = _ := by rw [clearedValue]; rfl
+  have clearing := RationalEquationClearing.compileCounted_visits circuitRun.value
+  change clearedRun.visits ≤ _ at clearing
+  rw [circuitValue] at clearing
+  have translated := BoundedMonomialEquations.compileCounted_visits clearedRun.value
+  change programRun.visits ≤ _ at translated
+  have exactTranslationBound := congrArg (fun data : MonomialSystem =>
+    data.equations.length * (data.equations.length + 2042) + 14 * data.requirements.length + 29) clearedValue
+  have translated' := Nat.le_trans translated (Nat.le_of_eq exactTranslationBound)
+  change programRun.visits ≤ monomial.equations.length * (monomial.equations.length + 2042) +
+    14 * monomial.requirements.length + 29 at translated'
+  have built := BoundedArithmeticTies.compileCounted_visits programRun.value
+  change matchingRun.visits ≤ _ at built
+  rw [programSize] at built
+  let explicitRun := matchingRun.value.explicitCounted
+    (fun i => ⟨matchingRun.value.graph.parent i, 16⟩) (fun _ => rfl)
+  have explicit := matchingRun.value.explicitCounted_visits
+    (fun i => ⟨matchingRun.value.graph.parent i, 16⟩) (fun _ => rfl) 16 (fun _ => Nat.le_refl _)
+  change explicitRun.visits ≤ _ at explicit
+  rw [matchingSize] at explicit
+  have programSquare : monomial.equations.length * (monomial.equations.length + 2042) ≤ 6135 * b ^ 2 := by
+    calc
+      _ ≤ (3 * b) * (2045 * b) := Nat.mul_le_mul equationCap (by omega)
+      _ = _ := by rw [Nat.pow_two]; change (3 * b) * (2045 * b) = (3 * 2045) * (b * b); ac_rfl
+  have graphSquare : program.length * (program.length + 172) ≤ 8480 * b ^ 2 := by
+    calc
+      _ ≤ (40 * b) * (212 * b) := Nat.mul_le_mul instCap (by omega)
+      _ = _ := by rw [Nat.pow_two]; change (40 * b) * (212 * b) = (40 * 212) * (b * b); ac_rfl
+  change circuitRun.visits + clearedRun.visits + programRun.visits + matchingRun.visits + explicitRun.visits + 6 ≤
+    30000 * b ^ 2
+  change circuitRun.visits ≤ 100 * b ^ 2 at registers
+  change (build problem).count ≤ 400 * b at nodes
+  change system.equations.length ≤ 2 * problem.encode.length at equations
+  omega
 
 theorem outputBits_polynomial (problem : SparseZeroProblem) :
     (compile problem).encode.length ≤ 1000000 * (problem.encode.length + 2) ^ 2 := by

@@ -13,6 +13,7 @@ import Thesis.Causality.QualitativeTieLocalTime
 import Thesis.Causality.QualitativeTiesToSparse
 import Thesis.Causality.QualitativeTieComplexity
 import Thesis.Causality.QualitativeTieRateCodec
+import Thesis.Causality.QualitativeTieLocalExecution
 import Thesis.Causality.BoundedArithmeticTies
 import Thesis.Causality.PolynomialToQualitativeTies
 import Thesis.Causality.CausalUrnExperimentalLaw

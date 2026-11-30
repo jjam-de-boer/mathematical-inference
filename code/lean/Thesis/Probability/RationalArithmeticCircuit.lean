@@ -1,3 +1,4 @@
+import Thesis.Probability.CountedList
 import Thesis.Probability.ElementaryRationalEquations
 
 namespace Thesis.Probability.RationalCircuit
@@ -77,6 +78,27 @@ def append (before : Circuit inputs middle) : Circuit middle width → Circuit i
   | .empty => before
   | .push code gate => .push (append before code) gate
 
+/-- An append performs one copy per suffix gate and one end test.
+The earlier circuit is shared when the suffix is exhausted. -/
+def appendCounted (before : Circuit inputs middle) :
+    Circuit middle width → BitStream.Counted (Circuit inputs width)
+  | .empty => ⟨before, 1⟩
+  | .push code gate =>
+    let tail := appendCounted before code
+    ⟨.push tail.value gate, tail.visits + 1⟩
+
+theorem appendCounted_value (before : Circuit inputs middle) (after : Circuit middle width) :
+    (appendCounted before after).value = before.append after := by
+  induction after with
+  | empty => rfl
+  | push code gate ih => simp only [appendCounted, append, ih]
+
+theorem appendCounted_visits (before : Circuit inputs middle) (after : Circuit middle width) :
+    (appendCounted before after).visits = after.gates + 1 := by
+  induction after with
+  | empty => rfl
+  | push code gate ih => simp only [appendCounted, gates, ih]
+
 theorem gates_append (before : Circuit inputs middle) (after : Circuit middle width) :
     (before.append after).gates = before.gates + after.gates := by
   induction after with
@@ -133,6 +155,34 @@ theorem equations_length (code : Circuit inputs width) (rename : Fin width → F
   induction code with
   | empty => rfl
   | push before gate ih => simp [equations, gates, ih]
+
+/-- Emit references directly in the final alphabet. Earlier gates can
+reuse the same numerical indices, so the recursive call only changes
+the erased proof that they fit. -/
+def equationsCounted (code : Circuit inputs width) (fits : width ≤ size) :
+    BitStream.Counted (List (RationalEquation (Fin size))) :=
+  match code with
+  | .empty => ⟨[], 1⟩
+  | .push before gate =>
+    let earlier := equationsCounted before (Nat.le_trans (Nat.le_succ _) fits)
+    let equation := gate.equation (fun i => i.castLE (Nat.le_trans (Nat.le_succ _) fits))
+      ((Fin.last _).castLE fits)
+    ⟨equation :: earlier.value, earlier.visits + 8⟩
+
+theorem equationsCounted_value (code : Circuit inputs width) (fits : width ≤ size) :
+    (equationsCounted code fits).value = code.equations (fun i => i.castLE fits) := by
+  induction code with
+  | empty => rfl
+  | push before gate ih =>
+    simp only [equationsCounted, equations, ih]
+    rfl
+
+theorem equationsCounted_visits (code : Circuit inputs width) (fits : width ≤ size) :
+    (equationsCounted code fits).visits = 8 * code.gates + 1 := by
+  induction code with
+  | empty => rfl
+  | push before gate ih =>
+    simp only [equationsCounted, ih, gates, Nat.mul_succ]
 
 /-- Charge the linear traversal and up to three register names in each
 equation. Each name passes through at most one cast per enclosing gate.

@@ -27,17 +27,18 @@ private def Fragment.emit (gate : Gate (Fin inputs)) : Fragment inputs :=
   ⟨inputs + 1, .push .empty gate, Fin.last inputs, 1, Nat.zero_lt_succ 0, Nat.le_refl 1⟩
 
 private def Fragment.follow (first : Fragment inputs) (second : Fragment first.width) : Fragment inputs := by
-  -- Appending walks the suffix. Its width difference is exactly the
-  -- number of suffix instructions. Recording the difference avoids an
-  -- extra traversal of the circuit solely for the cost accounting.
-  refine ⟨second.width, first.code.append second.code, second.output,
-    first.copies + second.copies + (second.width - first.width), ?_, ?_⟩
-  · rw [Circuit.gates_append]
+  let appended := first.code.appendCounted second.code
+  -- The suffix copy count comes from the same traversal that creates
+  -- the appended value. The separate end test is part of the per-fragment
+  -- overhead, and a followed fragment always has at least one gate.
+  refine ⟨second.width, appended.value, second.output,
+    first.copies + second.copies + (appended.visits - 1), ?_, ?_⟩
+  · dsimp only [appended]
+    rw [Circuit.appendCounted_value, Circuit.gates_append]
     have positive := first.nonempty
     omega
-  · have suffix := second.code.width_eq
-    have steps : second.width - first.width = second.code.gates := by omega
-    rw [Circuit.gates_append, steps]
+  · dsimp only [appended]
+    rw [Circuit.appendCounted_value, Circuit.gates_append, Circuit.appendCounted_visits, Nat.add_sub_cancel]
     have cross : second.code.gates ≤ first.code.gates * second.code.gates := by
       simpa only [Nat.one_mul] using Nat.mul_le_mul_right second.code.gates first.nonempty
     have both := Nat.add_le_add first.copies_bounded second.copies_bounded
@@ -75,8 +76,8 @@ private theorem Fragment.combine_result (first : Fragment inputs) (second : Frag
       operation (first.result values) (second.result (first.code.evaluate values)) := by
   rw [combine, finish_result]
   change (gate (second.code.input first.output) second.output).evaluate
-    ((first.code.append second.code).evaluate values) = _
-  rw [evaluateGate, Circuit.evaluate_append, Circuit.evaluate_input]
+    ((first.code.appendCounted second.code).value.evaluate values) = _
+  rw [Circuit.appendCounted_value, evaluateGate, Circuit.evaluate_append, Circuit.evaluate_input]
   rfl
 
 private def coefficientBits (inputs : Nat) : BinaryNatural → Fragment inputs
@@ -231,6 +232,22 @@ def compile (problem : SparseZeroProblem) : RationalEquationSystem :=
   let compiled := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
   ⟨compiled.width, .zero compiled.output :: compiled.code.equations id⟩
 
+/-- Construction and emission of the shared circuit. Every input digit
+adds at most three gates and each append charge follows the number of
+suffix gates. The extra per-gate allowance covers the constant-size
+operations of building a node, handling one loop iteration, and copying
+only register names. The code never invokes the evaluator. -/
+def compileCounted (problem : SparseZeroProblem) : BitStream.Counted RationalEquationSystem :=
+  let compiled := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
+  let rows := compiled.code.equationsCounted (Nat.le_refl _)
+  ⟨⟨compiled.width, .zero compiled.output :: rows.value⟩,
+    20 * compiled.copies + rows.visits + 4⟩
+
+theorem compileCounted_value (problem : SparseZeroProblem) :
+    (compileCounted problem).value = compile problem := by
+  simp only [compileCounted, compile, Circuit.equationsCounted_value]
+  rfl
+
 theorem compile_correct (problem : SparseZeroProblem) : (compile problem).Solvable ↔ problem.Solvable := by
   let compiled := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
   have isResult (assign : Fin problem.count → SignedRatio) :
@@ -296,7 +313,7 @@ private theorem power_count (base : Fin inputs) (bits : BinaryNatural) :
 private theorem Fragment.combine_count (first : Fragment inputs) (second : Fragment first.width)
     (gate : Fin second.width → Fin second.width → Gate (Fin second.width)) :
     (first.combine second gate).code.gates = first.code.gates + second.code.gates + 1 := by
-  simp only [combine, finish, Circuit.gates, follow, Circuit.gates_append]
+  simp only [combine, finish, Circuit.gates, follow, Circuit.appendCounted_value, Circuit.gates_append]
 
 private def factorDigits (data : List (V × BinaryNatural)) : Nat :=
   (data.map fun factor => 1 + factor.2.length).sum
@@ -365,6 +382,34 @@ theorem compile_dimensions (problem : SparseZeroProblem) :
   change built.width ≤ _ ∧ (built.code.equations id).length + 1 ≤ _
   unfold SparseZeroProblem.bitLength
   constructor <;> omega
+
+theorem compileCounted_visits (problem : SparseZeroProblem) :
+    (compileCounted problem).visits ≤ 100 * (problem.encode.length + 2) ^ 2 := by
+  let built := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
+  let n := problem.encode.length + 2
+  have shape := (compile_dimensions problem).2
+  change (built.code.equations id).length + 1 ≤ _ at shape
+  rw [Circuit.equations_length] at shape
+  have gates : built.code.gates ≤ 2 * n := by dsimp [n]; omega
+  have copies : built.copies ≤ (2 * n) ^ 2 := by
+    refine Nat.le_trans built.copies_bounded ?_
+    rw [Nat.pow_two, Nat.pow_two]
+    exact Nat.mul_le_mul gates gates
+  have width : n ≤ n ^ 2 := by
+    rw [Nat.pow_two]
+    exact Nat.le_mul_of_pos_right _ (by dsimp [n]; omega)
+  have ends : 5 ≤ n ^ 2 + n ^ 2 := by
+    have pos : 2 ≤ n := by dsimp [n]; omega
+    have square : 4 ≤ n ^ 2 := by
+      rw [Nat.pow_two]
+      exact Nat.mul_le_mul pos pos
+    omega
+  change 20 * built.copies + (built.code.equationsCounted (Nat.le_refl _)).visits + 4 ≤ _
+  rw [Circuit.equationsCounted_visits]
+  have square : (2 * n) ^ 2 = 4 * n ^ 2 := by rw [Nat.mul_pow]
+  rw [square] at copies
+  change _ ≤ 100 * n ^ 2
+  omega
 
 /-- Work charged by the shared-circuit construction and the explicit
 register-name emission. Recursing through the binary input itself takes

@@ -1,3 +1,4 @@
+import Thesis.Probability.CountedList
 import Thesis.Causality.BoundedArithmeticTies
 import Thesis.Probability.QProbOrder
 
@@ -87,6 +88,51 @@ def compile (system : MonomialSystem) : List (BoundedConstraint (width system.co
   [.half (halfIndex n m), .multiply (halfIndex n m) (halfIndex n m) (quarterIndex n m)] ++
     system.requirements.map (rename (base m)) ++
     (List.finRange m).flatMap fun i => equationProgram i system.equations[i]
+
+open BitStream in
+private def equationCounted (system : MonomialSystem) (i : Fin system.equations.length) :
+    Counted (List (BoundedConstraint (width system.count system.equations.length))) :=
+  let equation := Counted.get system.equations i
+  -- The template has seventeen fixed-size instructions. Every side uses
+  -- three pairs of indexed names, each selected from a fixed template.
+  ⟨equationProgram i equation.value, equation.visits + 2000⟩
+
+open BitStream in
+def compileCounted (system : MonomialSystem) :
+    Counted (List (BoundedConstraint (width system.count system.equations.length))) :=
+  let n := system.count
+  let m := system.equations.length
+  let indices := Counted.finRange m
+  let equations := Counted.flatMap (equationCounted system) indices.value
+  let required := Counted.map (fun r => ⟨rename (base m) r, 10⟩) system.requirements
+  let tail := Counted.append required.value equations.value
+  ⟨.half (halfIndex n m) :: .multiply (halfIndex n m) (halfIndex n m) (quarterIndex n m) :: tail.value,
+    m + 1 + indices.visits + equations.visits + required.visits + tail.visits + 24⟩
+
+theorem compileCounted_value (system : MonomialSystem) :
+    (compileCounted system).value = compile system := by
+  simp only [compileCounted, compile, equationCounted, BitStream.Counted.finRange_value, BitStream.Counted.flatMap_value,
+    BitStream.Counted.map_value, BitStream.Counted.get_value, BitStream.Counted.append_value]
+  rfl
+
+open BitStream in
+theorem compileCounted_visits (system : MonomialSystem) :
+    (compileCounted system).visits ≤
+      system.equations.length * (system.equations.length + 2042) + 14 * system.requirements.length + 29 := by
+  have eqs := Counted.flatMap_visits (equationCounted system) (Counted.finRange system.equations.length).value
+    (system.equations.length + 2037) (by
+      intro i inside
+      change (Counted.get system.equations i).visits + 2000 + 2 * 17 + 3 ≤ _
+      rw [Counted.get_visits]
+      have fit := i.isLt
+      omega)
+  rw [Counted.finRange_value, List.length_finRange] at eqs
+  have bound := Counted.map_visits (fun r => (⟨rename (base system.equations.length) r, 10⟩ : Counted _))
+    system.requirements 10 (fun _ _ => Nat.le_refl _)
+  simp only [compileCounted, Counted.finRange_visits, Counted.append_visits, Counted.map_value,
+    List.length_map, Counted.finRange_value, Nat.mul_add]
+  simp only [Nat.mul_add] at eqs
+  omega
 
 /-- One monomial equality generates sixteen arithmetic instructions and
 one equality tie. The quarter scale is generated once for the system. -/
