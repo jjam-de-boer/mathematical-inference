@@ -48,37 +48,48 @@ Its compatible-law support proof permits forced-zero cells and null outliers. -/
 private def lawEntropy [DecidableEq A] (problem : PartialMomentProblem A) (law : problem.CompatibleLaw) : ExactLog :=
   law.distro.entropy problem.entropyGrid law.support
 
+/-- A generic exact finite maximizer. It scans only the supplied
+candidates and uses the initial candidate when the list is empty.
+Negating the score selects a minimum using the same scan. -/
+def selectScoreMaximum (score : C → ExactLog) (initial : C) : List C → C
+  | [] => initial
+  | candidate :: rest => selectScoreMaximum score
+      (if ExactLog.LE (score initial) (score candidate) then candidate else initial) rest
+
+theorem selectScoreMaximum_bounds (score : C → ExactLog) (initial : C) (candidates : List C) :
+    ExactLog.LE (score initial) (score (selectScoreMaximum score initial candidates)) ∧
+      ∀ candidate ∈ candidates, ExactLog.LE (score candidate) (score (selectScoreMaximum score initial candidates)) := by
+  induction candidates generalizing initial with
+  | nil => exact ⟨ExactLog.le_refl _, fun _ member => False.elim (List.not_mem_nil member)⟩
+  | cons candidate rest ih =>
+      by_cases better : ExactLog.LE (score initial) (score candidate)
+      · simp only [selectScoreMaximum, if_pos better]
+        have tail := ih candidate
+        refine ⟨ExactLog.le_trans better tail.1, ?_⟩
+        intro other member
+        rcases List.mem_cons.mp member with rfl | later
+        · exact tail.1
+        · exact tail.2 other later
+      · simp only [selectScoreMaximum, if_neg better]
+        have tail := ih initial
+        have reverse := (ExactLog.le_total (score initial) (score candidate)).resolve_left better
+        refine ⟨tail.1, ?_⟩
+        intro other member
+        rcases List.mem_cons.mp member with rfl | later
+        · exact ExactLog.le_trans reverse tail.1
+        · exact tail.2 other later
+
 /-- A finite exact comparison selects an entropy maximum among the supplied
 feasible candidates. The initial law makes the procedure total on empty lists. -/
 def selectEntropyMaximum [DecidableEq A] (problem : PartialMomentProblem A) (initial : problem.CompatibleLaw) :
-    List problem.CompatibleLaw → problem.CompatibleLaw
-  | [] => initial
-  | law :: rest => problem.selectEntropyMaximum
-      (if ExactLog.LE (lawEntropy problem initial) (lawEntropy problem law) then law else initial) rest
+    List problem.CompatibleLaw → problem.CompatibleLaw :=
+  selectScoreMaximum (lawEntropy problem) initial
 
 theorem selectEntropyMaximum_bounds [DecidableEq A] (problem : PartialMomentProblem A)
     (initial : problem.CompatibleLaw) (laws : List problem.CompatibleLaw) :
     ExactLog.LE (lawEntropy problem initial) (lawEntropy problem (problem.selectEntropyMaximum initial laws)) ∧
-    ∀ law ∈ laws, ExactLog.LE (lawEntropy problem law) (lawEntropy problem (problem.selectEntropyMaximum initial laws)) := by
-  induction laws generalizing initial with
-  | nil => exact ⟨ExactLog.le_refl _, fun _ member => False.elim (List.not_mem_nil member)⟩
-  | cons law rest ih =>
-      by_cases better : ExactLog.LE (lawEntropy problem initial) (lawEntropy problem law)
-      · simp only [selectEntropyMaximum, if_pos better]
-        have tail := ih law
-        refine ⟨ExactLog.le_trans better tail.1, ?_⟩
-        intro candidate member
-        rcases List.mem_cons.mp member with rfl | later
-        · exact tail.1
-        · exact tail.2 candidate later
-      · simp only [selectEntropyMaximum, if_neg better]
-        have tail := ih initial
-        have reverse := (ExactLog.le_total (lawEntropy problem initial) (lawEntropy problem law)).resolve_left better
-        refine ⟨tail.1, ?_⟩
-        intro candidate member
-        rcases List.mem_cons.mp member with rfl | later
-        · exact ExactLog.le_trans reverse tail.1
-        · exact tail.2 candidate later
+    ∀ law ∈ laws, ExactLog.LE (lawEntropy problem law) (lawEntropy problem (problem.selectEntropyMaximum initial laws)) :=
+  selectScoreMaximum_bounds (lawEntropy problem) initial laws
 
 /-- Exactly feasible rational output with a global symbolic entropy gap.
 Rational enclosures of this gap are a separate final certificate layer. -/
