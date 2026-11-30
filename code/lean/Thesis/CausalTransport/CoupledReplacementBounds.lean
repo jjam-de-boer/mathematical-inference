@@ -21,7 +21,8 @@ variable {firstWorlds nextWorlds : Nat}
 def Host.change (host : Host setup) (test : Test I O V J P W E firstWorlds nextWorlds) : SignedRatio :=
   SignedRatio.sub (host.risk (.after, test)).toSignedRatio (host.risk (.before, test)).toSignedRatio
 
-private def Setup.changeResponse (setup : Setup I O V J P W E)
+/-- Integer score whose expectation is the signed native risk change. -/
+def Setup.changeResponse (setup : Setup I O V J P W E)
     (test : Test I O V J P W E firstWorlds nextWorlds) (cell : setup.Cell) : Int :=
   eventResponse (setup.verdict (.after, test)) cell - eventResponse (setup.verdict (.before, test)) cell
 
@@ -108,6 +109,10 @@ def Ledger.solveChange (ledger : Ledger setup firstWorlds nextWorlds)
 def Within (tolerance : QProb) (difference : SignedRatio) : Prop :=
   SignedRatio.LE (SignedRatio.neg tolerance.toSignedRatio) difference ∧
     SignedRatio.LE difference tolerance.toSignedRatio
+
+instance (tolerance : QProb) (difference : SignedRatio) : Decidable (Within tolerance difference) := by
+  unfold Within
+  infer_instance
 
 private inductive TestCheck (ledger : Ledger setup firstWorlds nextWorlds) (tolerance : QProb)
     (tests : List (Test I O V J P W E firstWorlds nextWorlds)) where

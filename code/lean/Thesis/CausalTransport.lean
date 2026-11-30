@@ -20,6 +20,10 @@ import Thesis.CausalTransport.CoupledExperimentLedger
 import Thesis.CausalTransport.CoupledReplacementBounds
 import Thesis.CausalTransport.HostMacroInstallation
 import Thesis.CausalTransport.HostSafeMacroSelection
+import Thesis.CausalTransport.ReplacementExperimentDesign
+import Thesis.CausalTransport.ReplacementExperimentPairs
+import Thesis.CausalTransport.ReplacementExperimentSearch
+import Thesis.CausalTransport.ReplacementExperimentSelection
 import Thesis.CausalTransport.CatalogueSampling
 import Thesis.CausalTransport.CertifiedModeInference
 import Thesis.CausalTransport.DSeparation

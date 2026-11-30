@@ -116,6 +116,7 @@ import Thesis.Probability.Distros.RationalLinearProjection
 import Thesis.Probability.Distros.RationalLinearSolve
 import Thesis.Probability.Distros.RationalRowSpan
 import Thesis.Probability.Distros.RationalLinearBounds
+import Thesis.Probability.Distros.TwoCopyLinearRows
 import Thesis.Probability.Distros.FiniteGridMoments
 import Thesis.Probability.Distros.RationalLinearObjective
 import Thesis.Probability.Distros.RationalLinearHomogenization
