@@ -280,6 +280,11 @@ The main implemented results are:
   hidden-alphabet or rational-denominator bounds. Supported conditional
   queries also have exact attained ranges and witnesses for every
   intermediate rational value; evidence support is reported separately.
+  For graphs whose bidirected districts are cliques, every finite hidden
+  DAG has a representation by one independent response law per district,
+  preserving all hard-intervention event probabilities. District-local
+  linear equations on observed prefixes characterize the full observed law,
+  including zero-probability cells.
 - Auxiliary constructive analytic values, including real arithmetic,
   logarithms, exponentials and differentiation with explicit error control.
   Probability weights remain finite and rational.
