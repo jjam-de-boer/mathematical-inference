@@ -141,7 +141,12 @@ theorem Inequality.strict_iff (row : Inequality n) (values : Fin n → SignedRat
   rw [le_iff_cross]
   unfold Inequality.Strict Inequality.slack sub add neg
   simp only [Int.neg_mul]
-  omega
+  constructor
+  · intro positive reverse
+    omega
+  · intro excluded
+    have strict := Int.lt_of_not_ge excluded
+    omega
 
 theorem Inequality.dot_advance_flat (row : Inequality n) (origin direction : Fin n → SignedRatio)
     (step : SignedRatio) (flat : Equiv (dot n row.coefficients direction) zero) :
