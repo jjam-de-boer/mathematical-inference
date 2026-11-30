@@ -1,6 +1,6 @@
 import Thesis.CausalTransport.CausalEquivalence
 import Thesis.Examples.CausalAbstractionExtension
-import Thesis.Examples.CatalogueInference
+import Thesis.Examples.Fixtures.CatalogueModels
 
 namespace Thesis.Examples.CausalEquivalence
 

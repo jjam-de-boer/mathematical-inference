@@ -1,8 +1,7 @@
 import Thesis.CausalTransport.CatalogueInference
 import Thesis.CausalTransport.CataloguePartition
 import Thesis.CausalTransport.HiddenDAGNativeTemplates
-import Thesis.Causality.BinaryBowEndpoints
-import Thesis.Probability.Distros.PairedCountSampling
+import Thesis.Examples.Fixtures.CatalogueCounts
 
 namespace Thesis
 namespace Causality
@@ -33,36 +32,6 @@ point. A separate actual-model example supplies a class-indexed certificate.
 Layer 3 is a depth-capped Boolean `W` tree on four cells that computes pooled
 conditional-difference estimates; its Boolean flag is not a causal proof.
 -/
-
-/-- Construct a binary assignment in the signature's fixed node order. -/
-def xy (xv yv : Bool) : signature.Assignment :=
-  fun i => if i.val = 0 then xv else yv
-
-/-- The exact observational law puts equal mass on the two diagonal assignments and zero
-mass off the diagonal. -/
-def correlated : FiniteProbRecord signature.Assignment where
-  atoms := [(xy false false, 1), (xy true true, 1)]
-  den := 2
-  den_pos := by decide
-  total_mass := rfl
-
-/-- The host arrow with no declared common cause. This is graph data, not a fully
-parameterized SCM. -/
-def chainGraph : ObservedGraph signature where
-  bidirected := fun _ _ => false
-  bidirected_symmetric := by intro _ _ h; cases h
-  bidirected_irreflexive := fun _ => rfl
-
-/-- Ask for the Y singleton risk under intervention on X, with disjoint action and
-outcome sets checked explicitly. -/
-def query : JointKernelQuery signature where
-  outcome := NodeSet.singleton y
-  action := NodeSet.singleton x
-  action_outcome_disjoint := by
-    intro i hx
-    have : i = x := (NodeSet.singleton_eq_true_iff x i).mp hx
-    subst this
-    simp [NodeSet.singleton, x, y]
 
 /-- The proposed observational marginal for the additional independence restriction. Its
 syntax alone carries no causal certificate. -/
@@ -109,9 +78,6 @@ theorem items_length : items.length = 3 := rfl
 /-- Assign equal prior mass to the three declared display atoms. -/
 def catalogue : Catalogue items.length Item :=
   uniformOfList items (by decide)
-
-/-- Choose the queried action value and outcome value simultaneously as true. -/
-def reference : signature.Assignment := xy true true
 
 /-- Reject the product-law restriction when the supplied exact observational law
 violates it. Other metadata restrictions add no extra compatibility gate here. -/
@@ -294,68 +260,6 @@ bow *lower* endpoint (one SCM that realizes the same \(P(V)\)). A
 independence and that bow model. The bow *class* is not confirmed by
 landing inside `[lo, hi]`.
 -/
-
-def fairBit : FiniteProbRecord Bool where
-  atoms := [(false, 1), (true, 1)]
-  den := 2
-  den_pos := by decide
-  total_mass := rfl
-
-/-- One fair latent bit feeds X only; Y receives X through the directed mechanism. -/
-def chainLatent : LatentExtension signature where
-  count := 1
-  Value := fun _ => Bool
-  valueEnumeration := fun _ => [false, true]
-  value_complete := by intro _ value; cases value <;> simp
-  valueDecidableEq := fun _ => inferInstance
-  incident := fun _ child => decide (child.val = 0)
-
-/-- The actual unconfounded copy-chain has equations X = its fair source and Y = X. Hard
-interventions override exactly their targeted equations. -/
-def chainModel : ExactModel signature where
-  latent := chainLatent
-  factor := fun _ => fairBit
-  prior := record 1 (fun _ => Bool) (fun _ => fairBit)
-  product_law := record_rectangular_probVal 1 (fun _ => Bool) (fun _ => fairBit)
-  mechanism := fun child parents inputs =>
-    if hx : child = x then
-      inputs ⟨0, by decide⟩ (by simp [chainLatent, hx, x])
-    else
-      parents x (by
-        rcases node_cases child with same | same
-        · exact (hx same).elim
-        · simp [signature, x, y, same])
-
-/-- Two private source coordinates, one incident to each observed node. -/
-def indepLatent : LatentExtension signature where
-  count := 2
-  Value := fun _ => Bool
-  valueEnumeration := fun _ => [false, true]
-  value_complete := by intro _ value; cases value <;> simp
-  valueDecidableEq := fun _ => inferInstance
-  incident := fun l child => decide (l.val = child.val)
-
-/-- The actual independent fair pair ignores the allowed directed edge. Its product
-source law is proved explicitly. -/
-def independenceModel : ExactModel signature where
-  latent := indepLatent
-  factor := fun _ => fairBit
-  prior := record 2 (fun _ => Bool) (fun _ => fairBit)
-  product_law := record_rectangular_probVal 2 (fun _ => Bool) (fun _ => fairBit)
-  mechanism := fun child _parents inputs =>
-    inputs ⟨child.val, child.isLt⟩ (by simp [indepLatent])
-
-/-- Choose the actual lower-endpoint bow SCM, rather than treating its graph as a predictive law. -/
-def bowLowerModelGen : ExactModel signature :=
-  BinaryBow.model correlated false
-
-/-- Set X to true while leaving Y's mechanism unchanged. -/
-def doX : HardIntervention signature :=
-  (HardIntervention.empty signature).set x true
-
-/-- Chain interventional law under `do(X = true)`: point mass on `(true, true)`. -/
-def chainDoLaw : FiniteProbRecord signature.Assignment :=
-  chainModel.interventionalDist doX.value
 
 /-- Supply exact observational and interventional laws from the copy-chain. These are
 population-law data, not sampled counts. -/
@@ -550,12 +454,6 @@ theorem exhausted_infer_none :
     (infer catalogue exhaustedWeights lawAnswer).isNone = true := by
   decide +kernel
 
-/-- Regime B on the chain's `do` table, using each SCM's predicted masses.
-This is callable; it does not by itself zero the bow the way Regime A does. -/
-def chainDoBins : List Nat :=
-  signature.assignmentEnumeration.map fun a =>
-    if decide (a x = true) && decide (a y = true) then 6 else 0
-
 /-- The legacy extra table-prior construction supports this intervention sample. This
 differs from the fixed-SCM IID likelihood checked in CatalogueSampling. -/
 theorem chain_do_regimeB_pos :
@@ -563,77 +461,6 @@ theorem chain_do_regimeB_pos :
   decide +kernel
 
 /-! ## Regime B: Dirichlet–multinomial on the observed table -/
-
-def labels : List signature.Assignment := signature.assignmentEnumeration
-
-/-- Give each diagonal joint cell count three and each off-diagonal cell count zero. -/
-def countOf (a : signature.Assignment) : Nat :=
-  if decide (a x = a y) then 3 else 0
-
-/-- Store the common complete joint histogram in the signature's assignment order. -/
-def bins : List Nat := labels.map countOf
-
-/-- Declare Dirichlet(1,1,1,1) on the saturated joint alphabet. -/
-def uniformAlphas : List QProb := [QProb.one, QProb.one, QProb.one, QProb.one]
-
-/-- The saturated prior has positive total parameter mass. -/
-theorem uniformAlphas_pos : 0 < (QProb.listSum uniformAlphas).num := by
-  decide
-
-/-- Score the complete joint histogram under the saturated Dirichlet-multinomial law. -/
-def saturatedMass : QProb :=
-  dirichletMultinomialMass bins.sum uniformAlphas uniformAlphas_pos bins
-
-/-- Sum the common joint counts over assignments with the selected node false. -/
-def marginFalse (node : Fin signature.count) : Nat :=
-  (labels.zip bins).foldl (fun acc p =>
-    acc + if decide (p.1 node = false) then p.2 else 0) 0
-
-/-- Sum the same joint counts over assignments with the selected node true. -/
-def marginTrue (node : Fin signature.count) : Nat :=
-  (labels.zip bins).foldl (fun acc p =>
-    acc + if decide (p.1 node = true) then p.2 else 0) 0
-
-/-- Declare the uniform Beta(1,1) prior for one binary parameter. -/
-def twoAlphas : List QProb := [QProb.one, QProb.one]
-
-/-- Each binary prior has positive total parameter mass. -/
-theorem twoAlphas_pos : 0 < (QProb.listSum twoAlphas).num := by
-  decide
-
-/-- The former score is retained only as a regression witness. It is the
-probability of two marginal histograms, an event that forgets their pairing.
-It must not be compared against a saturated *joint*-histogram likelihood. -/
-def marginalHistogramsMass : QProb :=
-  QProb.mul
-    (dirichletMultinomialMass (marginFalse x + marginTrue x) twoAlphas twoAlphas_pos
-      [marginFalse x, marginTrue x])
-    (dirichletMultinomialMass (marginFalse y + marginTrue y) twoAlphas twoAlphas_pos
-      [marginFalse y, marginTrue y])
-
-/-- Independent uniform Beta parameters generate two independent Pólya
-histories, which are paired by trial before counting. This scores exactly
-the same joint table as `saturatedMass`, including which X and Y observations
-occurred together. The generic construction is a normalized sampling law;
-no numerical correction constant is inserted in this example. -/
-def independenceMass : QProb :=
-  pairedDirichletCountMass twoAlphas twoAlphas twoAlphas_pos twoAlphas_pos bins
-
-set_option maxHeartbeats 2000000 in
-/-- Three `00` and three `11` records constrain the pairing as well as both
-margins. The missing pairing event has probability `1/20`; omitting it
-would multiply this hypothesis's Bayes factor by twenty. -/
-theorem independence_joint_likelihood :
-    QProb.Equiv independenceMass ⟨1, 980, by decide⟩ := by decide +kernel
-
-/-- The historical product scores the two margins and equals 1/49, demonstrating the
-different observed event. -/
-theorem marginal_histogram_score :
-    QProb.Equiv marginalHistogramsMass ⟨1, 49, by decide⟩ := by decide +kernel
-
-/-- The saturated model scores the complete six-record joint histogram with probability 1/84. -/
-theorem saturated_joint_likelihood :
-    QProb.Equiv saturatedMass ⟨1, 84, by decide⟩ := by decide +kernel
 
 /-- Assign each hypothesis a law for the same joint count observation. The independence
 restriction uses paired Beta priors; the other two indices share a saturated table
@@ -647,34 +474,46 @@ def countLikelihood : Fin 3 → QProb
 def countWeights : Fin 3 → Nat :=
   qprobWeights 3 countLikelihood
 
-/-- Construct empirical frequencies only for display. This table is not a
-posterior-predictive law or a population-law observation. -/
-def countLaw : FiniteProbRecord signature.Assignment :=
-  recordOfCounts labels bins
-    (by simp [bins, labels, List.length_map])
-    (by decide +kernel)
-
 /-- Display plug-in candidate formulas and endpoints on empirical frequencies, without
 manufacturing numerical causal certificates. -/
 def countAnswer (i : Fin 3) : TemplateAnswer signature :=
   let item := catalogue.item i
   candidateAnswerOf item.graph query (.law countLaw) reference (lawBounds item) item.override
 
+/-- Use the checked joint likelihood to witness support of the update.
+The same positive atom also survives normalization. -/
+private theorem countIndependenceWeightPositive : 0 < countWeights ⟨0, by decide⟩ := by
+  have likelihoodPositive : 0 < independenceMass.num :=
+    (QProb.equiv_num_pos_iff independence_joint_likelihood).mpr (by decide)
+  apply Nat.pos_of_ne_zero
+  intro weightZero
+  exact (Nat.ne_of_lt likelihoodPositive).symm
+    ((qprobWeights_eq_zero_iff 3 countLikelihood ⟨0, by decide⟩).mp weightZero)
+
+private theorem countIndependencePriorPositive : 0 < (catalogue.prior.pmf ⟨0, by decide⟩).num :=
+  by decide +kernel
+
+private theorem countEvidencePositive :
+    0 < natIntegral catalogue.prior.record.atoms countWeights :=
+  natIntegral_pos_of_pmf_pos catalogue.prior countWeights ⟨0, by decide⟩
+    countIndependencePriorPositive countIndependenceWeightPositive
+
 /-- Normalize the supported common-histogram likelihoods directly while leaving
 empirical plug-in answers visibly uncertified. -/
 def countReport : Report 3 Item signature :=
-  reportOf catalogue (catalogue.prior.reweightNat countWeights (by decide +kernel))
+  reportOf catalogue (catalogue.prior.reweightNat countWeights countEvidencePositive)
     countWeights countAnswer
 
 /-- The common finite sample has positive prior-predictive mass. -/
 theorem count_posterior_exists :
     (posterior? catalogue.prior countWeights).isSome = true := by
-  decide +kernel
+  simp only [posterior?, dif_pos countEvidencePositive, Option.isSome_some]
 
 /-- Finite diagonal data retain a nonzero likelihood for the independent-parameter hypothesis. -/
 theorem count_independence_pos :
-    0 < (countReport.mass ⟨0, by decide⟩).num := by
-  decide +kernel
+    0 < (countReport.mass ⟨0, by decide⟩).num :=
+  posterior_pmf_pos_of_likelihood_pos catalogue.prior countWeights countEvidencePositive
+    ⟨0, by decide⟩ countIndependencePriorPositive countIndependenceWeightPositive
 
 /-- The numerical display does not collapse uncertified plug-in alternatives into an
 accepted causal point. -/
