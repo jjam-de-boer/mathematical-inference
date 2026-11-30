@@ -21,7 +21,7 @@ These are linear-system preservation results. No conditional extrema,
 native-model coverage or general nonlinear feasibility result is asserted.
 -/
 
-private theorem mul_le_mul_positive_iff (factor left right : SignedRatio)
+theorem mul_le_mul_positive_iff (factor left right : SignedRatio)
     (positive : 0 < factor.num) :
     SignedRatio.LE (SignedRatio.mul factor left) (SignedRatio.mul factor right) ↔
       SignedRatio.LE left right := by
