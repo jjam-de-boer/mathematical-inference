@@ -74,19 +74,21 @@ The main implemented results are:
   a unique completed assignment. Response tables choose a coupling across
   hypothetical experiments, without determining a unique counterfactual law
   or reconstructing the graph.
-  For unary plausibility ties, the supplied graph consists of disjoint
-  directed edges and isolated vertices, all recorded bits. Each tie
-  compares events in one experiment, either observation or a single-bit
-  setting. When both endpoints of every tie lie in one graph component,
-  rational linear feasibility decides realizability in polynomial bit
-  time and reconstructs recipe rows, including for parent values with
-  zero observational mass. Allowing ties between components gives
-  polynomial-time many-one equivalence with rational zero testing for
-  sparse integer polynomials with binary coefficients and exponents,
-  under the explicit bit-cost model. On one edge with an isolated
-  reference bit, four ties force the irrational bias `1/√2`. Each
-  experiment alone has a rational urn, and the four ties share an exact
-  quadratic-rate realization.
+  For unary plausibility ties, the graph consists of disjoint directed
+  edges and isolated recorded bits. Each tie compares two events under
+  observation or a single-bit setting. Component-local ties are decided
+  by exact rational linear feasibility. Allowing cross-component ties
+  gives many-one equivalence with rational zero testing for sparse integer
+  polynomials with binary coefficients and exponents. Both reductions
+  and the local checker have polynomial bit-cost bounds in the stated
+  binary-word model, from raw decoding through serialized output.
+  Malformed reduction inputs map to fixed encoded no-instances. The
+  local checker returns distinct malformed, cross-component, infeasible
+  and feasible tags. A decoded feasible rate table realizes the original
+  ties, including settings on parent values of zero observational mass.
+  On one edge with an isolated reference bit, four ties force the
+  irrational bias `1/√2`. Each experiment alone has a rational urn, and
+  the four ties share an exact quadratic-rate realization.
 - Joint and conditional identification completeness for the stated positive
   model classes, original finite hidden-DAG transfer, and supported-zero
   certificates on each formula's used-conditional domain (the primitive
