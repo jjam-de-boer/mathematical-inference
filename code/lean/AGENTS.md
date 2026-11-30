@@ -159,6 +159,13 @@ The main implemented results are:
   directed signature, allowing arbitrary finite shared noise. Its
   retained laws agree with every compatible fine model at the covered
   intervention representatives.
+  Host-safe selection ranks supplied executable installations by cost.
+  Every admissible original joint law must extend to an installed law,
+  and all admitted installed laws must pass the declared host tests.
+  For a fixed installation, minimum-cost experiment design separates
+  compatible populations with opposite tolerance decisions. A failed
+  design returns two such populations with identical proposed readings.
+  Each compatible exact result of a deciding design determines the decision.
   These results do not establish a general renormalization-group flow or
   a physical length scale.
 - Three nested support-aware relations on finite SCMs. Observational
