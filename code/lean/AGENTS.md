@@ -286,7 +286,9 @@ The main implemented results are:
   DAG has a representation by one independent response law per district,
   preserving all hard-intervention event probabilities. District-local
   linear equations on observed prefixes characterize the full observed law,
-  including zero-probability cells.
+  including zero-probability cells. Exact rational feasibility returns a
+  fitting native model or a district certificate ruling out every model
+  in that projected class.
 - Auxiliary constructive analytic values, including real arithmetic,
   logarithms, exponentials and differentiation with explicit error control.
   Probability weights remain finite and rational.
