@@ -1,3 +1,4 @@
+import Thesis.Probability.CountedList
 import Thesis.Probability.Distros.FactorialMomentRealization
 
 /-!
@@ -35,6 +36,37 @@ def checkFiniteMasses (cells : List A) (mass : A → SignedRatio) : FiniteMassCh
           · exact proof other listed)
       | .negative other member proof => .negative other (List.mem_cons_of_mem cell member) proof
     else .negative cell (List.mem_cons_self ..) (by omega)
+
+open BitStream in
+/-- Inspect each mass in order until a negative numerator is found.
+The mass callback retains any cost of computing that numerator. -/
+def checkFiniteMassesCounted (mass : A → Counted SignedRatio) :
+    (cells : List A) → Counted (FiniteMassCheck cells (fun cell => (mass cell).value))
+  | [] => ⟨.nonnegative (by intro cell member; exact False.elim (List.not_mem_nil member)), 1⟩
+  | cell :: cells =>
+    let examined := mass cell
+    if positive : 0 ≤ examined.value.num then
+      let following := checkFiniteMassesCounted mass cells
+      let result := match following.value with
+        | .nonnegative proof => .nonnegative (by
+            intro other member
+            rcases List.mem_cons.mp member with same | listed
+            · subst other; exact positive
+            · exact proof other listed)
+        | .negative other member proof => .negative other (List.mem_cons_of_mem cell member) proof
+      ⟨result, examined.visits + following.visits + 4⟩
+    else ⟨.negative cell List.mem_cons_self (Int.lt_of_not_ge positive), examined.visits + 4⟩
+
+open BitStream in
+theorem checkFiniteMassesCounted_value (mass : A → Counted SignedRatio) (cells : List A) :
+    (checkFiniteMassesCounted mass cells).value = checkFiniteMasses cells (fun cell => (mass cell).value) := by
+  induction cells with
+  | nil => rfl
+  | cons cell rest ih =>
+    by_cases positive : 0 ≤ (mass cell).value.num
+    · simp only [checkFiniteMassesCounted, checkFiniteMasses, dif_pos positive, ih]
+      cases checkFiniteMasses rest (fun cell => (mass cell).value) <;> rfl
+    · simp only [checkFiniteMassesCounted, checkFiniteMasses, dif_neg positive]
 
 /-- A returned obstruction is data with a kernel-checked explanation. -/
 inductive FactorialTableObstruction (moments : Nat → QProb) (bound : Nat) where

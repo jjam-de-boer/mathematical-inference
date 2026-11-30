@@ -72,7 +72,7 @@ theorem reduceToSparse_eq (input : Bits) :
   cases (ExplicitInstance.decodeCounted input).value <;>
     simp only [SparseZeroProblem.encodeCounted_value, TiesToSparse.compileExplicitCounted_value]
 
-private def forwardVisitBound (bits : Nat) : Nat :=
+def forwardVisitBound (bits : Nat) : Nat :=
   ExplicitInstance.decodeVisitBound bits + bits * (2 * bits + 67079) + 268215 * bits + 13 +
     92 * (128020 * (bits + 2) ^ 2 + 1) + 5
 
@@ -136,7 +136,7 @@ theorem reduceToTies_eq (input : Bits) :
   cases (SparseZeroProblem.decodeCounted input).value <;>
     simp only [ExplicitInstance.encodeCounted_value, SparsePolynomialToTies.compileCounted_value]
 
-private def reverseVisitBound (bits : Nat) : Nat :=
+def reverseVisitBound (bits : Nat) : Nat :=
   (nameReserve bits + 36) * bits + 12 + 30000 * (bits + 2) ^ 2 +
     156 * (1000000 * (bits + 2) ^ 2 + 1) + 5
 

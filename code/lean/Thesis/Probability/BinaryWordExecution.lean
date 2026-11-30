@@ -504,4 +504,25 @@ theorem encode_length_le (value : Nat) : (encode value).length ≤ value := by
 termination_by value
 decreasing_by exact Nat.div_lt_self (by assumption) (by decide)
 
+theorem encode_length_pos (value : Nat) (positive : 0 < value) :
+    (encode value).length = value.log2 + 1 := by
+  by_cases large : 2 ≤ value
+  · have halfPositive : 0 < value / 2 := by omega
+    rw [encode, dif_pos positive, List.length_cons, encode_length_pos (value / 2) halfPositive,
+      Nat.log2_def value, if_pos large]
+  · have one : value = 1 := by omega
+    subst value
+    rw [encode_one]
+    rfl
+termination_by value
+decreasing_by exact Nat.div_lt_self (by assumption) (by decide)
+
+theorem encode_log2 (value : Nat) : (encode value).length - 1 = value.log2 := by
+  by_cases positive : 0 < value
+  · rw [encode_length_pos value positive, Nat.add_sub_cancel]
+  · have eq : value = 0 := by omega
+    subst value
+    rw [encode_zero]
+    rfl
+
 end Thesis.Probability.BinaryNatural

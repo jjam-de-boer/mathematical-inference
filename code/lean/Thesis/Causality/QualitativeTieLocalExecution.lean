@@ -297,4 +297,93 @@ theorem ExplicitInstance.decideLocalCounted_visits
     change problem.localCheckCounted.visits + 3 ≤ _
     omega
 
+
+def resultRateSize (size : UnitRate → Nat) {judgments : List Judgment} (result : ComponentResult judgments) : Nat :=
+  match result with
+  | .feasible recipe _ => max (size recipe.root) (max (size (recipe.row false)) (size (recipe.row true)))
+  | .infeasible _ => 0
+
+/-- The kernel and all three rates it can return have a common bound on
+normalized inputs. The multiplier depends only on the fixed Boolean
+comparison alphabet, not on the declared graph or number of input ties. -/
+theorem component_execution_bound (size : UnitRate → Nat) :
+    ∃ cap, size UnitRate.zero ≤ cap ∧ ∀ original,
+      let result := solveComponentCounted (normalize original)
+      result.visits ≤ cap ∧ resultRateSize size result.value ≤ cap := by
+  obtain ⟨cost, covers⟩ := exists_normalized_visit_bound (fun judgments =>
+    let completed := solveComponentCounted judgments
+    max completed.visits (resultRateSize size completed.value))
+  refine ⟨max cost (size UnitRate.zero), Nat.le_max_right .., fun original => ?_⟩
+  have both := Nat.le_trans (covers original) (Nat.le_max_left cost (size UnitRate.zero))
+  exact ⟨Nat.le_trans (Nat.le_max_left ..) both, Nat.le_trans (Nat.le_max_right ..) both⟩
+
+/-- The local check either leaves the component-solver domain or supplies
+the measured witness readout. Empty buckets are legal, and their rows
+include both hard-setting outcomes. -/
+def ExplicitInstance.decideLocalWitness (problem : ExplicitInstance) :
+    Counted (Option (LocalWitnessRun problem.toInstance)) :=
+  let checked := problem.localCheckCounted
+  if holds : checked.value = true then
+    let locality := problem.isLocal_iff.mp (problem.localCheckCounted_value.symm.trans holds)
+    let witness := problem.toInstance.solveLocalWitnessCounted locality (countedComponent solveComponentCounted problem)
+      problem.readParent problem.readParent_value
+    ⟨some witness.value, checked.visits + witness.visits + 4⟩
+  else ⟨none, checked.visits + 3⟩
+
+theorem ExplicitInstance.decideLocalWitness_result (problem : ExplicitInstance) :
+    problem.decideLocalWitness.value.map LocalWitnessRun.result = problem.decideLocal := by
+  rw [← problem.decideLocalCounted_value solveComponentCounted solveComponentCounted_value]
+  by_cases has : problem.localCheckCounted.value = true
+  · simp only [decideLocalWitness, decideLocalCounted, dif_pos has,
+      Option.map_some, Instance.solveLocalWitnessCounted_result]
+  · simp only [decideLocalWitness, decideLocalCounted, dif_neg has, Option.map_none]
+
+theorem ExplicitInstance.decideLocalWitness_visits (problem : ExplicitInstance) (cap : Nat)
+    (normalized : ∀ js, (solveComponentCounted (normalize js)).visits ≤ cap) :
+    problem.decideLocalWitness.visits ≤ 11 + problem.ties.length * (2 * problem.count + 11) +
+      problem.count * (problem.ties.length * (3 * problem.count + 901) + cap + 496) := by
+  have measured := problem.decideLocalCounted_visits solveComponentCounted cap normalized
+  by_cases has : problem.localCheckCounted.value = true
+  · simpa only [decideLocalCounted, decideLocalWitness, dif_pos has,
+      Instance.solveLocalWitnessCounted_visits] using measured
+  · simpa only [decideLocalCounted, decideLocalWitness, dif_neg has] using measured
+
+theorem ExplicitInstance.decideLocalWitness_rows (problem : ExplicitInstance)
+    (size : UnitRate → Nat) (cap : Nat) (zeroSize : size UnitRate.zero ≤ cap)
+    (normalized : ∀ js, resultRateSize size (solveComponentCounted (normalize js)).value ≤ cap)
+    (witness : LocalWitnessRun problem.toInstance) (found : problem.decideLocalWitness.value = some witness)
+    (node : Fin problem.count) (bit : Bool) :
+    (witness.row node bit).visits ≤ 4 * problem.count + 5 ∧ size (witness.row node bit).value ≤ cap := by
+  by_cases has : problem.localCheckCounted.value = true
+  · unfold decideLocalWitness at found
+    dsimp only at found
+    rw [dif_pos has] at found
+    cases found
+    let locality := problem.isLocal_iff.mp (problem.localCheckCounted_value.symm.trans has)
+    have work := problem.toInstance.solveLocalWitnessCounted_rows locality (countedComponent solveComponentCounted problem)
+      problem.readParent problem.readParent_value problem.count problem.readParent_visits
+      (fun rate => size rate ≤ cap) zeroSize (by
+        intro root
+        rw [countedComponent_value solveComponentCounted solveComponentCounted_value]
+        rw [← solveComponentCounted_value]
+        have sizes := normalized (problem.toInstance.componentJudgments root)
+        cases verdict : (solveComponentCounted (normalize (problem.toInstance.componentJudgments root))).value with
+        | infeasible _ => exact trivial
+        | feasible recipe valid =>
+          rw [verdict] at sizes
+          have first : size recipe.root ≤ cap := Nat.le_trans (Nat.le_max_left ..) sizes
+          have low : size (recipe.row false) ≤ cap :=
+            Nat.le_trans (Nat.le_trans (Nat.le_max_left ..) (Nat.le_max_right ..)) sizes
+          have high : size (recipe.row true) ≤ cap :=
+            Nat.le_trans (Nat.le_trans (Nat.le_max_right ..) (Nat.le_max_right ..)) sizes
+          exact ⟨first, fun bit => by cases bit <;> assumption⟩) node bit
+    refine ⟨?_, work.2⟩
+    have first := work.1
+    change _ ≤ problem.count + 3 * problem.count + 5 at first
+    omega
+  · unfold decideLocalWitness at found
+    dsimp only at found
+    rw [dif_neg has] at found
+    cases found
+
 end Thesis.Causality.QualitativeTies

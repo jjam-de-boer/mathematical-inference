@@ -147,6 +147,36 @@ theorem compileCounted_visits (problem : SparseZeroProblem) :
   change system.equations.length ≤ 2 * problem.encode.length at equations
   omega
 
+/-- These are the sizes carried between gates, clearing, instruction
+emission and the explicit graph. Register and slot references at every
+stage use the corresponding finite index type. -/
+def constructionSizes (problem : SparseZeroProblem) : List Nat :=
+  let system := SparsePolynomialCircuit.compile problem
+  let mono := RationalEquationClearing.compile system
+  let program := BoundedMonomialEquations.compile mono
+  [problem.count, system.count, system.equations.length, mono.count,
+    mono.requirements.length, mono.equations.length, program.length, (compile problem).count]
+
+theorem constructionSizes_le (problem : SparseZeroProblem) (size : Nat) (uses : size ∈ constructionSizes problem) :
+    size ≤ (compile problem).count := by
+  let system := SparsePolynomialCircuit.compile problem
+  let mono := RationalEquationClearing.compile system
+  let program := BoundedMonomialEquations.compile mono
+  obtain ⟨vars, requirements, equations⟩ := RationalEquationClearing.compile_dimensions system
+  change mono.count = 4 + 2 * system.count at vars
+  change mono.requirements.length = 2 at requirements
+  change mono.equations.length = system.equations.length + 1 at equations
+  have steps := BoundedMonomialEquations.compile_length mono
+  change program.length = 2 + mono.requirements.length + 17 * mono.equations.length at steps
+  have graph := BoundedMonomialEquations.compile_graph_count mono
+  change (compile problem).count = _ at graph
+  have source := SparsePolynomialCircuit.compile_scope problem
+  change problem.count ≤ system.count at source
+  change size ∈ [problem.count, system.count, system.equations.length, mono.count,
+    mono.requirements.length, mono.equations.length, program.length, (compile problem).count] at uses
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at uses
+  rcases uses with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> omega
+
 theorem outputBits_polynomial (problem : SparseZeroProblem) :
     (compile problem).encode.length ≤ 1000000 * (problem.encode.length + 2) ^ 2 := by
   rw [ExplicitInstance.encode_length]

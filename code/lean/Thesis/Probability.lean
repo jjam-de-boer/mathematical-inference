@@ -88,6 +88,7 @@ import Thesis.Probability.RationalPolynomialClearing
 import Thesis.Probability.NonnegativePolynomialSystem
 import Thesis.Probability.FiniteBinaryEncoding
 import Thesis.Probability.BinaryWordExecution
+import Thesis.Probability.CountedFractions
 import Thesis.Probability.SparsePolynomialCodec
 import Thesis.Probability.CountedList
 import Thesis.Probability.SparseExpansionBounds

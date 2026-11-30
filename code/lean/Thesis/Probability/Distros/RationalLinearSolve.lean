@@ -155,6 +155,59 @@ feasibility or refutation interface. -/
 def solvePruned (variables : Nat) (rows : List (Inequality variables)) : SolveResult variables rows :=
   solveUsing true variables rows
 
+open BitStream
+
+/-- Counted arithmetic for the two recursive phases of unpruned
+elimination. The equations ensure that certificates and selected
+rational witnesses are those of the ordinary solver. -/
+structure Execution where
+  projectRun : (variables : Nat) → List (Inequality (variables + 1)) → Counted (List (Inequality variables))
+  projectValue : ∀ variables rows, (projectRun variables rows).value = project rows
+  liftRun : (variables : Nat) → (rows : List (Inequality (variables + 1))) →
+    (values : Fin variables → SignedRatio) → Satisfies (project rows) values →
+      Counted {last : SignedRatio // Satisfies rows (extend values last)}
+  liftValue : ∀ variables rows values satisfies, (liftRun variables rows values satisfies).value = lift rows values satisfies
+
+/-- Unpruned elimination, counted through the actual projections,
+constant-row scan, and endpoint selections. -/
+def solveCounted (clock : Execution) : (variables : Nat) → (rows : List (Inequality variables)) →
+    Counted (SolveResult variables rows)
+  | 0, rows =>
+    let checked := checkFiniteMassesCounted (fun row => ⟨row.bound, 1⟩) rows
+    let answer := match checked.value with
+      | .negative row member negative => .infeasible (.constant rows row member negative)
+      | .nonnegative nonnegative => .feasible (fun i => Fin.elim0 i) (by
+          intro row member
+          exact (SignedRatio.nonnegative_congr (SignedRatio.sub_zero row.bound)).mpr (nonnegative row member))
+    ⟨answer, checked.visits + 3⟩
+  | variables + 1, rows =>
+    let reduction := clock.projectRun variables rows
+    let next := solveCounted clock variables reduction.value
+    let oldResult : SolveResult variables (project rows) := (clock.projectValue variables rows) ▸ next.value
+    match oldResult with
+    | .infeasible certificate => ⟨.infeasible (.projected rows certificate), reduction.visits + next.visits + 4⟩
+    | .feasible values valid =>
+      let last := clock.liftRun variables rows values valid
+      ⟨.feasible (extend values last.value.val) last.value.property, reduction.visits + next.visits + last.visits + 6⟩
+
+private theorem solveUsing_transport (p : Nat) {first last : List (Inequality p)} (same : first = last) :
+    same ▸ solveUsing false p first = solveUsing false p last := by
+  cases same
+  rfl
+
+theorem solveCounted_value (clock : Execution) (variables : Nat) (rows : List (Inequality variables)) :
+    (solveCounted clock variables rows).value = solve variables rows := by
+  induction variables with
+  | zero =>
+    simp only [solveCounted, solve, solveUsing, checkFiniteMassesCounted_value]
+    cases checkFiniteMasses rows (fun row => row.bound) <;> rfl
+  | succ variables ih =>
+    simp only [solveCounted, solve, solveUsing, Bool.false_eq_true, if_false]
+    have middle : (solveCounted clock variables (clock.projectRun variables rows).value).value =
+        solveUsing false variables (clock.projectRun variables rows).value := ih _
+    rw [middle, solveUsing_transport]
+    cases solveUsing false variables (project rows) <;> simp only [clock.liftValue]
+
 theorem solve_success_iff (variables : Nat) (rows : List (Inequality variables)) :
     (match solve variables rows with | .feasible _ _ => True | .infeasible _ => False) ↔
       ∃ values : Fin variables → SignedRatio, Satisfies rows values := by

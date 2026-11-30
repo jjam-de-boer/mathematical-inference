@@ -1,3 +1,4 @@
+import Thesis.Probability.CountedList
 import Thesis.Probability.Distros.RationalIntervalCheck
 
 /-!
@@ -121,6 +122,60 @@ def project (rows : List (Inequality (variables + 1))) : List (Inequality variab
   ((rows.filter (fun row => decide (row.pivot = 0))).map Inequality.trim) ++
     (rows.filter (fun row => decide (0 < row.pivot))).flatMap (fun upper =>
       (rows.filter (fun row => decide (row.pivot < 0))).map (fun lower => combine upper lower))
+
+open BitStream in
+/-- Filter by the current pivot and emit each compatible pair. The two
+filters and append operations are part of the same counted traversal.
+A call to the supplied pivot and pair evaluators is charged when made.
+This lets a bounded-dimensional client refine the scalar operations in
+those evaluators without duplicating the projection proof. -/
+def projectCounted (rows : List (Inequality (variables + 1)))
+    (pivot : Inequality (variables + 1) → Counted Int)
+    (pair : Inequality (variables + 1) → Inequality (variables + 1) → Counted (Inequality variables)) :
+    Counted (List (Inequality variables)) :=
+  let zero := Counted.filterMap (fun row =>
+    let p := pivot row
+    ⟨if p.value = 0 then some row.trim else none, p.visits + 3⟩) rows
+  let uppers := Counted.filterMap (fun row =>
+    let p := pivot row
+    ⟨if 0 < p.value then some row else none, p.visits + 3⟩) rows
+  let lowers := Counted.filterMap (fun row =>
+    let p := pivot row
+    ⟨if p.value < 0 then some row else none, p.visits + 3⟩) rows
+  let pairs := Counted.flatMap (fun upper => Counted.map (pair upper) lowers.value) uppers.value
+  let output := Counted.append zero.value pairs.value
+  ⟨output.value, zero.visits + uppers.visits + lowers.visits + pairs.visits + output.visits + 4⟩
+
+open BitStream in
+theorem projectCounted_value (rows : List (Inequality (variables + 1)))
+    (pivot : Inequality (variables + 1) → Counted Int)
+    (pair : Inequality (variables + 1) → Inequality (variables + 1) → Counted (Inequality variables))
+    (pivots : ∀ row, (pivot row).value = row.pivot)
+    (pairs : ∀ upper lower, (pair upper lower).value = combine upper lower) :
+    (projectCounted rows pivot pair).value = project rows := by
+  simp only [projectCounted, project, Counted.append_value, Counted.flatMap_value, Counted.map_value,
+    Counted.filterMap_value, pivots, pairs]
+  have zero : rows.filterMap (fun row => if row.pivot = 0 then some row.trim else none) =
+      (rows.filter (fun row => decide (row.pivot = 0))).map Inequality.trim := by
+    induction rows with
+    | nil => rfl
+    | cons row rest ih =>
+      by_cases selected : row.pivot = 0 <;> simp [selected, ih]
+  have up : rows.filterMap (fun row => if 0 < row.pivot then some row else none) =
+      rows.filter (fun row => decide (0 < row.pivot)) := by
+    clear zero
+    induction rows with
+    | nil => rfl
+    | cons row rest ih =>
+      by_cases selected : 0 < row.pivot <;> simp [selected, ih]
+  have down : rows.filterMap (fun row => if row.pivot < 0 then some row else none) =
+      rows.filter (fun row => decide (row.pivot < 0)) := by
+    clear zero up
+    induction rows with
+    | nil => rfl
+    | cons row rest ih =>
+      by_cases selected : row.pivot < 0 <;> simp [selected, ih]
+  rw [zero, up, down]
 
 theorem project_zero_mem (rows : List (Inequality (variables + 1))) (row : Inequality (variables + 1))
     (member : row ∈ rows) (zero : row.pivot = 0) : row.trim ∈ project rows :=

@@ -1,8 +1,8 @@
 import Thesis.Causality.QualitativeTieLocalMixture
-import Thesis.Probability.Distros.RationalLinearSolve
+import Thesis.Causality.TinyRationalExecution
 
 namespace Thesis.Causality.QualitativeTies.LocalTies
-open Probability Probability.SignedRatio Probability.Distros.RationalLinear
+open Probability Probability.SignedRatio Probability.Distros.RationalLinear BitStream
 
 /-!
 # Two rational coordinates suffice after row elimination
@@ -333,10 +333,10 @@ private theorem feasible_of_recipe {judgments : List Judgment} {first second : R
     have mass (reading : Reading) := nonRootMass_agrees recipe m j.regime reading (QProb.equiv_refl _) notRoot
     exact QProb.equiv_trans (mass j.left) (QProb.equiv_trans (valid j mem) (QProb.equiv_symm (mass j.right)))
 
-private def recipeOfFeasible {judgments : List Judgment} {first second : Range}
+private def recipeOfFeasibleCounted {judgments : List Judgment} {first second : Range}
     (left : (rowDemand false judgments).range = some first) (right : (rowDemand true judgments).range = some second)
     (values : Fin 2 → SignedRatio) (valid : Satisfies (projectedRows judgments first second) values) :
-    {recipe : Recipe // ∀ judgment ∈ judgments, judgment.Holds recipe} := by
+    Counted {recipe : Recipe // ∀ judgment ∈ judgments, judgment.Holds recipe} := by
   have units := (unitRows_holds values).mp ((satisfies_append _ _ _).mp valid).1
   let p := ofUnit (values 0) units.1 units.2.1
   let m := ofUnit (values 1) units.2.2.1 units.2.2.2
@@ -351,13 +351,14 @@ private def recipeOfFeasible {judgments : List Judgment} {first second : Range}
     · exact ofUnit_exact _ _ _
     · exact ofUnit_exact _ _ _
   have projected := (projectedRows_holds judgments first second p m).mp (same ▸ valid)
-  let filled := fillMixture p m first second projected.1 projected.2.1
+  let rebuilt := fillMixtureCounted p m first second projected.1 projected.2.1
+  let filled := rebuilt.value
   let recipe : Recipe := ⟨p, fun bit => if bit then filled.highRow else filled.lowRow⟩
   have row0 := (rowDemand_holds_iff judgments recipe false).mp
     ((RowDemand.range_correct _ _).mpr ⟨first, left, filled.lowValid⟩)
   have row1 := (rowDemand_holds_iff judgments recipe true).mp
     ((RowDemand.range_correct _ _).mpr ⟨second, right, filled.highValid⟩)
-  refine ⟨recipe, fun j mem => ?_⟩
+  refine ⟨⟨recipe, fun j mem => ?_⟩, rebuilt.visits + 25⟩
   by_cases setting : ∃ bit, j.regime = .set .root bit
   · obtain ⟨bit, eq⟩ := setting
     cases bit
@@ -374,9 +375,32 @@ inductive ComponentResult (judgments : List Judgment) where
   | feasible (recipe : Recipe) (valid : ∀ judgment ∈ judgments, judgment.Holds recipe)
   | infeasible (refutes : ∀ recipe : Recipe, ¬ ∀ judgment ∈ judgments, judgment.Holds recipe)
 
-/-- Solve the two-coordinate linear projection and lift its witness back to
-ordinary success rates. The linear elimination dimension is always two. -/
-def solveComponent (judgments : List Judgment) : ComponentResult judgments := by
+private def rowDemandRun (row : Bool) : List Judgment → Counted RowDemand
+  | [] => ⟨.free, 1⟩
+  | judgment :: rest =>
+    let tail := rowDemandRun row rest
+    ⟨(judgment.rowDemand row).merge tail.value, tail.visits + 20⟩
+
+private theorem rowDemandRun_value (row : Bool) (judgments : List Judgment) :
+    (rowDemandRun row judgments).value = rowDemand row judgments := by
+  induction judgments with
+  | nil => rfl
+  | cons head tail ih => simp only [rowDemandRun, rowDemand, ih]
+
+private def projectedRowsRun (judgments : List Judgment) (a b : Range) : Counted (List (Inequality 2)) :=
+  let constraints := Counted.flatMap (fun judgment => ⟨judgment.constraints, 100⟩) judgments
+  ⟨unitRows ++ (Form.endpoint a.lowerPin b.lowerPin).inequality .child ::
+    Form.child.inequality (Form.endpoint a.upperPin b.upperPin) :: constraints.value,
+    constraints.visits + 120⟩
+
+private theorem projectedRowsRun_value (judgments : List Judgment) (a b : Range) :
+    (projectedRowsRun judgments a b).value = projectedRows judgments a b := by
+  simp only [projectedRowsRun, projectedRows, Counted.flatMap_value]
+
+/-- The measured implementation is the component solver. It scans the two
+intervention rows, emits the small exact projection, follows both
+elimination levels, and reconstructs the chosen parent-row rates. -/
+def solveComponentCounted (judgments : List Judgment) : Counted (ComponentResult judgments) := by
   have excluded (bit : Bool) (empty : (rowDemand bit judgments).range = none) :
       ∀ recipe : Recipe, ¬ ∀ j ∈ judgments, j.Holds recipe := by
     intro recipe satisfied
@@ -384,15 +408,35 @@ def solveComponent (judgments : List Judgment) : ComponentResult judgments := by
     obtain ⟨range, found, _⟩ := (RowDemand.range_correct _ _).mp held
     rw [empty] at found
     cases found
-  match firstEq : (rowDemand false judgments).range, secondEq : (rowDemand true judgments).range with
-  | none, _ => exact .infeasible (excluded false firstEq)
-  | _, none => exact .infeasible (excluded true secondEq)
+  let demandFalse := rowDemandRun false judgments
+  let demandTrue := rowDemandRun true judgments
+  have falseSame : demandFalse.value = rowDemand false judgments := rowDemandRun_value false judgments
+  have trueSame : demandTrue.value = rowDemand true judgments := rowDemandRun_value true judgments
+  let scans := demandFalse.visits + demandTrue.visits + 12
+  match firstEq : demandFalse.value.range, secondEq : demandTrue.value.range with
+  | none, _ => exact ⟨.infeasible (excluded false (falseSame ▸ firstEq)), scans⟩
+  | _, none => exact ⟨.infeasible (excluded true (trueSame ▸ secondEq)), scans⟩
   | some first, some second =>
-    match solve 2 (projectedRows judgments first second) with
+    have firstRange : (rowDemand false judgments).range = some first := falseSame ▸ firstEq
+    have secondRange : (rowDemand true judgments).range = some second := trueSame ▸ secondEq
+    let emitted := projectedRowsRun judgments first second
+    let solved := solveCounted twoCoordinateExecution 2 emitted.value
+    let checked : SolveResult 2 (projectedRows judgments first second) :=
+      (projectedRowsRun_value judgments first second) ▸ solved.value
+    match checked with
     | .feasible values valid =>
-      let lifted := recipeOfFeasible firstEq secondEq values valid
-      exact .feasible lifted.val lifted.property
+      let lifted := recipeOfFeasibleCounted firstRange secondRange values valid
+      exact ⟨.feasible lifted.value.val lifted.value.property,
+        scans + emitted.visits + solved.visits + lifted.visits + 3⟩
     | .infeasible certificate =>
-      exact .infeasible (fun recipe valid => certificate.not_exists (feasible_of_recipe recipe firstEq secondEq valid))
+      exact ⟨.infeasible (fun recipe valid =>
+        certificate.not_exists (feasible_of_recipe recipe firstRange secondRange valid)),
+        scans + emitted.visits + solved.visits + 3⟩
+
+def solveComponent (judgments : List Judgment) : ComponentResult judgments :=
+  (solveComponentCounted judgments).value
+
+theorem solveComponentCounted_value (judgments : List Judgment) :
+    (solveComponentCounted judgments).value = solveComponent judgments := rfl
 
 end Thesis.Causality.QualitativeTies.LocalTies

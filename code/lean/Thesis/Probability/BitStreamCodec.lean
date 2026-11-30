@@ -127,6 +127,22 @@ theorem Reader.Pays.raise {reader : Reader α} {rate reserve newRate newReserve 
     reader.Pays newRate newReserve := fun input =>
   Nat.le_trans (given input) (Nat.add_le_add increaseReserve (Nat.mul_le_mul_right _ increaseRate))
 
+/-- Pay for preparatory work that is performed even if the next field
+is truncated. It leaves the parsed value and suffix intact. -/
+def Reader.prepare (reader : Reader α) (work : Nat) : Reader α := fun input =>
+  let result := reader input
+  { result with visits := result.visits + work }
+
+theorem Reader.prepare_parsed (reader : Reader α) (work : Nat) (input : Bits) :
+    (reader.prepare work input).parsed = (reader input).parsed := rfl
+
+theorem Reader.prepare_pays (reader : Reader α) (work : Nat) (paid : reader.Pays rate reserve) :
+    (reader.prepare work).Pays rate (reserve + work) := by
+  intro input
+  have bound := paid input
+  change (reader input).visits + work ≤ reserve + work + rate * (input.length - (reader input).rest.length)
+  omega
+
 /-- The tag `false` ends a list. A `true` tag is followed by one item, then
 the remaining list. Recursion decreases on consumption of the tag even
 when the item reader succeeds without advancing. -/
@@ -283,6 +299,45 @@ def Codec.fixed (pattern : Bits) : Codec Unit where
           rw [eq, ih step]
           rfl
         · simp [Reader.expect, eq, ReadResult.parsed] at accepted
+
+/-- A run of zero padding can be checked without allocating a pattern.
+The reader stops at the first one or the first missing bit. -/
+def Reader.zeros : Nat → Reader Unit
+  | 0 => pure ()
+  | width + 1 => fun input =>
+    match input with
+    | [] => ⟨none, [], 1, Nat.le_refl _⟩
+    | false :: tail =>
+      let read := zeros width tail
+      ⟨read.value, read.rest, read.visits + 2, Nat.le_trans read.shorter (Nat.le_succ _)⟩
+    | true :: tail => ⟨none, tail, 2, Nat.le_succ _⟩
+
+theorem Reader.zeros_eq_expect (width : Nat) (input : Bits) :
+    zeros width input = expect (List.replicate width false) input := by
+  induction width generalizing input with
+  | zero => rfl
+  | succ width ih =>
+    cases input with
+    | nil => rfl
+    | cons flag tail => cases flag <;> simp only [zeros, List.replicate_succ, expect, if_true,
+        Bool.true_eq_false, if_false, ih]
+
+theorem Reader.zeros_pays (width : Nat) : (zeros width).Pays 2 1 := by
+  intro input
+  rw [zeros_eq_expect]
+  exact expect_pays _ input
+
+def Codec.fixedZero (width : Nat) : Codec Unit where
+  encode _ := List.replicate width false
+  read := Reader.zeros width
+  accepts := by
+    intro value rest
+    rw [Reader.zeros_eq_expect]
+    exact (Codec.fixed _).accepts value rest
+  consumed := by
+    intro input value rest found
+    rw [Reader.zeros_eq_expect] at found
+    exact (Codec.fixed _).consumed found
 
 def Codec.product (first : Codec α) (second : Codec β) : Codec (α × β) where
   encode pair := first.encode pair.1 ++ second.encode pair.2

@@ -108,11 +108,11 @@ def lowerBounds (rows : List (Inequality (variables + 1))) (values : Fin variabl
 def upperBounds (rows : List (Inequality (variables + 1))) (values : Fin variables → SignedRatio) : List SignedRatio :=
   (rows.filter (fun row => decide (0 < row.pivot))).map (fun row => row.upperValue values)
 
-/-- Lifting is a program: finite endpoint selection supplies the eliminated
-variable. Inconsistent endpoint pairs contradict an actual projected row. -/
-def lift (rows : List (Inequality (variables + 1))) (values : Fin variables → SignedRatio)
-    (satisfies : Satisfies (project rows) values) : {last : SignedRatio // Satisfies rows (extend values last)} :=
-  match checkRationalInterval (lowerBounds rows values) (upperBounds rows values) with
+private def liftFromInterval (rows : List (Inequality (variables + 1))) (values : Fin variables → SignedRatio)
+    (satisfies : Satisfies (project rows) values)
+    (checked : RationalIntervalCheck (lowerBounds rows values) (upperBounds rows values)) :
+    {last : SignedRatio // Satisfies rows (extend values last)} :=
+  match checked with
   | .feasible last lows highs => ⟨last, by
       intro row member
       by_cases positive : 0 < row.pivot
@@ -133,6 +133,82 @@ def lift (rows : List (Inequality (variables + 1))) (values : Fin variables → 
       exact (combine_holds_iff upper lower values positive negative).mp
         (satisfies (combine upper lower) (project_pair_mem rows upper lower
           (List.mem_filter.mp upperListed).1 (List.mem_filter.mp lowerListed).1 positive negative)))
+
+/-- The finite interval calculation supplies the eliminated coordinate.
+The compatibility proof comes from the rows actually emitted by projection. -/
+def lift (rows : List (Inequality (variables + 1))) (values : Fin variables → SignedRatio)
+    (satisfies : Satisfies (project rows) values) : {last : SignedRatio // Satisfies rows (extend values last)} :=
+  liftFromInterval rows values satisfies (checkRationalInterval (lowerBounds rows values) (upperBounds rows values))
+
+open BitStream in
+private def boundsCounted (rows : List (Inequality (variables + 1)))
+    (pivot : Inequality (variables + 1) → Counted Int) (side : Int → Bool)
+    (endpoint : Inequality (variables + 1) → Counted SignedRatio) : Counted (List SignedRatio) :=
+  Counted.filterMap (fun row =>
+    let rank := pivot row
+    if side rank.value then
+      let bound := endpoint row
+      ⟨some bound.value, rank.visits + bound.visits + 3⟩
+    else ⟨none, rank.visits + 2⟩) rows
+
+open BitStream in
+private theorem boundsCounted_value (rows : List (Inequality (variables + 1)))
+    (pivot : Inequality (variables + 1) → Counted Int) (side : Int → Bool)
+    (endpoint : Inequality (variables + 1) → Counted SignedRatio)
+    (pivots : ∀ row, (pivot row).value = row.pivot) :
+    (boundsCounted rows pivot side endpoint).value =
+      (rows.filter (fun row => side row.pivot)).map (fun row => (endpoint row).value) := by
+  rw [boundsCounted, Counted.filterMap_value]
+  induction rows with
+  | nil => rfl
+  | cons row rest ih =>
+    rw [List.filterMap_cons, List.filter_cons]
+    dsimp only
+    rw [pivots]
+    cases side row.pivot <;> simp only [ if_false, Bool.false_eq_true, if_true, List.map_cons] <;>
+      exact (by first | exact ih | exact congrArg ((endpoint row).value :: ·) ih)
+
+private theorem transportInterval {lower upper low high : List SignedRatio} (l : lower = low) (h : upper = high) :
+    h ▸ l ▸ checkRationalInterval lower upper = checkRationalInterval low high := by
+  cases l
+  cases h
+  rfl
+
+open BitStream in
+/-- Lifting executes a filtered pass per endpoint direction, followed by
+the same extrema and compatibility check used by the uncoupled solver. -/
+def liftCounted (rows : List (Inequality (variables + 1))) (values : Fin variables → SignedRatio)
+    (satisfies : Satisfies (project rows) values)
+    (pivot : Inequality (variables + 1) → Counted Int)
+    (comparesPivot : ∀ row, (pivot row).value = row.pivot)
+    (lower upper : Inequality (variables + 1) → Counted SignedRatio)
+    (matchesLower : ∀ row, (lower row).value = row.lowerValue values)
+    (matchesUpper : ∀ row, (upper row).value = row.upperValue values)
+    (compare : SignedRatio → SignedRatio → Counted Bool)
+    (compares : ∀ a b, (compare a b).value = decide (SignedRatio.LE a b)) :
+    Counted {last : SignedRatio // Satisfies rows (extend values last)} :=
+  let lo := boundsCounted rows pivot (fun i => decide (i < 0)) lower
+  let hi := boundsCounted rows pivot (fun i => decide (0 < i)) upper
+  let checked := checkRationalIntervalCounted compare compares lo.value hi.value
+  have lowEq : lo.value = lowerBounds rows values := by
+    simp only [lo, boundsCounted_value rows pivot _ lower comparesPivot, matchesLower, lowerBounds]
+  have highEq : hi.value = upperBounds rows values := by
+    simp only [hi, boundsCounted_value rows pivot _ upper comparesPivot, matchesUpper, upperBounds]
+  ⟨liftFromInterval rows values satisfies (highEq ▸ lowEq ▸ checked.value),
+    lo.visits + hi.visits + checked.visits + 3⟩
+
+open BitStream in
+theorem liftCounted_value (rows : List (Inequality (variables + 1))) (values : Fin variables → SignedRatio)
+    (satisfies : Satisfies (project rows) values) (pivot : Inequality (variables + 1) → Counted Int)
+    (comparesPivot : ∀ row, (pivot row).value = row.pivot)
+    (lower upper : Inequality (variables + 1) → Counted SignedRatio)
+    (matchesLower : ∀ row, (lower row).value = row.lowerValue values)
+    (matchesUpper : ∀ row, (upper row).value = row.upperValue values)
+    (compare : SignedRatio → SignedRatio → Counted Bool)
+    (compares : ∀ a b, (compare a b).value = decide (SignedRatio.LE a b)) :
+    (liftCounted rows values satisfies pivot comparesPivot lower upper matchesLower matchesUpper compare compares).value =
+      lift rows values satisfies := by
+  simp only [liftCounted, checkRationalIntervalCounted_value, transportInterval, lift]
 
 /-- Exact existential projection, with a constructive lifting program. -/
 theorem project_iff (rows : List (Inequality (variables + 1))) (values : Fin variables → SignedRatio) :

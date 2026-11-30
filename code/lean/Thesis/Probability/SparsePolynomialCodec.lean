@@ -136,4 +136,11 @@ theorem SparseZeroProblem.encodeCounted_visits (problem : SparseZeroProblem) :
   rw [encodeCounted_value] at paid
   exact paid
 
+/-- Emitting the unary declaration pays for every declared name even
+when that name has no other occurrence in the output. -/
+theorem SparseZeroProblem.encodeCounted_declared (problem : SparseZeroProblem) :
+    problem.count ≤ (problem.encodeCounted).visits := by
+  simp only [encodeCounted, Writer.join_visits, Writer.replicate_visits]
+  omega
+
 end Thesis.Probability

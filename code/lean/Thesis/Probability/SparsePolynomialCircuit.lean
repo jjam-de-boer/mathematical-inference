@@ -156,80 +156,83 @@ private theorem power_result (base : Fin inputs) (bits : BinaryNatural) (values 
       rw [squared, ih]
       rfl
 
-private def factors (names : V → Fin inputs) : List (V × BinaryNatural) → Fragment inputs
+-- An original variable retains its numerical index in every fragment.
+-- Passing only the erased inclusion proof avoids a chain of renaming
+-- closures on each later occurrence.
+private def factors (names : source ≤ inputs) : List (Fin source × BinaryNatural) → Fragment inputs
   | [] => Fragment.emit .one
   | (name, bits) :: rest =>
-    let first := power (names name) bits
-    first.combine (factors (fun name => first.code.input (names name)) rest) .mul
+    let first := power (Fin.castLE names name) bits
+    first.combine (factors (Nat.le_trans names first.code.inputs_le) rest) .mul
 
-private theorem factors_result (names : V → Fin inputs) (data : List (V × BinaryNatural))
+private theorem factors_result (names : source ≤ inputs) (data : List (Fin source × BinaryNatural))
     (values : Fin inputs → SignedRatio) :
-    (factors names data).result values = (SparseMonomial.factorProduct data).evaluate (values ∘ names) := by
+    (factors names data).result values = (SparseMonomial.factorProduct data).evaluate (values ∘ Fin.castLE names) := by
   induction data generalizing inputs with
   | nil => rw [factors, Fragment.emit_result]; rfl
   | cons entry rest ih =>
     obtain ⟨name, bits⟩ := entry
-    let first := power (names name) bits
+    let first := power (Fin.castLE names name) bits
     rw [factors, Fragment.combine_result _ _ _ SignedRatio.mul (by intros; rfl)]
     rw [ih, power_result]
-    have unchanged : (first.code.evaluate values ∘ fun name => first.code.input (names name)) = values ∘ names := by
+    have unchanged : (first.code.evaluate values ∘ Fin.castLE (Nat.le_trans names first.code.inputs_le)) = values ∘ Fin.castLE names := by
       funext name
-      exact Circuit.evaluate_input _ _ _
-    change ((bits.power (.variable (names name))).evaluate values).mul
-      ((SparseMonomial.factorProduct rest).evaluate (first.code.evaluate values ∘ fun name => first.code.input (names name))) = _
+      exact Circuit.evaluate_input _ _ (Fin.castLE names _)
+    change ((bits.power (.variable (Fin.castLE names name))).evaluate values).mul
+      ((SparseMonomial.factorProduct rest).evaluate (first.code.evaluate values ∘ Fin.castLE (Nat.le_trans names first.code.inputs_le))) = _
     rw [unchanged]
-    have renamed (bits : BinaryNatural) : ((bits.power (.variable (names name))).evaluate values) =
-        (bits.power (.variable name)).evaluate (values ∘ names) := by
+    have renamed (bits : BinaryNatural) : ((bits.power (.variable (Fin.castLE names name))).evaluate values) =
+        (bits.power (.variable name)).evaluate (values ∘ Fin.castLE names) := by
       induction bits with
       | nil => rfl
       | cons bit rest ih => cases bit <;> simp [BinaryNatural.power, IntegerPolynomial.evaluate, ih, Function.comp_def]
     rw [renamed]
     rfl
 
-private def monomial (names : V → Fin inputs) (datum : SparseMonomial V) : Fragment inputs :=
+private def monomial (names : source ≤ inputs) (datum : SparseMonomial (Fin source)) : Fragment inputs :=
   let first := coefficient inputs datum.coefficient
-  first.combine (factors (fun name => first.code.input (names name)) datum.factors) .mul
+  first.combine (factors (Nat.le_trans names first.code.inputs_le) datum.factors) .mul
 
-private theorem monomial_result (names : V → Fin inputs) (datum : SparseMonomial V) (values : Fin inputs → SignedRatio) :
-    (monomial names datum).result values = datum.expression.evaluate (values ∘ names) := by
+private theorem monomial_result (names : source ≤ inputs) (datum : SparseMonomial (Fin source)) (values : Fin inputs → SignedRatio) :
+    (monomial names datum).result values = datum.expression.evaluate (values ∘ Fin.castLE names) := by
   let first := coefficient inputs datum.coefficient
   rw [monomial, Fragment.combine_result _ _ _ SignedRatio.mul (by intros; rfl)]
   rw [coefficient_result, factors_result]
-  have unchanged : (first.code.evaluate values ∘ fun name => first.code.input (names name)) = values ∘ names := by
+  have unchanged : (first.code.evaluate values ∘ Fin.castLE (Nat.le_trans names first.code.inputs_le)) = values ∘ Fin.castLE names := by
     funext name
-    exact Circuit.evaluate_input _ _ _
+    exact Circuit.evaluate_input _ _ (Fin.castLE names _)
   change (integral datum.coefficient.decode).mul
-    ((SparseMonomial.factorProduct datum.factors).evaluate (first.code.evaluate values ∘ fun name => first.code.input (names name))) = _
+    ((SparseMonomial.factorProduct datum.factors).evaluate (first.code.evaluate values ∘ Fin.castLE (Nat.le_trans names first.code.inputs_le))) = _
   rw [unchanged]
   rfl
 
-private def sum (names : V → Fin inputs) : List (SparseMonomial V) → Fragment inputs
+private def sum (names : source ≤ inputs) : List (SparseMonomial (Fin source)) → Fragment inputs
   | [] => Fragment.emit .zero
   | term :: rest =>
     let first := monomial names term
-    first.combine (sum (fun name => first.code.input (names name)) rest) .add
+    first.combine (sum (Nat.le_trans names first.code.inputs_le) rest) .add
 
-private theorem sum_result (names : V → Fin inputs) (data : List (SparseMonomial V)) (values : Fin inputs → SignedRatio) :
-    (sum names data).result values = (IntegerPolynomial.sum (data.map SparseMonomial.expression)).evaluate (values ∘ names) := by
+private theorem sum_result (names : source ≤ inputs) (data : List (SparseMonomial (Fin source))) (values : Fin inputs → SignedRatio) :
+    (sum names data).result values = (IntegerPolynomial.sum (data.map SparseMonomial.expression)).evaluate (values ∘ Fin.castLE names) := by
   induction data generalizing inputs with
   | nil => rw [sum, Fragment.emit_result]; rfl
   | cons datum rest ih =>
     let first := monomial names datum
     rw [sum, Fragment.combine_result _ _ _ SignedRatio.add (by intros; rfl)]
     rw [monomial_result, ih]
-    have unchanged : (first.code.evaluate values ∘ fun name => first.code.input (names name)) = values ∘ names := by
+    have unchanged : (first.code.evaluate values ∘ Fin.castLE (Nat.le_trans names first.code.inputs_le)) = values ∘ Fin.castLE names := by
       funext name
-      exact Circuit.evaluate_input _ _ _
-    change (datum.expression.evaluate (values ∘ names)).add
+      exact Circuit.evaluate_input _ _ (Fin.castLE names _)
+    change (datum.expression.evaluate (values ∘ Fin.castLE names)).add
       ((IntegerPolynomial.sum (rest.map SparseMonomial.expression)).evaluate
-        (first.code.evaluate values ∘ fun name => first.code.input (names name))) = _
+        (first.code.evaluate values ∘ Fin.castLE (Nat.le_trans names first.code.inputs_le))) = _
     rw [unchanged]
     rfl
 
 /-- Exactly one equation per gate, plus a final requirement that the output
 register be zero. Only gate names, not their rational values, are emitted. -/
 def compile (problem : SparseZeroProblem) : RationalEquationSystem :=
-  let compiled := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
+  let compiled := sum (Nat.le_refl problem.count) problem.terms
   ⟨compiled.width, .zero compiled.output :: compiled.code.equations id⟩
 
 /-- Construction and emission of the shared circuit. Every input digit
@@ -238,7 +241,7 @@ suffix gates. The extra per-gate allowance covers the constant-size
 operations of building a node, handling one loop iteration, and copying
 only register names. The code never invokes the evaluator. -/
 def compileCounted (problem : SparseZeroProblem) : BitStream.Counted RationalEquationSystem :=
-  let compiled := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
+  let compiled := sum (Nat.le_refl problem.count) problem.terms
   let rows := compiled.code.equationsCounted (Nat.le_refl _)
   ⟨⟨compiled.width, .zero compiled.output :: rows.value⟩,
     20 * compiled.copies + rows.visits + 4⟩
@@ -249,7 +252,7 @@ theorem compileCounted_value (problem : SparseZeroProblem) :
   rfl
 
 theorem compile_correct (problem : SparseZeroProblem) : (compile problem).Solvable ↔ problem.Solvable := by
-  let compiled := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
+  let compiled := sum (Nat.le_refl problem.count) problem.terms
   have isResult (assign : Fin problem.count → SignedRatio) :
       compiled.result assign = problem.expression.polynomial.evaluate assign :=
     sum_result _ _ _
@@ -318,18 +321,18 @@ private theorem Fragment.combine_count (first : Fragment inputs) (second : Fragm
 private def factorDigits (data : List (V × BinaryNatural)) : Nat :=
   (data.map fun factor => 1 + factor.2.length).sum
 
-private theorem factors_count (names : V → Fin inputs) (data : List (V × BinaryNatural)) :
+private theorem factors_count (names : source ≤ inputs) (data : List (Fin source × BinaryNatural)) :
     (factors names data).code.gates ≤ 1 + 2 * factorDigits data := by
   induction data generalizing inputs with
   | nil => change 1 ≤ 1; decide
   | cons item rest ih =>
     obtain ⟨name, bits⟩ := item
-    let first := power (names name) bits
-    have h₀ := power_count (names name) bits
-    have h₁ := ih (fun name => first.code.input (names name))
+    let first := power (Fin.castLE names name) bits
+    have h₀ := power_count (Fin.castLE names name) bits
+    have h₁ := ih (Nat.le_trans names first.code.inputs_le)
     change first.code.gates ≤ _ at h₀
     rw [factors, Fragment.combine_count]
-    change first.code.gates + (factors (fun name => first.code.input (names name)) rest).code.gates + 1 ≤
+    change first.code.gates + (factors (Nat.le_trans names first.code.inputs_le) rest).code.gates + 1 ≤
       1 + 2 * ((1 + bits.length) + factorDigits rest)
     omega
 
@@ -341,39 +344,42 @@ private theorem factorDigits_le (data : List (V × BinaryNatural)) (width : Nat)
     simp only [factorDigits, List.map_cons, List.sum_cons] at ih ⊢
     omega
 
-private theorem monomial_count (names : V → Fin inputs) (datum : SparseMonomial V) (width : Nat) :
+private theorem monomial_count (names : source ≤ inputs) (datum : SparseMonomial (Fin source)) (width : Nat) :
     (monomial names datum).code.gates ≤ 2 * datum.bitLength width := by
   let first := coefficient inputs datum.coefficient
   have h₀ := coefficient_count inputs datum.coefficient
-  have h₁ := factors_count (fun name => first.code.input (names name)) datum.factors
+  have h₁ := factors_count (Nat.le_trans names first.code.inputs_le) datum.factors
   have h₂ := factorDigits_le datum.factors width
   change first.code.gates ≤ _ at h₀
   rw [monomial, Fragment.combine_count]
-  change first.code.gates + (factors (fun name => first.code.input (names name)) datum.factors).code.gates + 1 ≤
+  change first.code.gates + (factors (Nat.le_trans names first.code.inputs_le) datum.factors).code.gates + 1 ≤
     2 * (3 + 2 * datum.coefficient.magnitude.length + (datum.factors.map fun f => width + 2 * f.2.length + 2).sum)
   omega
 
-private theorem sum_count (names : V → Fin inputs) (data : List (SparseMonomial V)) (width : Nat) :
+private theorem sum_count (names : source ≤ inputs) (data : List (SparseMonomial (Fin source))) (width : Nat) :
     (sum names data).code.gates ≤ 1 + 2 * (data.map fun term => 1 + term.bitLength width).sum := by
   induction data generalizing inputs with
   | nil => change 1 ≤ 1; decide
   | cons datum rest ih =>
     let first := monomial names datum
     have h₀ := monomial_count names datum width
-    have h₁ := ih (fun name => first.code.input (names name))
+    have h₁ := ih (Nat.le_trans names first.code.inputs_le)
     change first.code.gates ≤ _ at h₀
     rw [sum, Fragment.combine_count]
-    change first.code.gates + (sum (fun name => first.code.input (names name)) rest).code.gates + 1 ≤
+    change first.code.gates + (sum (Nat.le_trans names first.code.inputs_le) rest).code.gates + 1 ≤
       1 + 2 * ((1 + datum.bitLength width) + (rest.map fun term => 1 + term.bitLength width).sum)
     omega
+
+theorem compile_scope (problem : SparseZeroProblem) : problem.count ≤ (compile problem).count :=
+  (sum (Nat.le_refl problem.count) problem.terms).code.inputs_le
 
 /-- The circuit emits linearly many gates in the explicitly encoded bit
 length, including the empty polynomial and the final zero constraint. -/
 theorem compile_dimensions (problem : SparseZeroProblem) :
     (compile problem).count ≤ 2 * problem.encode.length ∧
     (compile problem).equations.length ≤ 2 * problem.encode.length := by
-  let built := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
-  have gates := sum_count (Fin.castLE (Nat.le_refl problem.count)) problem.terms
+  let built := sum (Nat.le_refl problem.count) problem.terms
+  have gates := sum_count (Nat.le_refl problem.count) problem.terms
     (FiniteBinaryEncoding.nameWidth problem.count)
   change built.code.gates ≤ _ at gates
   rw [SparseZeroProblem.encode_length]
@@ -385,7 +391,7 @@ theorem compile_dimensions (problem : SparseZeroProblem) :
 
 theorem compileCounted_visits (problem : SparseZeroProblem) :
     (compileCounted problem).visits ≤ 100 * (problem.encode.length + 2) ^ 2 := by
-  let built := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
+  let built := sum (Nat.le_refl problem.count) problem.terms
   let n := problem.encode.length + 2
   have shape := (compile_dimensions problem).2
   change (built.code.equations id).length + 1 ≤ _ at shape
@@ -415,12 +421,12 @@ theorem compileCounted_visits (problem : SparseZeroProblem) :
 register-name emission. Recursing through the binary input itself takes
 one additional traversal, accounted for by the input bit length. -/
 def assemblyVisits (problem : SparseZeroProblem) : Nat :=
-  let compiled := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
+  let compiled := sum (Nat.le_refl problem.count) problem.terms
   compiled.copies + compiled.code.equationVisits 0 + problem.encode.length
 
 theorem assemblyVisits_bound (problem : SparseZeroProblem) :
     assemblyVisits problem ≤ 25 * (problem.encode.length + 2) ^ 2 := by
-  let built := sum (Fin.castLE (Nat.le_refl problem.count)) problem.terms
+  let built := sum (Nat.le_refl problem.count) problem.terms
   let n := problem.encode.length + 2
   have shape := (compile_dimensions problem).2
   change (built.code.equations id).length + 1 ≤ _ at shape

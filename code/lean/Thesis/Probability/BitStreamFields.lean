@@ -335,10 +335,12 @@ theorem searchName_cost (bits : Bits) (indices : List (Fin n)) :
       omega
 
 def nameReader (count : Nat) : Reader (Fin count) :=
-  (Reader.take (nameWidth count)).bind fun bits =>
+  let width := nameWidth count
+  let read := (Reader.take width).bind fun bits =>
     let alphabet := Counted.finRange count
     let answer := searchName bits alphabet.value
     Reader.checked answer.1 (answer.2 + alphabet.visits + 3)
+  read.prepare 3
 
 def nameCodec (count : Nat) : Codec (Fin count) where
   encode := name
@@ -348,14 +350,14 @@ def nameCodec (count : Nat) : Codec (Fin count) where
     have prefixRead := Reader.take_accepts (name index) rest
     rw [name_length] at prefixRead
     have found := searchName_accepts (List.mem_finRange index)
-    rw [nameReader, Reader.bind_parsed, prefixRead, Option.bind_some]
+    rw [nameReader, Reader.prepare_parsed, Reader.bind_parsed, prefixRead, Option.bind_some]
     dsimp only
     rw [Counted.finRange_value]
     change (Reader.checked (searchName (name index) (List.finRange count)).1 _ rest).parsed = _
     rw [Reader.checked_parsed, found, Option.map_some]
   consumed := by
     intro input index rest accepted
-    rw [nameReader, Reader.bind_parsed] at accepted
+    rw [nameReader, Reader.prepare_parsed, Reader.bind_parsed] at accepted
     cases seen : (Reader.take (nameWidth count) input).parsed with
     | none => simp only [seen, Option.bind_none] at accepted; cases accepted
     | some value =>
@@ -418,7 +420,7 @@ theorem Reader.unary_count_le {input : Bits} {count : Nat} (found : (unary input
   omega
 
 theorem nameReader_pays (count : Nat) :
-    (nameReader count).Pays 2 (8 + 4 * count + count * (6 * nameWidth count + 7)) := by
+    (nameReader count).Pays 2 (11 + 4 * count + count * (6 * nameWidth count + 7)) := by
   unfold nameReader
   have paid := (Reader.take (nameWidth count)).bind_pays_when
     (fun bits =>
@@ -440,7 +442,7 @@ theorem nameReader_pays (count : Nat) :
         1 + count * (6 * nameWidth count + 7) + 4 * count + 4 + 2 * (_ - _)
       rw [Counted.finRange_value, Counted.finRange_visits]
       omega)
-  exact paid.raise (Nat.le_refl _) (by omega)
+  exact (Reader.prepare_pays _ 3 paid).raise (Nat.le_refl _) (by omega)
 
 
 /-- Bounds dependent parsing by the observed unary header, with no
@@ -457,7 +459,7 @@ theorem Codec.unary_sigma_visits {β : Nat → Type} (body : (count : Nat) → C
     (Nat.add_le_add_left (Nat.mul_le_mul_left rate (Reader.unary input).shorter) reserve)
   exact Nat.le_trans (Reader.relabel_visits_le ..) (Nat.add_le_add_right bodyCost' 3)
 
-def nameReserve (bound : Nat) : Nat := 8 + 4 * bound + bound * (6 * (bound + 1) + 7)
+def nameReserve (bound : Nat) : Nat := 11 + 4 * bound + bound * (6 * (bound + 1) + 7)
 
 theorem nameCodec_pays (count bound : Nat) (fits : count ≤ bound) :
     (nameCodec count).read.Pays 2 (nameReserve bound) := by
@@ -465,7 +467,7 @@ theorem nameCodec_pays (count bound : Nat) (fits : count ≤ bound) :
   have width : FiniteBinaryEncoding.nameWidth count ≤ bound + 1 :=
     Nat.succ_le_succ (Nat.le_trans (Nat.log2_le_self _) fits)
   apply Nat.add_le_add
-  · exact Nat.add_le_add_left (Nat.mul_le_mul_left 4 fits) 8
+  · exact Nat.add_le_add_left (Nat.mul_le_mul_left 4 fits) 11
   · exact Nat.mul_le_mul fits (Nat.add_le_add_right (Nat.mul_le_mul_left 6 width) 7)
 
 end Thesis.Probability.BitStream

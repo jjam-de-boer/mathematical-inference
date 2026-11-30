@@ -1,3 +1,4 @@
+import Thesis.Probability.CountedFractions
 import Thesis.Causality.QualitativeTieLocalRows
 
 namespace Thesis.Causality.QualitativeTies.LocalTies
@@ -151,5 +152,77 @@ def fillMixture (p m : UnitRate) (first second : Range)
         (QProb.equiv_trans (QProb.add_congr isZero (QProb.equiv_refl _)) (left_zero _))
     exact ⟨first.lower, second.lower, ⟨QProb.le_refl _, first.ordered⟩, ⟨QProb.le_refl _, second.ordered⟩,
       QProb.equiv_of_le_of_le lower (QProb.le_congr (QProb.equiv_refl _) collapse upper)⟩
+
+open BitStream in
+private def mixRun (p : UnitRate) (a b : QProb) : Counted QProb :=
+  let complement := Scalar.natSub p.val.den p.val.num
+  let low := Scalar.probMul ⟨complement.value, p.val.den, p.val.den_pos⟩ a
+  let high := Scalar.probMul p.val b
+  let summed := Scalar.probAdd low.value high.value
+  ⟨summed.value, complement.visits + low.visits + high.visits + summed.visits + 4⟩
+
+open BitStream in
+private def widthRun (range : Range) : Counted QProb :=
+  Scalar.probSub range.upper.val range.lower.val range.ordered
+
+open BitStream in
+private def interpolateRun (range : Range) (scale : UnitRate) : Counted UnitRate :=
+  let width := widthRun range
+  let portion := Scalar.probMul width.value scale.val
+  let sum := Scalar.probAdd portion.value range.lower.val
+  ⟨⟨sum.value, QProb.le_trans (range.scale_bounded scale) range.upper.property⟩,
+    width.visits + portion.visits + sum.visits + 3⟩
+
+open BitStream in
+/-- Measure the actual mixture branch on the chosen rational point.
+At zero width the exact lower rows are returned immediately, including
+an unreachable row whose intervention pins constrained it. -/
+def fillMixtureCounted (p m : UnitRate) (first second : Range)
+    (lower : QProb.LE (mix p first.lower.val second.lower.val) m.val)
+    (upper : QProb.LE m.val (mix p first.upper.val second.upper.val)) : Counted (MixtureWitness p m first second) := by
+  let base := mixRun p first.lower.val second.lower.val
+  let firstWidth := widthRun first
+  let secondWidth := widthRun second
+  let width := mixRun p firstWidth.value secondWidth.value
+  let paid := base.visits + firstWidth.visits + secondWidth.visits + width.visits + 6
+  have total : QProb.Equiv (width.value.add base.value) (mix p first.upper.val second.upper.val) :=
+    QProb.equiv_trans (QProb.equiv_symm (mix_add p _ _ _ _)) (mix_congr p first.width_add second.width_add)
+  if positive : 0 < width.value.num then
+    let delta := Scalar.probSub m.val base.value lower
+    have deltaAdd : QProb.Equiv (delta.value.add base.value) m.val := QProb.sub_add m.val base.value lower
+    have fits : QProb.LE delta.value width.value := add_right_cancel_le
+      (QProb.le_congr (QProb.equiv_symm deltaAdd) (QProb.equiv_symm total) upper)
+    let scaled := Scalar.probDiv delta.value width.value positive
+    let scale : UnitRate := ⟨scaled.value, QProb.div_le_one_of_le _ _ positive fits⟩
+    let firstRow := interpolateRun first scale
+    let secondRow := interpolateRun second scale
+    refine ⟨⟨firstRow.value, secondRow.value, first.interpolate_contained scale, second.interpolate_contained scale, ?_⟩,
+      paid + delta.visits + scaled.visits + firstRow.visits + secondRow.visits + 5⟩
+    refine QProb.equiv_trans (mix_add p _ _ _ _) ?_
+    refine QProb.equiv_trans (QProb.add_congr (mix_scale p _ _ _) (QProb.equiv_refl _)) ?_
+    exact QProb.equiv_trans (QProb.add_congr (QProb.mul_div_cancel delta.value width.value positive) (QProb.equiv_refl _)) deltaAdd
+  else
+    have isZero : QProb.Equiv width.value QProb.zero := by
+      have zeroNumerator : width.value.num = 0 := by omega
+      simp [QProb.Equiv, QProb.zero, zeroNumerator]
+    have collapse : QProb.Equiv (mix p first.upper.val second.upper.val) base.value :=
+      QProb.equiv_trans (QProb.equiv_symm total)
+        (QProb.equiv_trans (QProb.add_congr isZero (QProb.equiv_refl _)) (left_zero _))
+    exact ⟨⟨first.lower, second.lower, ⟨QProb.le_refl _, first.ordered⟩, ⟨QProb.le_refl _, second.ordered⟩,
+      QProb.equiv_of_le_of_le lower (QProb.le_congr (QProb.equiv_refl _) collapse upper)⟩, paid + 3⟩
+
+theorem fillMixtureCounted_value (p m : UnitRate) (first second : Range)
+    (lower : QProb.LE (mix p first.lower.val second.lower.val) m.val)
+    (upper : QProb.LE m.val (mix p first.upper.val second.upper.val)) :
+    (fillMixtureCounted p m first second lower upper).value = fillMixture p m first second lower upper := by
+  let width := mix p first.width second.width
+  by_cases positive : 0 < width.num
+  · have counted : 0 < (mixRun p (widthRun first).value (widthRun second).value).value.num := positive
+    have ordinary : 0 < (mix p first.width second.width).num := positive
+    simp only [fillMixtureCounted, fillMixture, dif_pos counted, dif_pos ordinary]
+    rfl
+  · have counted : ¬ 0 < (mixRun p (widthRun first).value (widthRun second).value).value.num := positive
+    have ordinary : ¬ 0 < (mix p first.width second.width).num := positive
+    simp only [fillMixtureCounted, fillMixture, dif_neg counted, dif_neg ordinary]
 
 end Thesis.Causality.QualitativeTies.LocalTies

@@ -191,7 +191,7 @@ turn unchecked parent entries into an explicit instance.
 -/
 
 private def parentCodec (count : Nat) : Codec (Option (Fin count)) :=
-  ((Codec.fixed (padName count)).sum (nameCodec count)).relabel
+  ((Codec.fixedZero (nameWidth count)).sum (nameCodec count)).relabel
     (fun entry => match entry with | .inl () => none | .inr node => some node)
     (fun entry => match entry with | none => .inl () | some node => .inr node)
     (by intro entry; cases entry <;> rfl)
@@ -201,7 +201,7 @@ private theorem parentCodec_encode {count : Nat} (entry : Option (Fin count)) :
     (parentCodec count).encode entry = parentBits entry := by cases entry <;> rfl
 
 private def experimentCodec (count : Nat) : Codec (Experiment count) :=
-  ((Codec.fixed (false :: padName count)).sum (Codec.bit.product (nameCodec count))).relabel
+  ((Codec.fixedZero (nameWidth count + 1)).sum (Codec.bit.product (nameCodec count))).relabel
     (fun entry => match entry with | .inl () => .observe | .inr (value, node) => .set node value)
     (fun entry => match entry with | .observe => .inl () | .set node value => .inr (value, node))
     (by intro entry; cases entry <;> rfl)
@@ -441,8 +441,8 @@ private theorem fieldsCodec_visits (input : Bits) :
   have bodyCost (count : Nat) (fits : count ≤ input.length) :
       ((parentCodec count).sequence.product (tieCodec count).sequence).read.Pays (3 * nameWork + 51) 7 := by
     have nameCost : (nameCodec count).read.Pays 2 nameWork := nameCodec_pays _ _ fits
-    have paddingCost : (Codec.fixed (padName count)).read.Pays 2 nameWork :=
-      (Reader.expect_pays _).raise (Nat.le_refl _) (by unfold nameWork nameReserve; omega)
+    have paddingCost : (Codec.fixedZero (nameWidth count)).read.Pays 2 nameWork :=
+      (Reader.zeros_pays _).raise (Nat.le_refl _) (by unfold nameWork nameReserve; omega)
     have parentCost : (parentCodec count).read.Pays 2 (nameWork + 9) := by
       exact Codec.relabel_pays _ _ _ _ _ (Codec.sum_pays _ _ paddingCost nameCost (by decide))
     have bitCost : Codec.bit.read.Pays 2 1 := Reader.bit_pays.raise (by decide) (Nat.le_refl _)
@@ -450,8 +450,8 @@ private theorem fieldsCodec_visits (input : Bits) :
       (Codec.product_pays _ _ bitCost nameCost).raise (Nat.le_refl _) (by omega)
     have literalCost : (literalCodec count).read.Pays 2 (nameWork + 9) :=
       Codec.relabel_pays _ _ _ _ _ literalBody
-    have observeCost : (Codec.fixed (false :: padName count)).read.Pays 2 (nameWork + 6) :=
-      (Reader.expect_pays _).raise (Nat.le_refl _) (by omega)
+    have observeCost : (Codec.fixedZero (nameWidth count + 1)).read.Pays 2 (nameWork + 6) :=
+      (Reader.zeros_pays _).raise (Nat.le_refl _) (by omega)
     have experimentCost : (experimentCodec count).read.Pays 2 (nameWork + 15) :=
       Codec.relabel_pays _ _ _ _ _ (Codec.sum_pays _ _ observeCost literalBody (by decide))
     have tieBound : (tieCodec count).read.Pays 2
@@ -622,5 +622,12 @@ theorem ExplicitInstance.encodeCounted_visits (problem : ExplicitInstance) :
   unfold Counted.Linear at paid
   rw [encodeCounted_value] at paid
   exact paid
+
+/-- Emitting the unary declaration pays for every declared name even
+when that name has no other occurrence in the output. -/
+theorem ExplicitInstance.encodeCounted_declared (problem : ExplicitInstance) :
+    problem.count ≤ (problem.encodeCounted).visits := by
+  simp only [encodeCounted, Writer.join_visits, Writer.replicate_visits]
+  omega
 
 end Thesis.Causality.QualitativeTies
