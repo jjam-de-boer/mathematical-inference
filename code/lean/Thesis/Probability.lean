@@ -100,6 +100,7 @@ import Thesis.Probability.FourSquares
 import Thesis.Probability.FiniteRecordSlicing
 import Thesis.Probability.FiniteRecordCatalogue
 import Thesis.Probability.FiniteSupportCatalogue
+import Thesis.Probability.AffineSupportBoundary
 import Thesis.Probability.FiniteProductSupportLaw
 import Thesis.Probability.FiniteRecordPerturbation
 import Thesis.Probability.FiniteLinearResponse

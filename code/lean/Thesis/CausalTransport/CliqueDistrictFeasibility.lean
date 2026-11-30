@@ -1,5 +1,6 @@
 import Thesis.CausalTransport.CliqueDistrictNative
 import Thesis.Probability.Distros.PartialMomentBounds
+import Thesis.Probability.Distros.PartialMomentSupportBounds
 
 namespace Thesis.Causality.CliqueDistrictPartition
 
@@ -111,6 +112,16 @@ def districtProblem (observed : FiniteProbRecord S.Assignment) (root : Fin distr
     exact deduplicate_nodup _
   intervals := ((List.finRange S.count).filter (fun node => decide (districts.childRoot node = root))).flatMap
     (fun node => S.assignmentEnumeration.map (fun reference => districts.prefixMoment observed root reference node))
+
+/-- District prefix equations have equal lower and upper endpoints, so
+their feasible support catalogue applies to every rational linear response. -/
+theorem districtProblem_exactMoments (observed : FiniteProbRecord S.Assignment) (root : Fin districts.rootCount) :
+    (districts.districtProblem observed root).HasExactMoments := by
+  intro constraint listed
+  rcases List.mem_flatMap.mp listed with ⟨node, _, mapped⟩
+  rcases List.mem_map.mp mapped with ⟨reference, _, same⟩
+  cases same
+  exact SignedRatio.equiv_refl _
 
 private theorem prefixMoment_iff (observed : FiniteProbRecord S.Assignment) (laws : districts.ResponseLaws)
     (reference : S.Assignment) (node : Fin S.count) :

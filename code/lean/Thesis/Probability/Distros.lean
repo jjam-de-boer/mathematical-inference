@@ -131,6 +131,9 @@ import Thesis.Probability.Distros.RationalMassGrid
 import Thesis.Probability.Distros.PartialMomentProblem
 import Thesis.Probability.Distros.PartialMomentBounds
 import Thesis.Probability.Distros.PartialMomentZeroSupport
+import Thesis.Probability.Distros.PartialMomentSupportFaces
+import Thesis.Probability.Distros.RationalSupportBoundary
+import Thesis.Probability.Distros.PartialMomentSupportBounds
 import Thesis.Probability.Distros.PartialMomentConditionalBounds
 import Thesis.Probability.Distros.CovarianceRows
 import Thesis.Probability.Distros.RationalVectorSpace
