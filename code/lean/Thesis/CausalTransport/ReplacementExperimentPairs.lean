@@ -135,7 +135,7 @@ def rightLaw (pair : PairProblem ledger) (values : pair.Weights) (fits : Satisfi
 
 /-- Decoded populations both use the native host constructor. Its map by
 identity keeps the event probabilities of the rational solver's law. -/
-private theorem grid_event (problem : PartialMomentProblem A) [DecidableEq A]
+theorem grid_event (problem : PartialMomentProblem A) [DecidableEq A]
     (values : Fin problem.cells.length → SignedRatio) (fits : problem.VectorHolds values)
     (event : Event A) :
     SignedRatio.Equiv ((problem.lawOfVector values fits).distro.record.probVal event).toSignedRatio

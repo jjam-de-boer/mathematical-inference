@@ -21,6 +21,13 @@ def difference (target origin : Fin n → SignedRatio) : Fin n → SignedRatio :
 def advance (origin direction : Fin n → SignedRatio) (step : SignedRatio) : Fin n → SignedRatio :=
   fun i => add (origin i) (mul step (direction i))
 
+theorem dot_zero_values (n : Nat) (row : Fin n → Int) :
+    Equiv (dot n row (fun _ => zero)) zero := by
+  induction n with
+  | zero => exact equiv_refl _
+  | succ n ih =>
+    exact equiv_trans (add_congr (scaleInt_zero _) (ih _)) (zero_add zero)
+
 theorem dot_add_values (n : Nat) (row : Fin n → Int) (x y : Fin n → SignedRatio) :
     Equiv (dot n row (fun i => add (x i) (y i))) (add (dot n row x) (dot n row y)) := by
   induction n with

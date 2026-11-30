@@ -22,6 +22,7 @@ import Thesis.CausalTransport.HostMacroInstallation
 import Thesis.CausalTransport.HostSafeMacroSelection
 import Thesis.CausalTransport.ReplacementExperimentDesign
 import Thesis.CausalTransport.ReplacementExperimentPairs
+import Thesis.CausalTransport.ReplacementExperimentBoundaries
 import Thesis.CausalTransport.ReplacementExperimentSearch
 import Thesis.CausalTransport.ReplacementExperimentSelection
 import Thesis.CausalTransport.CatalogueSampling

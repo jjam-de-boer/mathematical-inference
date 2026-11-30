@@ -289,6 +289,27 @@ private theorem separating_query {rows : List (Fin n → Int)} {query : Fin n �
   exact (SignedRatio.le_congr (dot_neg_coefficients n query values)
     (SignedRatio.equiv_refl _)).mp lower
 
+inductive SpanCheck (rows : List (Fin n → Int)) (query : Fin n → Int) where
+  | inSpan (certificate : RationalSpan rows query)
+  | separates (direction : Fin n → SignedRatio)
+      (flat : ∀ row ∈ rows, SignedRatio.Equiv (dot n row direction) SignedRatio.zero)
+      (increases : 0 < (dot n query direction).num)
+
+/-- Check the row-space condition by looking for a direction on which all
+generator rows vanish and the query increases. An infeasibility derivation
+yields the actual rational row-span certificate. -/
+def checkSpan (rows : List (Fin n → Int)) (query : Fin n → Int) : SpanCheck rows query :=
+  let reduced := prune (separationRows rows query)
+  match solvePruned n reduced.rows with
+  | .infeasible certificate => .inSpan (span_of_infeasible (.subsystem _ _ reduced.subset certificate))
+  | .feasible direction valid =>
+    let fits := reduced.restores direction valid
+    .separates direction (equality_of_separation fits) (by
+      have scaled := (SignedRatio.le_iff_cross SignedRatio.one _).mp (separating_query fits)
+      have positive := (dot n query direction).den_pos
+      simp only [SignedRatio.one, Int.one_mul, Int.natCast_one, Int.mul_one] at scaled
+      omega)
+
 private theorem dot_add_values (n : Nat) (row : Fin n → Int) (left right : Fin n → SignedRatio) :
     SignedRatio.Equiv (dot n row (fun i => SignedRatio.add (left i) (right i)))
       (SignedRatio.add (dot n row left) (dot n row right)) := by

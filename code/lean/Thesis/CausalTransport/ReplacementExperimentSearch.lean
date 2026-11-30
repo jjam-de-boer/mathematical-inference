@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.ReplacementExperimentPairs
+import Thesis.CausalTransport.ReplacementExperimentBoundaries
 
 /-!
 # Decide whether a proposed measurement set settles replacement safety
@@ -252,7 +252,12 @@ def checkAgainst {tolerance : QProb} {tests : Tests I O V J P W E firstWorlds ne
       QProb.Equiv (baseline.safeHost.responseLaw.record.probVal event)
         (baseline.unsafeHost.responseLaw.record.probVal event) then
     .ambiguous { baseline with same := (indistinguishable_iff_events _ _ _).mpr same }
-  else compareFromSafe ⟨tolerance, tests, trials⟩ baseline.safeHost baseline.safeFits baseline.safe
+  else
+    let pair : PairProblem ledger := ⟨tolerance, tests, trials⟩
+    match pair.checkNativeBoundaries baseline.safeHost baseline.safeFits baseline.safe with
+    | .decides proof => .settles baseline.safeHost baseline.safeFits proof
+    | .ambiguous witness => .ambiguous witness
+    | .noInterior _ => compareFromSafe pair baseline.safeHost baseline.safeFits baseline.safe
 
 /-- Decide tolerance ambiguity before any proposed experiment is observed.
 The finite single-copy checks supply shortcuts for already-decided
