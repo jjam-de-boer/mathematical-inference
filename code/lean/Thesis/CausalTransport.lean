@@ -163,6 +163,7 @@ import Thesis.CausalTransport.ProjectedHiddenDAGModels
 import Thesis.CausalTransport.ProjectionTemplateRepresentation
 import Thesis.CausalTransport.SharedResponseNative
 import Thesis.CausalTransport.SharedResponseProblem
+import Thesis.CausalTransport.SharedResponseEntropy
 import Thesis.CausalTransport.SharedResponseSupport
 import Thesis.CausalTransport.SharedResponseSupportedProblem
 import Thesis.CausalTransport.SharedResponseLinearBounds
