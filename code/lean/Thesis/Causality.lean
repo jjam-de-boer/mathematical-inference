@@ -1,4 +1,5 @@
 import Thesis.Causality.FiniteSymmetry
+import Thesis.Causality.SymmetryEntropy
 import Thesis.Causality.ModelSymmetry
 import Thesis.Causality.CurrentBeliefCounterfactual
 import Thesis.Causality.CertifiedQuery
