@@ -1,4 +1,5 @@
 import Thesis.Examples.FiniteSymmetry
+import Thesis.Examples.SymmetryEntropy
 import Thesis.Examples.CausalAbstractionSynthesis
 import Thesis.Examples.CausalAbstractionInverse
 import Thesis.Examples.CausalAbstractionRowSpan
