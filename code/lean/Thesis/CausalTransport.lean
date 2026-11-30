@@ -158,6 +158,7 @@ import Thesis.CausalTransport.LatentRootNativeModel
 import Thesis.CausalTransport.LatentRootNativeEvaluation
 import Thesis.CausalTransport.CliqueRootNative
 import Thesis.CausalTransport.CliqueDistrictNative
+import Thesis.CausalTransport.CliqueDistrictFeasibility
 import Thesis.CausalTransport.ProjectedHiddenDAGModels
 import Thesis.CausalTransport.ProjectionTemplateRepresentation
 import Thesis.CausalTransport.SharedResponseNative
@@ -476,6 +477,9 @@ bounds and rational denominator bounds are separate parameters.
 districts by independent district response laws. The construction keeps
 all hard-intervention event masses. District-local equations on
 consecutive prefix masses characterize fitting the full observed law.
+`CliqueDistrictFeasibility` solves those equations in independent
+rational simplex problems and returns a fitting native model or a
+district certificate excluding the whole supplied projection class.
 
 `BinaryBowBounds`, `BinaryBowAttainable` and `BinaryInstrumental.Attainable`
 expose exact bounds, identification and attainable-set results. The
