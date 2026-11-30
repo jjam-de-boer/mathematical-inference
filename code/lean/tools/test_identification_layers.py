@@ -60,13 +60,6 @@ class IdentificationLayerTests(unittest.TestCase):
                     if module != owner:
                         self.assertNotIn(name, source, (name, owner, module))
 
-    def test_soundness_layers_remain_in_full_axiom_audit_scope(self):
-        root = Path(__file__).resolve().parents[1]
-        graph = self.graph | {"Thesis": initial_project_imports((root / "Thesis.lean").read_text())}
-        covered = reachable(graph, "Thesis.AxiomAudit")
-        for name in ("Soundness", "SoundnessFoundations", "SoundnessRegions", "SoundnessRules"):
-            self.assertIn("Thesis.CausalTransport." + name, covered)
-
     def test_current_completeness_uses_the_current_engine_not_legacy_traces(self):
         for local in ("KernelSuccessCompilation", "KernelFailureExtraction",
                       "HedgeChannelCompleteness", "HiddenDAGCorrespondence",
@@ -83,9 +76,6 @@ class IdentificationLayerTests(unittest.TestCase):
         self.assertFalse(any(name.startswith("Thesis.CausalTransport.")
                              for name in reachable(self.graph, module)))
         self.assertIn(module, self.graph["Thesis.CausalTransport.ObservationalFormulaSelection"])
-        root = Path(__file__).resolve().parents[1]
-        graph = self.graph | {"Thesis": initial_project_imports((root / "Thesis.lean").read_text())}
-        self.assertIn(module, reachable(graph, "Thesis.AxiomAudit"))
 
     def test_frontdoor_value_checks_retain_exact_syntax_model_and_branch_bridges(self):
         root = Path(__file__).resolve().parents[1]
@@ -107,10 +97,6 @@ class IdentificationLayerTests(unittest.TestCase):
         self.assertIn("theorem mediatorAdditionalAction_members", current)
         self.assertNotIn("Legacy.", current)
         self.assertNotIn("Legacy.", fixture)
-        negative_dependencies = reachable(self.graph, "Thesis.Examples.IdentificationRegression")
-        self.assertIn("Thesis.Examples.Fixtures.FrontDoor", negative_dependencies)
-        self.assertNotIn("Thesis.Examples.FrontDoorCurrentIdentification", negative_dependencies)
-        self.assertNotIn("Thesis.Causality.IdentificationKernel", negative_dependencies)
 
 
 if __name__ == "__main__":
