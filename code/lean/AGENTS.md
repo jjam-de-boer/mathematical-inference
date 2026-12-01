@@ -330,6 +330,9 @@ The main implemented results are:
   in that projected class.
   For each district, a finite catalogue of feasible response laws
   attains both extrema of every rational linear objective on its weights.
+  At compatible data, combining these catalogues yields exact attained
+  bounds for unconditional hard-intervention events throughout the
+  supplied projection. Equal endpoints characterize point identification.
 - Auxiliary constructive analytic values, including real arithmetic,
   logarithms, exponentials and differentiation with explicit error control.
   Probability weights remain finite and rational.
