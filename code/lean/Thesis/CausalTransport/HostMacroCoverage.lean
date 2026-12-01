@@ -60,7 +60,8 @@ private theorem decodedMasses {setup : Setup I O V J P W E} (ledger : Ledger set
     change (if decide (cells.getD j.val default = cells.getD i.val default) then (1 : Int) else 0) = _
     by_cases equal : j = i
     · simp [equal]
-    · simp [equal, fun h => equal (same.mp h)]
+    · have different : cells.getD j.val default ≠ cells.getD i.val default := fun h => equal (same.mp h)
+      simp only [if_neg equal, decide_eq_false different, Bool.false_eq_true, if_false]
   exact equiv_trans (decodedEvent ledger values fits event)
     (by rw [coeff]; exact dot_unit _ i values)
 

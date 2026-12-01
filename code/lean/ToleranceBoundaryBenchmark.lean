@@ -1,8 +1,8 @@
-import Thesis.Examples.ReplacementExperimentDesign
+import Thesis.Examples.ReplacementToleranceBoundary
 
 /-! Run from the Lean project with `lake env lean --run ToleranceBoundaryBenchmark.lean`. -/
 
-open Thesis.Examples.ReplacementExperimentDesign
+open Thesis.Examples.ReplacementToleranceBoundary
 
 def main : IO Unit := do
   let start ← IO.monoMsNow
