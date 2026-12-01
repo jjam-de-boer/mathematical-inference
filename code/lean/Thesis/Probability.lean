@@ -103,6 +103,7 @@ import Thesis.Probability.FiniteSupportCatalogue
 import Thesis.Probability.AffineSupportBoundary
 import Thesis.Probability.FiniteProductSupportLaw
 import Thesis.Probability.FiniteRecordPerturbation
+import Thesis.Probability.FiniteRationalProductMean
 import Thesis.Probability.FiniteLinearResponse
 import Thesis.Probability.FiniteSignedMass
 import Thesis.Probability.FiniteConditionalContrast
