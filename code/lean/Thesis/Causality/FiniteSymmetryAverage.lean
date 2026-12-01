@@ -1,5 +1,7 @@
 import Thesis.Causality.FiniteSymmetry
 import Thesis.Probability.Distros.RelativeEntropySupport
+import Thesis.Probability.Distros.EntropyMixture
+import Thesis.Probability.Distros.RationalCovarianceAlgebra
 import Thesis.Probability.ConstructivePermutation
 
 /-!
@@ -30,6 +32,12 @@ private theorem Group.grid_nonempty (G : Group) : 0 < G.grid.cells.length :=
 private def Group.uniform (G : Group) : Distro G.Carrier :=
   G.grid.uniform G.grid_nonempty
 
+/-- Number of distinct elements, independently of repeated enumeration
+entries supplied by a caller. -/
+def Group.order (G : Group) : Nat := G.grid.cells.length
+
+theorem Group.order_positive (G : Group) : 0 < G.order := G.grid_nonempty
+
 variable {G : Group} {A : Type u}
 
 namespace Action
@@ -42,6 +50,133 @@ def Invariant (action : Action G A) (law : Distro A) : Prop :=
 /-- Apply an independent uniform group element to the sampled outcome. -/
 def average (action : Action G A) (law : Distro A) : Distro A :=
   (G.uniform.product law).map fun pair => action.act pair.1 pair.2
+
+/-- Averaging also leaves each invariant rational score unchanged. This
+is the moment-preservation form used by invariant affine constraints. -/
+theorem average_rationalExpectation (action : Action G A) (law : Distro A) (score : A → SignedRatio)
+    (fixed : ∀ g value, SignedRatio.Equiv (score (action.act g value)) (score value)) :
+    SignedRatio.Equiv ((action.average law).rationalExpectation score) (law.rationalExpectation score) := by
+  unfold average
+  rw [Distro.rationalExpectation_map]
+  exact SignedRatio.equiv_trans ((G.uniform.product law).rationalExpectation_congr _ _
+    (fun pair => fixed pair.1 pair.2)) (G.uniform.rationalExpectation_product_right law score)
+
+/-- Integer response after summing an observable over all translated
+states. Dividing by the group order gives the averaged response. The
+unnormalized form permits exact integer moment rows on the quotient. -/
+def sumIntegerScore (action : Action G A) (score : A → Int) (value : A) : Int :=
+  (G.grid.cells.map fun g => score (action.act g value)).sum
+
+private theorem action_sum_mass (action : Action G A) (law : Distro A) (score : A → Int)
+    (elements : List G.Carrier) :
+    signedAtomMass (weightedCartesian (elements.map fun g => (g, 1)) law.record.atoms)
+      (fun pair => score (action.act pair.1 pair.2)) =
+    (elements.map fun g => law.record.signedMass (fun value => score (action.act g value))).sum := by
+  induction elements with
+  | nil => rfl
+  | cons g rest ih =>
+      change signedAtomMass
+        ((law.record.atoms.map fun atom => ((g, atom.1), 1 * atom.2)) ++
+          weightedCartesian (rest.map fun element => (element, 1)) law.record.atoms)
+        (fun pair => score (action.act pair.1 pair.2)) = _
+      simp only [signedAtomMass_append, Nat.one_mul, ih, List.map_cons, List.sum_cons]
+      rw [signedAtomMass_map law.record.atoms (fun value => (g, value))]
+      rfl
+
+theorem rationalExpectation_sumIntegerScore (action : Action G A) (law : Distro A) (score : A → Int) :
+    SignedRatio.Equiv (law.rationalExpectation (fun value => ⟨action.sumIntegerScore score value, 1, by decide⟩))
+      (SignedRatio.scaleNat G.order ((action.average law).rationalExpectation (fun value => ⟨score value, 1, by decide⟩))) := by
+  refine SignedRatio.equiv_trans (law.rationalExpectation_int (action.sumIntegerScore score)) ?_
+  refine SignedRatio.equiv_trans ?_ (SignedRatio.scaleNat_congr _ (SignedRatio.equiv_symm
+    ((action.average law).rationalExpectation_int score)))
+  have counts := action.action_sum_mass law score G.grid.cells
+  have summed := law.record.signedMass_listSum G.grid.cells (fun g value => score (action.act g value))
+  rw [← summed] at counts
+  have numerator : (action.average law).record.signedMass score = law.record.signedMass (action.sumIntegerScore score) := by
+    unfold average Distro.map
+    rw [signedMass_map]
+    exact counts
+  simp only [SignedRatio.Equiv, SignedRatio.scaleNat, SignedMoment.toRatio, Distro.signedExpectation]
+  rw [numerator]
+  change _ * ((G.order * law.record.den : Nat) : Int) = _ * (law.record.den : Int)
+  rw [Int.natCast_mul]
+  ac_rfl
+
+private def averageOn (action : Action G A) (law : Distro A) (elements : EntropyGrid G.Carrier)
+    (positive : 0 < elements.cells.length) : Distro A :=
+  ((elements.uniform positive).product law).map fun pair => action.act pair.1 pair.2
+
+private theorem averageOn_event (action : Action G A) (law : Distro A) (elements : EntropyGrid G.Carrier)
+    (positive : 0 < elements.cells.length) (event : Event A) :
+    QProb.Equiv ((action.averageOn law elements positive).record.probVal event)
+      ⟨(elements.cells.map (fun g => eventMass law.record.atoms (fun x => event (action.act g x)))).sum,
+        elements.cells.length * law.record.den, Nat.mul_pos positive law.record.den_pos⟩ := by
+  let draw := elements.uniform positive
+  have counts : eventMass
+      ((weightedCartesian draw.record.atoms law.record.atoms).map
+        (fun atom => (action.act atom.1.1 atom.1.2, atom.2))) event =
+      (elements.cells.map (fun g => eventMass law.record.atoms (fun x => event (action.act g x)))).sum := by
+    rw [eventMass_map_labels (weightedCartesian draw.record.atoms law.record.atoms)
+      (fun pair => action.act pair.1 pair.2) event, eventMass_weightedCartesian_bind]
+    change ((elements.cells.map (fun g => (g, 1))).map _).sum = _
+    simp only [List.map_map, Function.comp_def, Nat.one_mul]
+  change QProb.Equiv ⟨eventMass
+    ((weightedCartesian draw.record.atoms law.record.atoms).map
+      (fun atom => (action.act atom.1.1 atom.1.2, atom.2))) event,
+    elements.cells.length * law.record.den, Nat.mul_pos positive law.record.den_pos⟩ _
+  rw [counts]
+  exact QProb.equiv_refl _
+
+/-- Every convex class of probability laws closed under the action is
+closed under averaging. Closure under equality of laws makes explicit
+that a class constrains probability, rather than a record's atom order.
+The proof realizes the uniform group sum as successive rational convex
+combinations with weights given by the sizes of the remaining lists. -/
+theorem average_in_convex_class (action : Action G A) (law : Distro A) (feasible : Distro A → Prop)
+    (initial : feasible law)
+    (lawClosed : ∀ {p q}, p.SameLaw q → feasible p → feasible q)
+    (translateClosed : ∀ g p, feasible p → feasible (p.map (action.act g)))
+    (mixtureClosed : ∀ p q, feasible p → feasible q → ∀ left right (positive : 0 < left + right),
+      feasible (p.mixture q left right positive)) :
+    feasible (action.average law) := by
+  have finite : ∀ (cells : List G.Carrier) (distinct : cells.Nodup) (positive : 0 < cells.length),
+      feasible (action.averageOn law ⟨cells, distinct⟩ positive) := by
+    intro cells
+    induction cells with
+    | nil => intro _ positive; exact False.elim (Nat.not_lt_zero _ positive)
+    | cons g tail ih =>
+      intro distinct positive
+      let head := law.map (action.act g)
+      cases tail with
+      | nil =>
+          apply lawClosed (p := head) ?_ (translateClosed g law initial)
+          intro event
+          apply QProb.equiv_symm
+          have averageEvent := action.averageOn_event law ⟨[g], distinct⟩ positive event
+          exact QProb.equiv_trans averageEvent (by
+            simp only [head, QProb.Equiv, Distro.map, FiniteProbRecord.map, probVal,
+              List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero,
+              List.length_cons, List.length_nil, Nat.zero_add, Nat.one_mul, eventMass_map_labels])
+      | cons h rest =>
+          let others := h :: rest
+          have tailDistinct := (List.nodup_cons.mp distinct).2
+          have tailPositive : 0 < others.length := by simp [others]
+          let tailLaw := action.averageOn law ⟨others, tailDistinct⟩ tailPositive
+          have available : feasible tailLaw := ih tailDistinct tailPositive
+          have weights : 0 < 1 + others.length := by omega
+          apply lawClosed (p := head.mixture tailLaw 1 others.length weights) ?_
+            (mixtureClosed head tailLaw (translateClosed g law initial) available 1 others.length weights)
+          intro event
+          have left := law.map_probVal (action.act g) event
+          have right := action.averageOn_event law ⟨others, tailDistinct⟩ tailPositive event
+          have full := action.averageOn_event law ⟨g :: others, distinct⟩ positive event
+          refine QProb.equiv_trans (head.record.mixture_probVal tailLaw.record 1 others.length weights event) ?_
+          refine QProb.equiv_trans (QProb.weightedPair_congr 1 others.length weights left right) ?_
+          refine QProb.equiv_trans ?_ (QProb.equiv_symm full)
+          simp only [QProb.Equiv, QProb.weightedPair, probVal, Nat.one_mul,
+            List.map_cons, List.sum_cons, List.length_cons, Nat.mul_add, Nat.add_mul]
+          ac_rfl
+  exact finite G.grid.cells G.grid.distinct G.grid_nonempty
 
 theorem map_pmf_inverse [DecidableEq A] (action : Action G A) (law : Distro A)
     (g : G.Carrier) (value : A) :

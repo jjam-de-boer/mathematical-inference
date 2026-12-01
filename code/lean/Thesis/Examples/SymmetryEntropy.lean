@@ -1,4 +1,4 @@
-import Thesis.Causality.SymmetryEntropy
+import Thesis.Causality.OrbitMomentEntropy
 
 /-!
 # A pair of interchangeable states and one fixed state
@@ -79,5 +79,56 @@ example : reference.checkRelativeEntropy original grid referenceSupport original
   intro allowed
   have impossible := allowed none (grid_complete _) (by decide +kernel)
   exact (by decide +kernel : ¬ 0 < (original.pmf none).num) impossible
+
+private def orbitQuotient : OrbitQuotient bitGroup (Option Bool) Bool where
+  action := action
+  source := grid
+  sourceComplete := grid_complete
+  target := ⟨[false, true], by decide⟩
+  targetComplete := by intro orbit; cases orbit <;> decide
+  label := Option.isSome
+  representative := fun orbit => if orbit then some false else none
+  covers := by intro orbit; cases orbit <;> rfl
+  sameOrbit := by
+    intro base value
+    cases base with
+    | none =>
+        cases value with
+        | none => decide +kernel
+        | some bit => cases bit <;> decide +kernel
+    | some bit =>
+        cases bit <;> cases value with
+        | none => decide +kernel
+        | some other => cases other <;> decide +kernel
+
+private def zeroFixed : MomentInterval (Option Bool) :=
+  MomentInterval.exact (fun value => if value.isSome then 0 else 1) SignedRatio.zero
+
+private def constrained : PartialMomentProblem (Option Bool) :=
+  ⟨grid.cells, none, by decide, grid.distinct, [zeroFixed]⟩
+
+private theorem invariantRows : orbitQuotient.InvariantMoments constrained := by
+  intro row listed g value
+  change row ∈ [zeroFixed] at listed
+  obtain rfl := List.mem_singleton.mp listed
+  cases g <;> cases value <;> rfl
+
+private theorem originalFeasible : constrained.Admissible original := by
+  refine ⟨originalSupport, ?_⟩
+  intro row listed
+  change row ∈ [zeroFixed] at listed
+  obtain rfl := List.mem_singleton.mp listed
+  unfold MomentInterval.LawHolds
+  decide +kernel
+
+/-- In the reduced problem the occupied orbit is a point law, but its
+physical multiplicity supplies one bit to the original objective. -/
+example : ExactLog.Equiv (orbitQuotient.entropyObjective (orbitQuotient.compress original)) (bits 1) := by
+  decide +kernel
+
+/-- The forced-zero fixed state survives both exact feasible transfers. -/
+example : constrained.Admissible (orbitQuotient.lift (orbitQuotient.compress original)) :=
+  orbitQuotient.lift_admissible constrained grid_complete invariantRows _
+    (orbitQuotient.compress_admissible constrained invariantRows original originalFeasible)
 
 end Thesis.Examples.SymmetryEntropy
