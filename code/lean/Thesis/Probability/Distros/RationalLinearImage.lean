@@ -58,8 +58,8 @@ theorem imageRows_sound (source : List (Inequality n)) (map : Fin m → Fin n �
     funext i
     simp only [whole, Fin.addCases_right]
   have holds := (imageSystem_iff source map whole).mpr (by
-    rw [left, right]
-    exact ⟨fits, image⟩)
+    rw [right]
+    exact ⟨fits, fun i => (congrFun left i).symm ▸ image i⟩)
   rw [← left]
   exact projectPrefix_sound m n (imageSystem source map) whole holds
 
