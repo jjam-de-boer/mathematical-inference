@@ -181,7 +181,7 @@ class MonitorTests(unittest.TestCase):
 
 
 class FinalGateTests(unittest.TestCase):
-    def invoke(self, arguments, effect=None):
+    def invoke(self, arguments, effect=None, additional_modules=0):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve() / "project"
             (root / "tools").mkdir(parents=True)
@@ -190,7 +190,12 @@ class FinalGateTests(unittest.TestCase):
             for name in ("lakefile.toml", "lean-toolchain", "lake-manifest.json"):
                 shutil.copyfile(repository / name, root / name)
             (root / "Main.lean").write_text("import Thesis\n")
-            (root / "Thesis.lean").write_text("import Thesis.Core\n")
+            fixture_imports = []
+            for index in range(additional_modules):
+                module = f"Fixture{index}"
+                (root / "Thesis" / (module + ".lean")).write_text("import Std\n")
+                fixture_imports.append(f"import Thesis.{module}\n")
+            (root / "Thesis.lean").write_text("import Thesis.Core\n" + "".join(fixture_imports))
             (root / "Thesis/Core.lean").write_text("import Std\n")
             (root / "Thesis/AxiomAudit.lean").write_text("import Thesis\n")
             home = root / "home"
@@ -244,6 +249,31 @@ class FinalGateTests(unittest.TestCase):
         result, calls, _ = self.invoke(["--check", "--phase", "lean"], only_chunk_is_stale)
         self.assertEqual(result, 0)
         self.assertEqual(len(calls), 5)
+
+    def test_partly_stale_chunk_reuses_fresh_subgroups_and_rebuilds_only_stale_module(self):
+        stale = "+Thesis.Fixture0:olean"
+        stale_closure = {stale, "+Thesis:olean", "+Main:olean", "+Thesis.AxiomAudit:olean"}
+        cached = "+Thesis.Fixture15:olean"
+        rebuilt = False
+
+        def lake(command, *_):
+            nonlocal rebuilt
+            targets = [arg for arg in command if arg.startswith("+")]
+            if "--no-build" not in command:
+                self.assertEqual(targets, [stale])
+                rebuilt = True
+            return {"exit": 3 if not rebuilt and stale_closure.intersection(targets) else 0,
+                    "seconds": 0.1, "group_rss_mib": 1.0}
+
+        result, calls, output = self.invoke(["--check", "--phase", "lean"], lake,
+                                            additional_modules=20)
+        self.assertEqual(result, 0)
+        commands = [call.args[0] for call in calls]
+        self.assertEqual(sum("--no-build" not in command for command in commands), 1)
+        self.assertTrue(any(cached in command and sum(arg.startswith("+") for arg in command) == 10
+                            for command in commands))
+        self.assertFalse(any(command[-2:] == ["build", cached] for command in commands))
+        self.assertIn("full build and audit NOT established", output)
 
     def test_compilation_after_stale_chunk_selects_only_one_module(self):
         def stale(command, *_):
