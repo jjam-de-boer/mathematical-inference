@@ -156,18 +156,27 @@ theorem dot_sub_right {columns : Nat} (row first second : Vector columns) :
     dot row (fun index => first index - second index) = dot row first - dot row second := by
   rw [dot_comm row, dot_sub_left, dot_comm first row, dot_comm second row]
 
+/-- The affine update has an exact signed response even for an objective
+which does not vanish along the direction. -/
+theorem updated_dot_eq {rows columns : Nat} {matrix : Matrix rows columns}
+    (movement : Direction matrix) (weights : Weights columns) (row : Vector columns) :
+    dot row (fun index => (updated movement weights index : Int)) =
+      movement.vector (chosen movement weights).val * dot row (fun index => (weights index : Int)) -
+        (weights (chosen movement weights).val : Int) * dot row movement.vector := by
+  have values : (fun index => (updated movement weights index : Int)) =
+      (fun index => movement.vector (chosen movement weights).val * (weights index : Int) -
+        (weights (chosen movement weights).val : Int) * movement.vector index) :=
+    funext (updated_cast movement weights)
+  rw [values, dot_sub_right, dot_scale_right, dot_scale_right]
+
 /-- Every annihilated moment scales by precisely the same positive
-coefficient.  Normalization is one such moment, not an extra assumption. -/
+coefficient. Normalization is one such moment. -/
 theorem updated_dot {rows columns : Nat} {matrix : Matrix rows columns}
     (movement : Direction matrix) (weights : Weights columns) (row : Vector columns)
     (annihilated : dot row movement.vector = 0) :
     dot row (fun index => (updated movement weights index : Int)) =
       movement.vector (chosen movement weights).val * dot row (fun index => (weights index : Int)) := by
-  have values : (fun index => (updated movement weights index : Int)) =
-      (fun index => movement.vector (chosen movement weights).val * (weights index : Int) -
-        (weights (chosen movement weights).val : Int) * movement.vector index) :=
-    funext (updated_cast movement weights)
-  rw [values, dot_sub_right, dot_scale_right, dot_scale_right, annihilated, Int.mul_zero, Int.sub_zero]
+  rw [updated_dot_eq, annihilated, Int.mul_zero, Int.sub_zero]
 
 theorem updated_moments {rows columns : Nat} {matrix : Matrix rows columns}
     (movement : Direction matrix) (weights : Weights columns) (row : Fin rows) :
@@ -209,7 +218,7 @@ private theorem filter_length_le (values : List α) (predicate : α → Bool) :
 
 /-- A direct finite-list proof avoids classical empty-filter equivalences.
 One rejected listed coordinate suffices for strict length decrease. -/
-private theorem filter_length_lt_of_rejected (values : List α) (predicate : α → Bool) :
+theorem filter_length_lt_of_rejected (values : List α) (predicate : α → Bool) :
     forall rejected, rejected ∈ values → predicate rejected = false →
       (values.filter predicate).length < values.length := by
   induction values with

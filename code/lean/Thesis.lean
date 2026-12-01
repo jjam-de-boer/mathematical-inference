@@ -187,6 +187,7 @@ import Thesis.Examples.CliqueRootGraph
 import Thesis.Examples.LatentRootGrouping
 import Thesis.Examples.CliqueDistrictResponse
 import Thesis.Examples.CliqueDistrictFeasibility
+import Thesis.Examples.ExactMomentSupportBounds
 import Thesis.Examples.ProjectionTemplateRepresentation
 import Thesis.Examples.SharedResponseLinearBounds
 import Thesis.Examples.SharedResponseSupport
