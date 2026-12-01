@@ -1,5 +1,5 @@
 import Thesis.CausalTransport.HedgeConditionalLatentCollider
-import Thesis.CausalTransport.ConditionalFailurePaths
+import Thesis.Causality.ConditionalIdentificationKernel
 
 namespace Thesis
 namespace Causality
@@ -157,8 +157,23 @@ private theorem failureOfTest (result : IdentificationOutcome signature) (checke
 
 theorem no_exchange : conditionalExchangeStep? graph query = none := by decide +kernel
 
-theorem original_query_failed : identifyConditionalKernel graph query = .failed ⟨failureHost, failureFree⟩ :=
+/-- Check the failure coordinates for the terminal joint call. -/
+private theorem joint_numerator_failed :
+    identifyJointKernel graph query.jointNumerator = .failed ⟨failureHost, failureFree⟩ :=
   failureOfTest _ (by decide +kernel)
+
+/-- A terminal conditional call keeps the failure of its joint numerator.
+Prove the branch equation for a generic query so applying it here uses
+only the two checked engine results. -/
+private theorem failureOfNoExchange (graph : ObservedGraph S)
+    (query : ConditionalKernelQuery S) {fail : IdentificationFail S}
+    (noExchange : conditionalExchangeStep? graph query = none)
+    (jointFailed : identifyJointKernel graph query.jointNumerator = .failed fail) :
+    identifyConditionalKernel graph query = .failed fail := by
+  simp only [identifyConditionalKernel, identifyConditionalKernelFuel, noExchange, jointFailed]
+
+theorem original_query_failed : identifyConditionalKernel graph query = .failed ⟨failureHost, failureFree⟩ :=
+  failureOfNoExchange graph query no_exchange joint_numerator_failed
 
 /-! ## Actual positive SCMs and full original-query separation -/
 
