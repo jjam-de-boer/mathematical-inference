@@ -16,7 +16,8 @@ namespace Thesis.Examples.HostMacroCoverage
 
 open Probability Probability.Distros Causality FeedForwardSCM PartialAccessSCM
 open Causality.CoupledSerialHost Causality.HostMacroInstallation
-open Causality.CausalScaleSelection Causality.ExactExperimentLedger Causality.CausalAbstraction
+open Causality.CausalScaleSelection Causality.ExactExperimentLedger
+open Causality.CausalAbstractionSynthesis (Aggregation interventionDecidableEq)
 open Thesis.Examples.CoupledReplacement (serialFace agreement readFirst)
 open Thesis.Examples.PartialAccessReplacement (fairBit component)
 
@@ -25,6 +26,9 @@ def fine : ObservedSignature :=
 
 def coarse : ObservedSignature :=
   signature (fun _ : Fin 1 => Bool) (fun _ => Alphabet.bool)
+
+private def firstFine : Fin fine.count := ⟨0, by decide⟩
+private def firstCoarse : Fin coarse.count := ⟨0, by decide⟩
 
 private def bitRoot (S : ObservedSignature) : LatentExtension S where
   count := 1
@@ -44,7 +48,7 @@ private def coinModel (S : ObservedSignature) (read : (i : Fin S.count) → Bool
     simpa [bitRoot, LatentExtension.rectangularEvent, FiniteProduct.rectangularEvent,
       FiniteProduct.qProduct, QProb.mul, QProb.one, QProb.Equiv] using
       (fairBit.record.map_probVal (fun bit _ => bit) ((bitRoot S).rectangularEvent events))
-  mechanism := fun child _ latents => read child (latents 0 rfl)
+  mechanism := fun child _ latents => read child (latents ⟨0, Nat.zero_lt_one⟩ rfl)
 
 def fineModel : ExactModel fine :=
   coinModel fine (fun i bit => if i.val = 0 then bit else !bit)
@@ -61,11 +65,14 @@ theorem evidence_source : evidence.Fits fineModel := by
   exact QProb.equiv_refl _
 
 def aggregation : Aggregation fine coarse where
-  cluster := fun _ => NodeSet.singleton (0 : Fin fine.count)
-  cluster_nonempty _ := ⟨0, (NodeSet.singleton_eq_true_iff _ _).mpr rfl⟩
-  cluster_disjoint first second distinct := False.elim (distinct (Subsingleton.elim first second))
-  assignmentMap state := fun _ => state 0
-  coordinate_local _ _ _ agrees := agrees 0 ((NodeSet.singleton_eq_true_iff _ _).mpr rfl)
+  cluster := fun _ => NodeSet.singleton firstFine
+  cluster_nonempty _ := ⟨firstFine, (NodeSet.singleton_eq_true_iff _ _).mpr rfl⟩
+  cluster_disjoint first second distinct := by
+    have firstIn : first.val < 1 := first.isLt
+    have secondIn : second.val < 1 := second.isLt
+    exact False.elim (distinct (Fin.ext (by omega)))
+  assignmentMap state := fun _ => state firstFine
+  coordinate_local _ _ _ agrees := agrees firstFine ((NodeSet.singleton_eq_true_iff _ _).mpr rfl)
 
 def plan (cost : Nat) : ExactExperimentLedger.Plan evidence where
   coarse := coarse
@@ -76,11 +83,11 @@ def plan (cost : Nat) : ExactExperimentLedger.Plan evidence where
   cost := cost
 
 def workload : Workload fine :=
-  ⟨[.empty fine], [.event (.intervention (.empty fine) (fun state => state 0)) .zero]⟩
+  ⟨[.empty fine], [.event (.intervention (.empty fine) (fun state => state firstFine)) .zero]⟩
 
 def baseline : Baseline Bool Bool Bool Bool Bool Bool Unit 1 1 where
   face := serialFace
-  original := Component.ofModel fineModel (fun _ => false) (fun _ => .empty fine) (fun state => state 0)
+  original := Component.ofModel fineModel (fun _ => false) (fun _ => .empty fine) (fun state => state firstFine)
   downstream := component false false
   originalUnits :=
     ⟨FiniteProduct.finiteWitness fineModel.latent.count fineModel.latent.Value fineModel.latent.valueEnumeration
@@ -94,7 +101,7 @@ def installed (restricted : Bool) : Installation baseline coarse where
   model := macroModel
   signal := fun _ => false
   setting := fun _ => .empty coarse
-  readout := fun state => state 0
+  readout := fun state => state firstCoarse
   Link := Bool
   links := Alphabet.bool
   oldUnit := fun bit _ => bit

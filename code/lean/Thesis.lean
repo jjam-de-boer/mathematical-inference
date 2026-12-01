@@ -17,6 +17,7 @@ import Thesis.Examples.HostSafeMacroSelection
 import Thesis.Examples.HostMacroCoverage
 import Thesis.Examples.ReplacementExperimentDesign
 import Thesis.Examples.ReplacementToleranceBoundary
+import Thesis.Examples.ReplacementBoundaryFace
 import Thesis.Examples.RationalToleranceBoundary
 import Thesis.Examples.CatalogueIIDSymmetry
 import Thesis.Examples.ModelDescriptionCost

@@ -1,16 +1,20 @@
-import Thesis.Examples.ReplacementToleranceBoundary
+import Thesis.Examples.ReplacementBoundaryFace
 
-/-! Run from the Lean project with `lake env lean --run ToleranceBoundaryBenchmark.lean`. -/
+/-! Run from the Lean project with `lake env lean --run ToleranceBoundaryBenchmark.lean`.
+Pass `face` to measure the confined-face case separately. -/
 
 open Thesis.Examples.ReplacementToleranceBoundary
+open Thesis.Examples.ReplacementBoundaryFace
 
-def main : IO Unit := do
+def main (args : List String) : IO Unit := do
   let start ← IO.monoMsNow
-  unless agreementBoundaryFastPath do
-    throw (IO.userError "Expected the prior-agreement readout to pass the boundary criterion")
-  let fastDone ← IO.monoMsNow
-  unless boundaryOnly do throw (IO.userError "Expected a safe region confined to the boundary")
-  unless boundaryFallbackDecides do throw (IO.userError "Expected the complete fallback to decide")
-  let fallbackDone ← IO.monoMsNow
-  IO.println s!"Single agreement readout passes the boundary criterion in {fastDone - start} ms"
-  IO.println s!"Boundary-only classification and complete fallback take {fallbackDone - fastDone} ms"
+  if args == ["face"] then
+    unless boundaryOnly do throw (IO.userError "Expected a safe region confined to the boundary")
+    unless boundaryFallbackDecides do throw (IO.userError "Expected the complete fallback to decide")
+    let finished ← IO.monoMsNow
+    IO.println s!"Boundary-only classification and complete fallback take {finished - start} ms"
+  else
+    unless agreementBoundaryFastPath do
+      throw (IO.userError "Expected the prior-agreement readout to pass the boundary criterion")
+    let finished ← IO.monoMsNow
+    IO.println s!"Single agreement readout passes the boundary criterion in {finished - start} ms"

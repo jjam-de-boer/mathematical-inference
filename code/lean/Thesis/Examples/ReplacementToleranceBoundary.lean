@@ -1,11 +1,11 @@
 import Thesis.Examples.ReplacementExperimentDesign
 
 /-!
-# Single-readout and boundary-only replacement decisions
+# Replacement decisions from a single agreement readout
 
-Prior agreement already determines the fair-bit verdict. With a marked
-replacement, the zero-tolerance safe region is confined to the boundary
-of the compatible couplings, so the complete two-population check applies.
+Prior agreement already determines the fair-bit verdict. A check on the
+native boundary path exercises a readout that is coarser than the full
+response cell.
 -/
 
 namespace Thesis.Examples.ReplacementToleranceBoundary
@@ -66,37 +66,5 @@ def agreementDecides : Bool :=
   | _ => false
 
 #guard agreementDecides
-
-/-- After replacement the new component visibly marks itself, but still
-outputs the same bit as the original. The marked agreement risk changes
-from zero to prior agreement. At tolerance zero, only the anticorrelated
-boundary can be safe. -/
-def markedSetup : Setup Bool Bool Bool Bool Bool Bool Unit :=
-  { setup with
-    replacement := { Thesis.Examples.PartialAccessReplacement.component false false with
-      signal := fun _ => true } }
-
-def markedLedger : Ledger markedSetup 1 1 := ⟨[], by decide⟩
-
-def markedAgreement : Test Bool Bool Bool Bool Bool Bool Unit 1 1 :=
-  { agreement with test := fun marked _ _ left right => marked && (left 0 == right 0) }
-
-def boundaryOnly : Bool :=
-  match checkDesign markedLedger .zero [markedAgreement] [] with
-  | .ambiguous witness =>
-    let problem : PairProblem markedLedger := ⟨.zero, [markedAgreement], [priorAgreement]⟩
-    match problem.checkNativeBoundaries witness.safeHost witness.safeFits witness.safe with
-    | .noInterior _ => true
-    | _ => false
-  | _ => false
-
-#guard boundaryOnly
-
-def boundaryFallbackDecides : Bool :=
-  match checkDesign markedLedger .zero [markedAgreement] [priorAgreement] with
-  | .settles .. => true
-  | _ => false
-
-#guard boundaryFallbackDecides
 
 end Thesis.Examples.ReplacementToleranceBoundary

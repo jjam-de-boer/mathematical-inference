@@ -17,8 +17,10 @@ open SignedRatio
 
 private def imageSystem (source : List (Inequality n)) (map : Fin m → Fin n → Int) :
     List (Inequality (m + n)) :=
-  source.map (Inequality.rightBlock m) ++
-    (List.finRange m).flatMap (fun i => blockEqualityRows (fun j => if j = i then 1 else 0) (map i))
+  -- Try the graph equations before the other equalities when choosing
+  -- pivots. A single-source target can then substitute its source directly.
+  (List.finRange m).flatMap (fun i => blockEqualityRows (fun j => if j = i then 1 else 0) (map i)) ++
+    source.map (Inequality.rightBlock m)
 
 private theorem imageSystem_iff (source : List (Inequality n)) (map : Fin m → Fin n → Int)
     (whole : Fin (m + n) → SignedRatio) :
@@ -33,15 +35,15 @@ private theorem imageSystem_iff (source : List (Inequality n)) (map : Fin m → 
   constructor
   · intro rows
     exact ⟨fun row listed => (row.rightBlock_iff m whole).mp
-      (rows _ (List.mem_append_left _ (List.mem_map_of_mem listed))),
-      fun i => (equality i).mp (fun row listed => rows row (List.mem_append_right _
+      (rows _ (List.mem_append_right _ (List.mem_map_of_mem listed))),
+      fun i => (equality i).mp (fun row listed => rows row (List.mem_append_left _
         (List.mem_flatMap.mpr ⟨i, List.mem_finRange i, listed⟩)))⟩
   · rintro ⟨fits, agrees⟩ row listed
-    rcases List.mem_append.mp listed with inSource | inGraph
-    · obtain ⟨original, member, rfl⟩ := List.mem_map.mp inSource
-      exact (original.rightBlock_iff m whole).mpr (fits original member)
+    rcases List.mem_append.mp listed with inGraph | inSource
     · obtain ⟨i, _, member⟩ := List.mem_flatMap.mp inGraph
       exact (equality i).mpr (agrees i) row member
+    · obtain ⟨original, member, rfl⟩ := List.mem_map.mp inSource
+      exact (original.rightBlock_iff m whole).mpr (fits original member)
 
 def imageRows (source : List (Inequality n)) (map : Fin m → Fin n → Int) : List (Inequality m) :=
   projectPrefix m n (imageSystem source map)
@@ -95,28 +97,40 @@ private theorem strict_reflected_iff (row : Inequality n) (point : Fin n → Sig
   exact not_congr ((le_congr (equiv_refl _) (dot_neg_coefficients n row.coefficients point)).trans
     (neg_le_neg_iff _ _))
 
+private inductive RowImplication (inner : List (Inequality n)) (row : Inequality n) where
+  | follows (proof : ∀ values, Satisfies inner values → row.Holds values)
+  | fails (values : Fin n → SignedRatio) (fits : Satisfies inner values) (violates : ¬ row.Holds values)
+
+private def checkImplication (inner : List (Inequality n)) (row : Inequality n) : RowImplication inner row :=
+  if immediate : ∃ known ∈ inner, Dominates known row then
+    .follows (fun values fits => by
+      obtain ⟨known, listed, tighter⟩ := immediate
+      exact holds_of_dominates tighter (fits known listed))
+  else
+    match checkStrict inner [reflected row] with
+    | .feasible values fits strict =>
+      .fails values fits ((strict_reflected_iff row values).mp (strict _ (List.mem_cons_self ..)))
+    | .excluded noViolation => .follows (fun values fits => by
+      by_cases holds : row.Holds values
+      · exact holds
+      · exact False.elim (noViolation ⟨values, fits, fun candidate member =>
+          List.mem_singleton.mp member ▸ (strict_reflected_iff row values).mpr holds⟩))
+
 /-- Test containment row by row. A failed bound is a strict violation of
 an outer row. Strict feasibility returns an actual rational point of the
 inner polyhedron, even when the violation can be arbitrarily small. -/
 def checkContainment (inner : List (Inequality n)) : (outer : List (Inequality n)) → ContainmentCheck inner outer
   | [] => .included (fun _ _ _ member => False.elim (List.not_mem_nil member))
   | row :: rest =>
-    match checkStrict inner [reflected row] with
-    | .feasible values fits strict =>
-      .excluded values fits row (List.mem_cons_self ..)
-        ((strict_reflected_iff row values).mp (strict _ (List.mem_cons_self ..)))
-    | .excluded noViolation =>
+    match checkImplication inner row with
+    | .fails values fits violates => .excluded values fits row (List.mem_cons_self ..) violates
+    | .follows holds =>
       match checkContainment inner rest with
       | .excluded values fits obstruction member fails =>
         .excluded values fits obstruction (List.mem_cons_of_mem _ member) fails
       | .included remaining => .included (by
           intro values fits required listed
-          rcases List.mem_cons.mp listed with atHead | tail
-          · subst required
-            by_cases holds : row.Holds values
-            · exact holds
-            · exact False.elim (noViolation ⟨values, fits, fun candidate member =>
-                List.mem_singleton.mp member ▸ (strict_reflected_iff row values).mpr holds⟩)
-          · exact remaining values fits required tail)
+          exact (List.mem_cons.mp listed).elim (fun equal => equal ▸ holds values fits)
+            (remaining values fits required))
 
 end Thesis.Probability.Distros.RationalLinear

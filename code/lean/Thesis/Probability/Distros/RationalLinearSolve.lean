@@ -35,7 +35,8 @@ structure PrunedRows (original : List (Inequality variables)) where
 private def CoefficientZero (row : Inequality variables) : Prop :=
   ∀ i, row.coefficients i = 0
 
-private def Dominates (other row : Inequality variables) : Prop :=
+/-- Exact comparison of two bounds with the same coefficient vector. -/
+def Dominates (other row : Inequality variables) : Prop :=
   (∀ i, other.coefficients i = row.coefficients i) ∧ SignedRatio.LE other.bound row.bound
 
 private instance (row : Inequality variables) : Decidable (CoefficientZero row) := by
@@ -53,7 +54,7 @@ private theorem holds_of_zero_coefficients (row : Inequality variables) (zero : 
   rw [funext zero]
   exact (SignedRatio.le_congr (dot_zero variables values) (SignedRatio.equiv_refl _)).mpr nonnegative
 
-private theorem holds_of_dominates {other row : Inequality variables} (tighter : Dominates other row)
+theorem holds_of_dominates {other row : Inequality variables} (tighter : Dominates other row)
     {values : Fin variables → SignedRatio} (holds : other.Holds values) : row.Holds values := by
   unfold Inequality.Holds at holds ⊢
   rw [← funext tighter.1]
