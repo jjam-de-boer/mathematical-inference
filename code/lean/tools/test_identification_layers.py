@@ -35,30 +35,41 @@ class IdentificationLayerTests(unittest.TestCase):
                 self.assertNotIn("Thesis.CausalTransport.Completeness", dependencies)
                 self.assertFalse(any(name.startswith("Thesis.Causality.Legacy.") for name in dependencies))
 
-    def test_soundness_extraction_keeps_a_one_way_import_chain(self):
+    def test_soundness_rules_share_product_laws_without_importing_one_another(self):
         prefix = "Thesis.CausalTransport."
-        for client, dependency in (("Soundness", "SoundnessRules"),
-                                   ("SoundnessRules", "SoundnessRegions"),
-                                   ("SoundnessRegions", "SoundnessFoundations")):
-            self.assertEqual(self.graph[prefix + client], [prefix + dependency])
-            self.assertNotIn(prefix + client, reachable(self.graph, prefix + dependency))
+        foundations = prefix + "SoundnessFoundations"
+        regions = prefix + "SoundnessRegions"
+        facade = prefix + "SoundnessRules"
+        product = facade + ".Product"
+        rules = {facade + ".Rule" + str(number) for number in (1, 2, 3)}
+        assembly = prefix + "Soundness"
 
-    def test_soundness_private_helpers_do_not_cross_extracted_layers(self):
-        root = Path(__file__).resolve().parents[1] / "Thesis/CausalTransport"
-        sources = {name: (root / (name + ".lean")).read_text() for name in
-                   ("Soundness", "SoundnessFoundations", "SoundnessRegions", "SoundnessRules")}
-        groups = {
-            "SoundnessFoundations": ("factorizationAssignmentDecidableEq", "factorizationAssignments",
-                "assignmentEvents", "rectangular_assignmentEvents", "unionList_event_true_of_mem",
-                "exists_event_of_unionList_true"),
-            "SoundnessRules": ("bool_and_four_pairs", "bool_and_mid_swap", "bool_and_rot_left"),
-        }
-        for owner, names in groups.items():
-            for name in names:
-                self.assertIn(name, sources[owner])
-                for module, source in sources.items():
-                    if module != owner:
-                        self.assertNotIn(name, source, (name, owner, module))
+        # Check reachability so a small helper between layers need not change
+        # this test. Each rule remains usable without the other rule proofs.
+        lower = {foundations, regions, product}
+        self.assertIn(foundations, reachable(self.graph, regions))
+        self.assertTrue({foundations, regions} <= reachable(self.graph, product))
+        self.assertTrue(lower | rules <= reachable(self.graph, facade))
+        self.assertIn(facade, reachable(self.graph, assembly))
+        self.assertFalse(reachable(self.graph, foundations) & {regions, product})
+        self.assertNotIn(product, reachable(self.graph, regions))
+        for module in lower | rules:
+            with self.subTest(module=module):
+                dependencies = reachable(self.graph, module)
+                self.assertFalse(dependencies & {facade, assembly})
+                self.assertFalse(dependencies & (rules - {module}))
+                if module in rules:
+                    self.assertIn(product, dependencies)
+
+    def test_countermodel_marginals_do_not_require_the_do_calculus_rules(self):
+        prefix = "Thesis.CausalTransport."
+        for module in ("ConditionalMarginalization", "HedgePositive"):
+            with self.subTest(module=module):
+                dependencies = reachable(self.graph, prefix + module)
+                self.assertIn(prefix + "SoundnessFoundations", dependencies)
+                self.assertFalse(any(name == prefix + "Soundness" or
+                                     name.startswith(prefix + "SoundnessRules")
+                                     for name in dependencies))
 
     def test_current_completeness_uses_the_current_engine_not_legacy_traces(self):
         for local in ("KernelSuccessCompilation", "KernelFailureExtraction",

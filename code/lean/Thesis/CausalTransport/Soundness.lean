@@ -47,12 +47,11 @@ residual graph premise.
 /-!
 # Public soundness assembly and compilation boundary
 
-SoundnessFoundations, SoundnessRegions and SoundnessRules retain the original
-constructive derivations in smaller compilation units. This module re-exports
-their existing public names and keeps the published assemblers. The extraction
-changes neither theorem statements nor proof bodies; the three independent
-product lemmas simply live alongside their private finite-list helpers.
-Kernel checking and the transitive axiom audit remain the gates.
+`SoundnessFoundations` establishes independence of the latent product law.
+`SoundnessRegions` relates graph regions to the latent coordinates on which
+the kernel events depend. `SoundnessRules` re-exports the shared probability
+identities and the separate witness constructions for each rule. This module
+combines those witnesses into the published soundness and compilation results.
 -/
 
 
