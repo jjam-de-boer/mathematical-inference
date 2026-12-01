@@ -1,5 +1,35 @@
 # Lean project instructions
 
+## Working rules and publish checks
+
+**Every applied edit to this file requires prior explicit user approval.**
+Show the exact proposed changes in chat and wait for approval before
+applying them. This applies to all sections. Approval of a task does not
+constitute approval of future edits to this file. Distinguish proposed
+changes from approved changes.
+
+- Only `propext` and `Quot.sound` are permitted transitive kernel axioms.
+  No choice, general propositional excluded middle, `sorryAx`,
+  `Lean.ofReduceBool` or additional assumed axiom. Supplied finite
+  decidability and Boolean/Nat case analysis are allowed.
+
+Use the toolchain pinned by `code/lean/lean-toolchain`. Run these checks
+from the repository root before publishing Lean changes:
+
+```sh
+python3 -B -m unittest discover -s code/lean/tools -p 'test_*.py'
+cd code/lean
+export LEAN_NUM_THREADS=1
+lake build
+lake build Thesis.AxiomAudit
+```
+
+Keep Python checks for build-tool behavior, audit coverage and meaningful
+dependency boundaries. Keep mathematical statements and numerical
+regressions checked in Lean. Use exact source snapshots only when the
+historical text itself is the regression fixture. Compilation and Python
+tests do not replace the kernel axiom audit.
+
 ## Scope and main results
 
 This Lean 4 library is a constructive (Martin-Löf type theory) finitary
@@ -194,10 +224,12 @@ The main implemented results are:
   equivalence and does not recover a unique DAG.
 - Public finished modes are an SCM plus current belief. Compact `do` (the
   workspace intervention field) and the modal stack live only on workspace
-  records. Population query adapters read the generative prior and retain
-  certificates indexed by the declared projected graph class. Supplied
-  replacements and bounds cover every supported query in that class.
-  Guarded identification retains its printed formula's local support.
+  records. Population query adapters read the generative prior. Guarded ID
+  and IDC certificates use the declared projected graph class and the
+  printed formula's local support. Conditional answers also require the
+  original causal conditioner's support. Where an adapter accepts a supplied
+  replacement formula or bound, the certificate must apply to the specific
+  query, model and reference within its own class and application domain.
   Any current belief has a
   shared-response SCM preserving every hard-intervention event law,
   with a complete bidirected projection. The representation also preserves
@@ -352,12 +384,6 @@ alone, without the Lean facades, the thesis text, or extra Markdown.
 When a name is required, gloss it in the same bullet (what it is, and
 what it is not). Do not add a glossary, a diary, or a second brief.
 
-**Every applied edit to this file requires prior explicit user approval.**
-Show the exact proposed changes in chat and wait for approval before
-applying them. This applies to all sections. Approval of a task does not
-constitute approval of future edits to this file. Distinguish proposed
-changes from approved changes.
-
 **Before treating landed work as done** (including marking a `/goal`
 complete), either show a short proposed diff for this file, or state
 `No AGENTS.md change.` Do not treat the work as done until that proposal
@@ -379,10 +405,6 @@ agents and quote the approved change.
 
 ## Mathematical and working principles
 
-- Only `propext` and `Quot.sound` are permitted transitive kernel axioms.
-  No choice, general propositional excluded middle, `sorryAx`,
-  `Lean.ofReduceBool` or additional assumed axiom. Supplied finite
-  decidability and Boolean/Nat case analysis are allowed.
 - Preserve the main results and their meaning, not every historical proof
   script or helper. Prefer shorter, clearer proofs when they establish the
   same result. Obsolete proofs may be removed after checking retained
@@ -564,27 +586,9 @@ consolidate overlaps, and request approval before changing this section.
   proved rational feasibility/uniqueness procedure or an impossibility reduction
   for the stated causal model class.
 
-## Builds and checks
+## Local build options
 
-Use the installed toolchain pinned by `code/lean/lean-toolchain`. From the
-repository root, run the helper tests:
-
-```sh
-python3 -B -m unittest discover -s code/lean/tools -p 'test_*.py'
-```
-
-These Python tests do not run Lean. Update them only with the matching source
-or helper change; they are not a proof or axiom gate.
-
-Ordinary native builds need no Python wrapper. **Mandatory publish** is
-those tests plus two sequential Lake commands:
-
-```sh
-cd code/lean
-export LEAN_NUM_THREADS=1
-lake build
-lake build Thesis.AxiomAudit
-```
+Ordinary native builds need no Python wrapper.
 
 `lake build` compiles the ordinary library (`Thesis`, `Main`, and the
 rest of the default Lake target). `Thesis.AxiomAudit` is the collection
@@ -616,7 +620,6 @@ Run one compiler family at a time. Use the existing resource limits; ask before
 raising them, clearing shared caches or stopping another agent's build. The
 monitored route adds memory/time safeguards that ordinary Lake does not.
 
-Check affected modules first. Before publishing Lean changes, run the helper
-tests, `lake build`, and `lake build Thesis.AxiomAudit` for the exact
-checkpoint. Compilation alone does not establish the axiom policy. Inspect
-the final diff and preserve concurrent work when committing or pushing.
+Check affected modules first. Run the publish checks for the exact revision,
+inspect the final diff, and preserve concurrent work when committing or
+pushing.

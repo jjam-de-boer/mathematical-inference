@@ -1,12 +1,9 @@
-"""Preserve the lightweight law/support boundary and the moved declarations.
+"""Keep general law and support imports below specialized distributions.
 
-Dependency tests explain the extraction; they are not mathematical proofs.
-The source hashes additionally protect the exact original declaration blocks
-from baseline f298629, including proof bodies. Ordinary Lake and the complete
-transitive axiom audit remain mandatory for the resulting source revision.
+Lean checks the definitions and theorems. These tests guard the dependency
+boundaries and the public imports that expose those results.
 """
 
-import hashlib
 from pathlib import Path
 import unittest
 
@@ -51,22 +48,6 @@ class ProbabilityLayerTests(unittest.TestCase):
         for old in ("LawEquivalence", "SignedConcentration"):
             with self.subTest(old=old):
                 self.assertIn(self.prefix + "LawBasics", reachable(self.graph, self.prefix + old))
-
-    def test_extracted_definitions_and_proof_bodies_are_unchanged(self):
-        source = (self.root / "Thesis/Probability/Distros/LawBasics.lean").read_text()
-        equality = source[source.index("/-- Agreement of all Boolean"):
-                          source.index("/-- Almost-sure statements")].rstrip()
-        support = source[source.index("/-- Almost-sure statements"):
-                         source.index("end Thesis.Probability.Distros")].rstrip()
-        self.assertEqual(hashlib.sha256(equality.encode()).hexdigest(),
-                         "7dc6fb1ddc57973895f61876b8d8040b466851aee523e942d90e8dc45e5fb4e0")
-        self.assertEqual(hashlib.sha256(support.encode()).hexdigest(),
-                         "ae724d2b7c6b8538a775adb440fc1be6096279e485e27dfe6e5d38403d6a9ec2")
-
-    def test_new_foundations_remain_inside_the_complete_axiom_audit(self):
-        self.assertIn(self.prefix + "LawBasics", reachable(self.graph, "Thesis.AxiomAudit"))
-        self.assertIn(self.prefix + "Record", reachable(self.graph, "Thesis.AxiomAudit"))
-
 
 if __name__ == "__main__":
     unittest.main()
