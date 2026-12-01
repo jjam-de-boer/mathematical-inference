@@ -50,11 +50,18 @@ theorem imageRows_sound (source : List (Inequality n)) (map : Fin m → Fin n �
     (target : Fin m → SignedRatio) (values : Fin n → SignedRatio)
     (fits : Satisfies source values) (image : ∀ i, Equiv (target i) (dot n (map i) values)) :
     Satisfies (imageRows source map) target := by
-  have holds : Satisfies (imageSystem source map) (Fin.addCases target values) :=
-    (imageSystem_iff source map _).mpr (by simpa only [Fin.addCases_left, Fin.addCases_right] using And.intro fits image)
-  have projected := projectPrefix_sound m n (imageSystem source map) (Fin.addCases target values) holds
-  exact (show (fun i : Fin m => (Fin.addCases target values) (i.castAdd n)) = target from
-    funext (fun i => Fin.addCases_left i)) ▸ projected
+  let whole : Fin (m + n) → SignedRatio := Fin.addCases target values
+  have left : (fun i : Fin m => whole (i.castAdd n)) = target := by
+    funext i
+    simp only [whole, Fin.addCases_left]
+  have right : (fun i : Fin n => whole (i.natAdd m)) = values := by
+    funext i
+    simp only [whole, Fin.addCases_right]
+  have holds := (imageSystem_iff source map whole).mpr (by
+    rw [left, right]
+    exact ⟨fits, image⟩)
+  rw [← left]
+  exact projectPrefix_sound m n (imageSystem source map) whole holds
 
 /-- Lift any target point in the exact image to a source point. Coordinate
 matching uses rational equivalence, so the two displayed fractions may
