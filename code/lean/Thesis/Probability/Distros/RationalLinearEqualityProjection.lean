@@ -99,14 +99,16 @@ private theorem fixedProjection_restores (rows : List (Inequality (n + 1))) (p :
     exact (row.holds_upper_iff values last positive).mpr
       ((le_congr (p.endpoints values) (equiv_refl _)).mp constrain)
   · by_cases negative : row.pivot < 0
-    · exact (row.holds_lower_iff values last negative).mpr
-        ((combine_holds_iff p.upper row values p.positive negative).mp
-          (fits _ (List.mem_append_left _ (List.mem_append_right _
-            (List.mem_map_of_mem (List.mem_filter.mpr ⟨member, decide_eq_true negative⟩))))))
+    · have kept : combine p.upper row ∈ fixedProjection rows p :=
+        List.mem_append_left _ (List.mem_append_right _
+          (List.mem_map_of_mem (List.mem_filter.mpr ⟨member, decide_eq_true negative⟩)))
+      exact (row.holds_lower_iff values last negative).mpr
+        ((combine_holds_iff p.upper row values p.positive negative).mp (fits _ kept))
     · have zero : row.pivot = 0 := by omega
-      exact (row.holds_zero_iff values last zero).mpr
-        (fits _ (List.mem_append_left _ (List.mem_append_left _
-          (List.mem_map_of_mem (List.mem_filter.mpr ⟨member, decide_eq_true zero⟩))))))
+      have kept : row.trim ∈ fixedProjection rows p :=
+        List.mem_append_left _ (List.mem_append_left _
+          (List.mem_map_of_mem (List.mem_filter.mpr ⟨member, decide_eq_true zero⟩)))
+      exact (row.holds_zero_iff values last zero).mpr (fits _ kept)
 
 /-- Use only the pairs with the fixed upper or lower endpoint when
 an equality pivot is available. The general Fourier–Motzkin projection
