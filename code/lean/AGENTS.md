@@ -164,10 +164,17 @@ The main implemented results are:
   Host-safe selection ranks supplied executable installations by cost.
   Every admissible original joint law must extend to an installed law,
   and all admitted installed laws must pass the declared host tests.
+  Exact projection of the installed response-law constraints decides
+  coverage. It either lifts every compatible original law or returns
+  an original population whose full joint law has no extension.
   For a fixed installation, minimum-cost experiment design separates
   compatible populations with opposite tolerance decisions. A failed
   design returns two such populations with identical proposed readings.
   Each compatible exact result of a deciding design determines the decision.
+  When safety meets the relative interior of the compatible laws, a
+  design decides exactly when its readings identify every risk change
+  tight at a safe relative-interior law. The complete two-population
+  check also handles safety confined to a proper face.
   These results do not establish a general renormalization-group flow or
   a physical length scale.
 - Three nested support-aware relations on finite SCMs. Observational
