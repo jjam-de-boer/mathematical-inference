@@ -1,4 +1,4 @@
-import Thesis.Probability.Distros.RationalToleranceBoundary
+import Thesis.Probability.Distros.RationalToleranceBoundarySearch
 
 /-!
 # Two risk changes, only one of which can change the verdict
@@ -92,5 +92,22 @@ theorem readingFirstLeavesSecondUndetermined :
   have equal := List.mem_singleton.mp listed
   subst read
   decide +kernel
+
+/-- The executable check verifies the same distinction. The second row
+needs a checked inactivity certificate because the single reading does
+not determine its value. -/
+def readingFirstCheck : Bool :=
+  match checkBoundaries baseline safety [first] center centerInterior.1 (by decide +kernel) with
+  | .decides _ => true
+  | _ => false
+
+#guard readingFirstCheck
+
+def noReadingCheck : Bool :=
+  match checkBoundaries baseline safety [] center centerInterior.1 (by decide +kernel) with
+  | .ambiguous _ => true
+  | _ => false
+
+#guard noReadingCheck
 
 end Thesis.Examples.RationalToleranceBoundary

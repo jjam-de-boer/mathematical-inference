@@ -1,0 +1,128 @@
+import Thesis.Probability.Distros.RationalLinearSolve
+
+/-!
+# Exact elimination at an equality pivot
+
+Opposing rows with opposite bounds fix the eliminated coordinate to
+one value. Pair every upper row with the fixed lower row and every lower
+row with the fixed upper row. These pairs and unchanged zero-pivot rows
+form a literal subsystem of the full projection. A satisfying assignment
+extends at the fixed coordinate, which restores all omitted pairs.
+-/
+
+namespace Thesis.Probability.Distros.RationalLinear
+
+open SignedRatio
+
+private def Opposite (upper lower : Inequality (n + 1)) : Prop :=
+  (∀ i, lower.coefficients i = -upper.coefficients i) ∧ Equiv lower.bound (neg upper.bound)
+
+private instance (upper lower : Inequality (n + 1)) : Decidable (Opposite upper lower) := by
+  unfold Opposite
+  infer_instance
+
+private structure Pivot (rows : List (Inequality (n + 1))) where
+  upper : Inequality (n + 1)
+  lower : Inequality (n + 1)
+  upperListed : upper ∈ rows
+  lowerListed : lower ∈ rows
+  positive : 0 < upper.pivot
+  opposite : Opposite upper lower
+
+private def findLower (rows : List (Inequality (n + 1))) (upper : {row // row ∈ rows})
+    (positive : 0 < upper.val.pivot) : Option (Pivot rows) := by
+  cases found : rows.attach.find? (fun lower => decide (Opposite upper.val lower.val)) with
+  | none => exact none
+  | some lower =>
+    exact some ⟨upper.val, lower.val, upper.property, lower.property, positive,
+      of_decide_eq_true (List.find?_some (p := fun lower : {r // r ∈ rows} =>
+        decide (Opposite upper.val lower.val)) found)⟩
+
+private def findPivot (rows : List (Inequality (n + 1))) : Option (Pivot rows) :=
+  rows.attach.findSome? (fun upper =>
+    if positive : 0 < upper.val.pivot then findLower rows upper positive else none)
+
+private theorem Pivot.negPivot {rows : List (Inequality (n + 1))} (p : Pivot rows) :
+    -p.lower.pivot = p.upper.pivot := by
+  have equal := p.opposite.1 (Fin.last n)
+  change p.lower.pivot = -p.upper.pivot at equal
+  omega
+
+private theorem Pivot.negative {rows : List (Inequality (n + 1))} (p : Pivot rows) : p.lower.pivot < 0 := by
+  have equal := p.negPivot
+  have positive := p.positive
+  omega
+
+private theorem Pivot.endpoints {rows : List (Inequality (n + 1))} (p : Pivot rows) (values : Fin n → SignedRatio) :
+    Equiv (p.lower.lowerValue values) (p.upper.upperValue values) := by
+  have coefficients : p.lower.trim.coefficients = fun i => -p.upper.trim.coefficients i :=
+    funext (fun i => p.opposite.1 i.castSucc)
+  have oppositeDot : Equiv (dot n p.lower.trim.coefficients values)
+      (neg (dot n p.upper.trim.coefficients values)) := by
+    rw [coefficients]
+    exact dot_neg_coefficients n _ _
+  have residual : Equiv (p.lower.residual values) (neg (p.upper.residual values)) := by
+    unfold Inequality.residual sub
+    refine equiv_trans (add_congr p.opposite.2 (neg_congr oppositeDot)) ?_
+    exact equiv_symm (neg_add _ _)
+  unfold Inequality.lowerValue Inequality.upperValue
+  simp only [dif_pos p.negative, dif_pos p.positive, p.negPivot]
+  exact divideNat_congr (equiv_trans (neg_congr residual) (neg_neg _)) _ _
+
+private def fixedProjection (rows : List (Inequality (n + 1))) (p : Pivot rows) : List (Inequality n) :=
+  ((rows.filter (fun row => decide (row.pivot = 0))).map Inequality.trim ++
+    (rows.filter (fun row => decide (row.pivot < 0))).map (combine p.upper ·)) ++
+    (rows.filter (fun row => decide (0 < row.pivot))).map (fun upper => combine upper p.lower)
+
+private theorem fixedProjection_subset (rows : List (Inequality (n + 1))) (p : Pivot rows) :
+    ∀ row ∈ fixedProjection rows p, row ∈ project rows := by
+  intro row listed
+  rcases List.mem_append.mp listed with zeroOrLower | upperSide
+  · rcases List.mem_append.mp zeroOrLower with zeroSide | lowerSide
+    · exact List.mem_append_left _ zeroSide
+    · exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨p.upper,
+        List.mem_filter.mpr ⟨p.upperListed, decide_eq_true p.positive⟩, lowerSide⟩)
+  · obtain ⟨upper, member, rfl⟩ := List.mem_map.mp upperSide
+    exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨upper, member,
+      List.mem_map_of_mem (List.mem_filter.mpr ⟨p.lowerListed, decide_eq_true p.negative⟩)⟩)
+
+private theorem fixedProjection_restores (rows : List (Inequality (n + 1))) (p : Pivot rows)
+    (values : Fin n → SignedRatio) (fits : Satisfies (fixedProjection rows p) values) :
+    Satisfies (project rows) values := by
+  let last := p.upper.upperValue values
+  apply project_sound rows values last
+  intro row member
+  by_cases positive : 0 < row.pivot
+  · have constrain : LE (p.lower.lowerValue values) (row.upperValue values) :=
+      (combine_holds_iff row p.lower values positive p.negative).mp
+        (fits _ (List.mem_append_right _ (List.mem_map_of_mem (List.mem_filter.mpr ⟨member, decide_eq_true positive⟩))))
+    exact (row.holds_upper_iff values last positive).mpr
+      ((le_congr (p.endpoints values) (equiv_refl _)).mp constrain)
+  · by_cases negative : row.pivot < 0
+    · exact (row.holds_lower_iff values last negative).mpr
+        ((combine_holds_iff p.upper row values p.positive negative).mp
+          (fits _ (List.mem_append_left _ (List.mem_append_right _
+            (List.mem_map_of_mem (List.mem_filter.mpr ⟨member, decide_eq_true negative⟩))))))
+    · have zero : row.pivot = 0 := by omega
+      exact (row.holds_zero_iff values last zero).mpr
+        (fits _ (List.mem_append_left _ (List.mem_append_left _
+          (List.mem_map_of_mem (List.mem_filter.mpr ⟨member, decide_eq_true zero⟩))))))
+
+/-- Use only the pairs with the fixed upper or lower endpoint when
+an equality pivot is available. The general Fourier–Motzkin projection
+remains the complete branch for all other inputs. -/
+def restrictProjection (rows : List (Inequality (n + 1))) : PrunedRows (project rows) :=
+  match findPivot rows with
+  | none => ⟨project rows, fun _ h => h, fun _ h => h⟩
+  | some p => ⟨fixedProjection rows p, fixedProjection_subset rows p, fixedProjection_restores rows p⟩
+
+theorem restrictProjection_zero_mem (rows : List (Inequality (n + 1))) (row : Inequality (n + 1))
+    (listed : row ∈ rows) (fixed : row.pivot = 0) : row.trim ∈ (restrictProjection rows).rows := by
+  unfold restrictProjection
+  cases findPivot rows with
+  | none => exact project_zero_mem rows row listed fixed
+  | some _ =>
+    exact List.mem_append_left _ (List.mem_append_left _
+      (List.mem_map_of_mem (List.mem_filter.mpr ⟨listed, decide_eq_true fixed⟩)))
+
+end Thesis.Probability.Distros.RationalLinear

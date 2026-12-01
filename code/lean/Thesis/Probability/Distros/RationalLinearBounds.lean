@@ -1,4 +1,4 @@
-import Thesis.Probability.Distros.RationalLinearSolve
+import Thesis.Probability.Distros.RationalLinearEqualityProjection
 
 /-!
 Project a retained coordinate to exact attained rational endpoints.
@@ -27,10 +27,16 @@ private def pruneForObjective (rows : List (Inequality (n + 1))) : PrunedRows ro
     fun values valid => pruned.restores values (fun row listed =>
       valid row (List.mem_append_right _ listed))⟩
 
+private def projectForObjective (rows : List (Inequality ((n + 1) + 1))) : PrunedRows (project rows) :=
+  let restricted := restrictProjection rows
+  let shortened := pruneForObjective restricted.rows
+  ⟨shortened.rows, fun row listed => restricted.subset row (shortened.subset row listed),
+    fun values holds => restricted.restores values (shortened.restores values holds)⟩
+
 /-- Keep the first coordinate and eliminate every remaining coordinate. -/
 def projectToOne : (others : Nat) → List (Inequality (others + 1)) → List (Inequality 1)
   | 0, rows => rows
-  | others + 1, rows => projectToOne others (pruneForObjective (project rows)).rows
+  | others + 1, rows => projectToOne others (projectForObjective rows).rows
 
 def oneValues (value : SignedRatio) : Fin 1 → SignedRatio := extend (fun i => Fin.elim0 i) value
 
@@ -47,11 +53,11 @@ theorem projectToOne_sound (others : Nat) (rows : List (Inequality (others + 1))
   induction others with
   | zero => simpa only [projectToOne, oneValues_restrict] using valid
   | succ others ih =>
-      apply ih (pruneForObjective (project rows)).rows (fun i => values i.castSucc)
+      apply ih (projectForObjective rows).rows (fun i => values i.castSucc)
       have projected := project_sound rows (fun i => values i.castSucc) (values (Fin.last _))
         (by simpa only [extend_restrict] using valid)
       intro row listed
-      exact projected row ((pruneForObjective (project rows)).subset row listed)
+      exact projected row ((projectForObjective rows).subset row listed)
 
 /-- Lift a retained objective value back to a complete satisfying assignment. -/
 def liftFromOne : (others : Nat) → (rows : List (Inequality (others + 1))) →
@@ -59,7 +65,7 @@ def liftFromOne : (others : Nat) → (rows : List (Inequality (others + 1))) →
     {values : Fin (others + 1) → SignedRatio // Satisfies rows values ∧ SignedRatio.Equiv (values 0) value}
   | 0, rows, value, valid => ⟨oneValues value, valid, by rw [oneValues_zero]; exact SignedRatio.equiv_refl _⟩
   | others + 1, rows, value, valid =>
-      let retained := pruneForObjective (project rows)
+      let retained := projectForObjective rows
       let previous := liftFromOne others retained.rows value valid
       let last := lift rows previous.val (retained.restores previous.val previous.property.1)
       ⟨extend previous.val last.val, last.property, by
@@ -77,11 +83,11 @@ theorem projectToOne_headRow_mem (others : Nat) (rows : List (Inequality (others
   induction others with
   | zero => exact member
   | succ others ih =>
-      apply ih (pruneForObjective (project rows)).rows
+      apply ih (projectForObjective rows).rows
       have zero : (headRow (others + 1) coefficient bound).pivot = 0 := by
         simp only [headRow, Inequality.pivot, Fin.val_last, Nat.add_one_ne_zero, if_false]
-      have projected : headRow others coefficient bound ∈ project rows :=
-        project_zero_mem rows _ member zero
+      have projected : headRow others coefficient bound ∈ (restrictProjection rows).rows :=
+        restrictProjection_zero_mem rows _ member zero
       apply List.mem_append_left
       apply List.mem_filter.mpr
       refine ⟨projected, decide_eq_true ?_⟩
