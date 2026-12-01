@@ -76,7 +76,7 @@ jobs:
       # Thesis.AxiomAudit remains mandatory after the full build.
       - name: Build exact benchmark dependencies
         working-directory: code/lean
-        run: lake build Thesis.CausalTransport.HostSafeMacroSelection Thesis.Examples.ReplacementBoundaryFace
+        run: lake build Thesis.Examples.HostMacroCoverage Thesis.Examples.ReplacementBoundaryFace
       - name: Time the exact benchmark cases
         working-directory: code/lean
         run: |
@@ -86,4 +86,5 @@ jobs:
           done
           timeout -k 2s 30s lake env lean --run ToleranceBoundaryBenchmark.lean || status=1
           timeout -k 2s 30s lake env lean --run ToleranceBoundaryBenchmark.lean face || status=1
+          timeout -k 2s 30s lake env lean --run HostMacroCoverageBenchmark.lean || status=1
           exit "$status"
