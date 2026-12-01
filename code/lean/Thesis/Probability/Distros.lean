@@ -12,6 +12,7 @@ import Thesis.Probability.Distros.EntropyMomentConvex
 import Thesis.Probability.Distros.EntropyConcavity
 import Thesis.Probability.Distros.EntropyUniform
 import Thesis.Probability.Distros.RelativeEntropySupport
+import Thesis.Probability.Distros.Pinsker
 import Thesis.Probability.Distros.EntropyGibbsEquality
 import Thesis.Probability.Distros.EntropyGibbs
 import Thesis.Probability.Distros.Entropy

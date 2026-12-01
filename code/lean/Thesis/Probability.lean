@@ -8,6 +8,8 @@ import Thesis.Probability.FinitePhysicalDegeneracy
 import Thesis.Probability.ConstructivePotentialUniqueness
 import Thesis.Probability.FiniteStatisticalEntropy
 import Thesis.Probability.ConstructiveRealFittedGibbsCertificates
+import Thesis.Probability.ConstructiveRealExternalEntropyCertificate
+import Thesis.Probability.ExchangeableCountBinomial
 import Thesis.Probability.ConstructiveRealFaceKKT
 import Thesis.Probability.ConstructiveRealFarkas
 import Thesis.Probability.ConstructiveRealEntropyVariational
