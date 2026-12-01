@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.Soundness
+import Thesis.CausalTransport.SoundnessFoundations
 
 namespace Thesis
 namespace Causality
@@ -8,7 +8,7 @@ namespace Causality
 
 The same conditioning set and complete action set are retained when only
 some queried outcomes are read.  This is the conditional counterpart of the
-joint marginal adapter in `Soundness`, with one important support distinction:
+joint marginal adapter in `SoundnessFoundations`, with one support distinction:
 conditional `ValueEquivalent` promises agreement only on common support.
 Strict observational positivity supplies that support at all the finitely
 enumerated marginal cells of the two actual SCMs.
