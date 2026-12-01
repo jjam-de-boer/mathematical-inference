@@ -117,6 +117,8 @@ import Thesis.Probability.Distros.RationalLinearInequalities
 import Thesis.Probability.Distros.RationalLinearProjection
 import Thesis.Probability.Distros.RationalLinearSolve
 import Thesis.Probability.Distros.RationalLinearEqualityProjection
+import Thesis.Probability.Distros.RationalLinearPrefixProjection
+import Thesis.Probability.Distros.RationalLinearImage
 import Thesis.Probability.Distros.RationalRowSpan
 import Thesis.Probability.Distros.RationalLinearBounds
 import Thesis.Probability.Distros.TwoCopyLinearRows

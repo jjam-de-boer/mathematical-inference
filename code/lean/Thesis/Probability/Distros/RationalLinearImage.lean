@@ -1,0 +1,115 @@
+import Thesis.Probability.Distros.RationalLinearPrefixProjection
+import Thesis.Probability.Distros.RationalLinearStrict
+import Thesis.Probability.Distros.TwoCopyLinearRows
+
+/-!
+# Exact images and containment of rational polyhedra
+
+The retained block holds the target coordinates of an integer linear
+map. For each target coordinate, two rows equate that coordinate with
+its evaluation on the source block. Projection eliminates only the
+source block and constructive lifting recovers a full preimage.
+-/
+
+namespace Thesis.Probability.Distros.RationalLinear
+
+open SignedRatio
+
+private def imageSystem (source : List (Inequality n)) (map : Fin m → Fin n → Int) :
+    List (Inequality (m + n)) :=
+  source.map (Inequality.rightBlock m) ++
+    (List.finRange m).flatMap (fun i => blockEqualityRows (fun j => if j = i then 1 else 0) (map i))
+
+private theorem imageSystem_iff (source : List (Inequality n)) (map : Fin m → Fin n → Int)
+    (whole : Fin (m + n) → SignedRatio) :
+    Satisfies (imageSystem source map) whole ↔
+      Satisfies source (fun j => whole (j.natAdd m)) ∧
+      ∀ i, Equiv (whole (i.castAdd n)) (dot n (map i) (fun j => whole (j.natAdd m))) := by
+  have equality (i : Fin m) :=
+    (blockEqualityRows_iff (fun j => if j = i then 1 else 0) (map i) whole).trans
+      (Iff.intro
+        (fun same => equiv_trans (equiv_symm (dot_unit m i (fun j => whole (j.castAdd n)))) same)
+        (fun same => equiv_trans (dot_unit m i (fun j => whole (j.castAdd n))) same))
+  constructor
+  · intro rows
+    exact ⟨fun row listed => (row.rightBlock_iff m whole).mp
+      (rows _ (List.mem_append_left _ (List.mem_map_of_mem listed))),
+      fun i => (equality i).mp (fun row listed => rows row (List.mem_append_right _
+        (List.mem_flatMap.mpr ⟨i, List.mem_finRange i, listed⟩)))⟩
+  · rintro ⟨fits, agrees⟩ row listed
+    rcases List.mem_append.mp listed with inSource | inGraph
+    · obtain ⟨original, member, rfl⟩ := List.mem_map.mp inSource
+      exact (original.rightBlock_iff m whole).mpr (fits original member)
+    · obtain ⟨i, _, member⟩ := List.mem_flatMap.mp inGraph
+      exact (equality i).mpr (agrees i) row member
+
+def imageRows (source : List (Inequality n)) (map : Fin m → Fin n → Int) : List (Inequality m) :=
+  projectPrefix m n (imageSystem source map)
+
+theorem imageRows_sound (source : List (Inequality n)) (map : Fin m → Fin n → Int)
+    (target : Fin m → SignedRatio) (values : Fin n → SignedRatio)
+    (fits : Satisfies source values) (image : ∀ i, Equiv (target i) (dot n (map i) values)) :
+    Satisfies (imageRows source map) target := by
+  have holds : Satisfies (imageSystem source map) (Fin.addCases target values) :=
+    (imageSystem_iff source map _).mpr (by simpa only [Fin.addCases_left, Fin.addCases_right] using And.intro fits image)
+  have projected := projectPrefix_sound m n (imageSystem source map) (Fin.addCases target values) holds
+  exact (show (fun i : Fin m => (Fin.addCases target values) (i.castAdd n)) = target from
+    funext (fun i => Fin.addCases_left i)) ▸ projected
+
+/-- Lift any target point in the exact image to a source point. Coordinate
+matching uses rational equivalence, so the two displayed fractions may
+use different denominators. -/
+def liftImage (source : List (Inequality n)) (map : Fin m → Fin n → Int)
+    (target : Fin m → SignedRatio) (inImage : Satisfies (imageRows source map) target) :
+    {values : Fin n → SignedRatio // Satisfies source values ∧ ∀ i, Equiv (target i) (dot n (map i) values)} := by
+  let whole := liftPrefix m n (imageSystem source map) target inImage
+  let parts := (imageSystem_iff source map whole.val).mp whole.property.1
+  refine ⟨fun i => whole.val (i.natAdd m), parts.1, fun i => ?_⟩
+  exact whole.property.2 i ▸ parts.2 i
+
+theorem imageRows_iff (source : List (Inequality n)) (map : Fin m → Fin n → Int)
+    (target : Fin m → SignedRatio) :
+    Satisfies (imageRows source map) target ↔
+      ∃ values, Satisfies source values ∧ ∀ i, Equiv (target i) (dot n (map i) values) :=
+  ⟨fun valid => let lifted := liftImage source map target valid; ⟨lifted.val, lifted.property⟩,
+    fun ⟨values, fits, exactImage⟩ => imageRows_sound source map target values fits exactImage⟩
+
+inductive ContainmentCheck (inner outer : List (Inequality n)) where
+  | included (proof : ∀ point, Satisfies inner point → Satisfies outer point)
+  | excluded (point : Fin n → SignedRatio) (fits : Satisfies inner point)
+      (obstruction : Inequality n) (listed : obstruction ∈ outer) (violates : ¬ obstruction.Holds point)
+
+private def reflected (row : Inequality n) : Inequality n :=
+  ⟨fun i => -row.coefficients i, neg row.bound⟩
+
+private theorem strict_reflected_iff (row : Inequality n) (point : Fin n → SignedRatio) :
+    (reflected row).Strict point ↔ ¬ row.Holds point := by
+  refine ((reflected row).strict_iff point).trans ?_
+  exact not_congr ((le_congr (equiv_refl _) (dot_neg_coefficients n row.coefficients point)).trans
+    (neg_le_neg_iff _ _))
+
+/-- Test containment row by row. A failed bound is a strict violation of
+an outer row. Strict feasibility returns an actual rational point of the
+inner polyhedron, even when the violation can be arbitrarily small. -/
+def checkContainment (inner : List (Inequality n)) : (outer : List (Inequality n)) → ContainmentCheck inner outer
+  | [] => .included (fun _ _ _ member => False.elim (List.not_mem_nil member))
+  | row :: rest =>
+    match checkStrict inner [reflected row] with
+    | .feasible values fits strict =>
+      .excluded values fits row (List.mem_cons_self ..)
+        ((strict_reflected_iff row values).mp (strict _ (List.mem_cons_self ..)))
+    | .excluded noViolation =>
+      match checkContainment inner rest with
+      | .excluded values fits obstruction member fails =>
+        .excluded values fits obstruction (List.mem_cons_of_mem _ member) fails
+      | .included remaining => .included (by
+          intro values fits required listed
+          rcases List.mem_cons.mp listed with atHead | tail
+          · subst required
+            by_cases holds : row.Holds values
+            · exact holds
+            · exact False.elim (noViolation ⟨values, fits, fun candidate member =>
+                List.mem_singleton.mp member ▸ (strict_reflected_iff row values).mpr holds⟩)
+          · exact remaining values fits required tail)
+
+end Thesis.Probability.Distros.RationalLinear

@@ -58,9 +58,11 @@ theorem Inequality.rightBlock_iff (m : Nat) (row : Inequality n) (values : Fin (
     (row.rightBlock m).Holds values ↔ row.Holds (fun i => values (Fin.natAdd m i)) :=
   SignedRatio.le_congr (dot_rightBlock m row.coefficients values) (SignedRatio.equiv_refl _)
 
-def agreementRows (coefficients : Fin n → Int) : List (Inequality (n + n)) :=
-  [⟨Fin.addCases coefficients (fun i => -(coefficients i)), SignedRatio.zero⟩,
-    ⟨Fin.addCases (fun i => -(coefficients i)) coefficients, SignedRatio.zero⟩]
+/-- Equate one linear evaluation of the left block with another of the
+right block. The two blocks may have different sizes. -/
+def blockEqualityRows (left : Fin m → Int) (right : Fin n → Int) : List (Inequality (m + n)) :=
+  [⟨Fin.addCases left (fun i => -(right i)), SignedRatio.zero⟩,
+    ⟨Fin.addCases (fun i => -(left i)) right, SignedRatio.zero⟩]
 
 private theorem sub_le_zero_iff (left right : SignedRatio) :
     SignedRatio.LE (SignedRatio.sub left right) SignedRatio.zero ↔ SignedRatio.LE left right := by
@@ -70,23 +72,24 @@ private theorem sub_le_zero_iff (left right : SignedRatio) :
     (SignedRatio.equiv_trans (SignedRatio.add_congr (SignedRatio.equiv_refl _) (SignedRatio.neg_neg _))
       (SignedRatio.zero_add _))
 
-theorem agreementRows_iff (coefficients : Fin n → Int) (values : Fin (n + n) → SignedRatio) :
-    Satisfies (agreementRows coefficients) values ↔
-      SignedRatio.Equiv (dot n coefficients (fun i => values (Fin.castAdd n i)))
-        (dot n coefficients (fun i => values (Fin.natAdd n i))) := by
-  let left := dot n coefficients (fun i => values (Fin.castAdd n i))
-  let right := dot n coefficients (fun i => values (Fin.natAdd n i))
-  let upper : Inequality (n + n) := ⟨Fin.addCases coefficients (fun i => -(coefficients i)), SignedRatio.zero⟩
-  let lower : Inequality (n + n) := ⟨Fin.addCases (fun i => -(coefficients i)) coefficients, SignedRatio.zero⟩
+theorem blockEqualityRows_iff (leftRow : Fin m → Int) (rightRow : Fin n → Int)
+    (values : Fin (m + n) → SignedRatio) :
+    Satisfies (blockEqualityRows leftRow rightRow) values ↔
+      SignedRatio.Equiv (dot m leftRow (fun i => values (Fin.castAdd n i)))
+        (dot n rightRow (fun i => values (Fin.natAdd m i))) := by
+  let left := dot m leftRow (fun i => values (Fin.castAdd n i))
+  let right := dot n rightRow (fun i => values (Fin.natAdd m i))
+  let upper : Inequality (m + n) := ⟨Fin.addCases leftRow (fun i => -(rightRow i)), SignedRatio.zero⟩
+  let lower : Inequality (m + n) := ⟨Fin.addCases (fun i => -(leftRow i)) rightRow, SignedRatio.zero⟩
   have upperIff : upper.Holds values ↔ SignedRatio.LE left right := by
     refine (SignedRatio.le_congr ?_ (SignedRatio.equiv_refl _)).trans (sub_le_zero_iff left right)
-    exact SignedRatio.equiv_trans (dot_blocks coefficients (fun i => -coefficients i) values)
-      (SignedRatio.equiv_trans (SignedRatio.add_congr (dot_neg_coefficients n coefficients _) (SignedRatio.equiv_refl _))
+    exact SignedRatio.equiv_trans (dot_blocks leftRow (fun i => -rightRow i) values)
+      (SignedRatio.equiv_trans (SignedRatio.add_congr (dot_neg_coefficients n rightRow _) (SignedRatio.equiv_refl _))
         (SignedRatio.add_comm _ _))
   have lowerIff : lower.Holds values ↔ SignedRatio.LE right left := by
     refine (SignedRatio.le_congr ?_ (SignedRatio.equiv_refl _)).trans (sub_le_zero_iff right left)
-    exact SignedRatio.equiv_trans (dot_blocks (fun i => -coefficients i) coefficients values)
-      (SignedRatio.add_congr (SignedRatio.equiv_refl _) (dot_neg_coefficients n coefficients _))
+    exact SignedRatio.equiv_trans (dot_blocks (fun i => -leftRow i) rightRow values)
+      (SignedRatio.add_congr (SignedRatio.equiv_refl _) (dot_neg_coefficients m leftRow _))
   change Satisfies [upper, lower] values ↔ SignedRatio.Equiv left right
   constructor
   · intro fits
@@ -98,6 +101,15 @@ theorem agreementRows_iff (coefficients : Fin n → Int) (values : Fin (n + n) �
     · have sameRow := List.mem_singleton.mp tail
       subst row
       exact lowerIff.mpr ((SignedRatio.le_congr same (SignedRatio.equiv_refl _)).mp (SignedRatio.le_refl _))
+
+def agreementRows (coefficients : Fin n → Int) : List (Inequality (n + n)) :=
+  blockEqualityRows coefficients coefficients
+
+theorem agreementRows_iff (coefficients : Fin n → Int) (values : Fin (n + n) → SignedRatio) :
+    Satisfies (agreementRows coefficients) values ↔
+      SignedRatio.Equiv (dot n coefficients (fun i => values (Fin.castAdd n i)))
+        (dot n coefficients (fun i => values (Fin.natAdd n i))) :=
+  blockEqualityRows_iff coefficients coefficients values
 
 inductive UpperCheck (rows : List (Inequality n)) (coefficients : Fin n → Int) (threshold : SignedRatio) where
   | bounded (holds : ∀ values, Satisfies rows values → SignedRatio.LE (dot n coefficients values) threshold)
