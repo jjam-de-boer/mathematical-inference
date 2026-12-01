@@ -1,6 +1,6 @@
 import Thesis.CausalTransport.CatalogueSampling
 import Thesis.CausalTransport.CertifiedModeInference
-import Thesis.Examples.CatalogueInference
+import Thesis.Examples.Fixtures.CatalogueCounts
 
 namespace Thesis.Causality.Examples.CatalogueSampling
 open Probability Probability.Distros BinaryBow

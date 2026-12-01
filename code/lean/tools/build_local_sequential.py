@@ -316,6 +316,16 @@ def main():
                 (logs / "measurements.json").write_text(json.dumps(measurements, indent=2) + "\n")
                 return result
 
+            def batch_is_fresh(batch, facet, label):
+                current(batch)
+                result = invoke(prefix + ["--no-build", "build"] +
+                                ["+" + module + ":" + facet for module in batch],
+                                label, (0, 3))
+                if result["exit"] != 0:
+                    return False
+                current(batch)
+                return True
+
             phases = ["lean", "native"] if args.phase == "all" else [args.phase]
             for phase in phases:
                 if phase == "gates":
@@ -326,21 +336,24 @@ def main():
                 facet = "olean" if phase == "lean" else "c.o"
                 for first in range(0, len(modules), 50):
                     chunk = modules[first:first + 50]
-                    current(chunk)
-                    # Batch only NO-BUILD validation, never compilation. This
-                    # avoids hundreds of separate Lake startups on resume or
-                    # an unchanged tree. Any stale chunk falls back to the
-                    # same prerequisite-first single-target builds below.
-                    fresh = invoke(prefix + ["--no-build", "build"] +
-                                   ["+" + module + ":" + facet for module in chunk],
-                                   f"chunk-{first + 1}-fresh-{phase}", (0, 3))
-                    if fresh["exit"] == 0:
-                        current(chunk)
+                    # Batch only NO-BUILD validation. If a partly stale
+                    # chunk contains a fresh subgroup, recheck its source
+                    # fingerprints and skip the individual Lake startups.
+                    if batch_is_fresh(chunk, facet, f"chunk-{first + 1}-fresh-{phase}"):
                         skipped += len(chunk)
                         print(f"{phase}: {first + len(chunk)}/{len(modules)}; "
                               f"rebuilt={built}; cached={skipped}", flush=True)
                         continue
-                    for index, module in enumerate(chunk, first + 1):
+                    remaining = []
+                    for offset in range(0, len(chunk), 10):
+                        group = chunk[offset:offset + 10]
+                        position = first + offset + 1
+                        if len(chunk) > 10 and len(group) > 1 and batch_is_fresh(
+                                group, facet, f"subgroup-{position}-fresh-{phase}"):
+                            skipped += len(group)
+                        else:
+                            remaining.extend(enumerate(group, position))
+                    for index, module in remaining:
                         current(module)
                         target = "+" + module + ":" + facet
                         status = invoke(prefix + ["--no-build", "build", target], module + "-fresh-" + phase, (0, 3))

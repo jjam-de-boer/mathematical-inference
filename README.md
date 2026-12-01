@@ -60,7 +60,7 @@ lake build Thesis.AxiomAudit
 
 Run only one build at a time. The native route has the committed per-compiler
 limits, not an aggregate-memory or wall-time watchdog; the
-[operating guide](code/lean/AGENTS.md#builds-and-checks) documents the monitored option.
+[operating guide](code/lean/AGENTS.md#local-build-options) documents the monitored option.
 
 The transitive axiom policy permits only `propext` and `Quot.sound`.
 Compilation alone does not establish that policy. CI checks complete builds,

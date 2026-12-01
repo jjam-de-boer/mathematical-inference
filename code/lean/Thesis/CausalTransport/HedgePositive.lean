@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.Soundness
+import Thesis.CausalTransport.SoundnessFoundations
 import Thesis.CausalTransport.Hedge.Countermodels
 
 namespace Thesis
@@ -15,12 +15,11 @@ separation asked every queried outcome to be a direct child of one action
 seed.  That is stronger than semantic non-identifiability requires: equality
 of the full outcome kernel would imply equality of every outcome marginal.
 
-This module performs that reduction constructively.  It imports the finite
-marginalization identity from `Soundness`, without importing the historical
-completeness facade or its obsolete engine. Pointwise `ValueEquivalent`
-witnesses are hidden behind `Nonempty`; the marginal proof folds those
-inhabited witnesses over the finite assignment enumeration and never chooses
-a global witness family.
+The reduction uses the finite marginalization identity from
+`SoundnessFoundations` and applies independently of the do-calculus rules.
+Pointwise `ValueEquivalent` witnesses are hidden behind `Nonempty`. The
+marginal proof folds those inhabited witnesses over the finite assignment
+enumeration, keeping the result under `Nonempty`.
 
 The localized action-parent leaf permits arbitrary additional query outcomes.  It
 needs only one queried outcome and action parent joined by both a directed and
