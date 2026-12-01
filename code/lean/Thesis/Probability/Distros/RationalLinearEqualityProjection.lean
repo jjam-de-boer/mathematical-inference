@@ -1,4 +1,4 @@
-import Thesis.Probability.Distros.RationalLinearSolve
+import Thesis.Probability.Distros.FiniteGridMoments
 
 /-!
 # Exact elimination at an equality pivot
