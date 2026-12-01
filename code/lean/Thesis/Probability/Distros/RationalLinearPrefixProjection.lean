@@ -13,7 +13,7 @@ namespace Thesis.Probability.Distros.RationalLinear
 
 private def projectPrefixStep (rows : List (Inequality (n + 1))) : PrunedRows (project rows) :=
   let restricted := restrictProjection rows
-  let shortened := prune restricted.rows
+  let shortened := pruneStored restricted.rows
   ⟨shortened.rows, fun row listed => restricted.subset row (shortened.subset row listed),
     fun values holds => restricted.restores values (shortened.restores values holds)⟩
 

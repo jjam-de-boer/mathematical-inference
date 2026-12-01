@@ -19,14 +19,15 @@ private def imageSystem (source : List (Inequality n)) (map : Fin m → Fin n �
     List (Inequality (m + n)) :=
   -- Try the graph equations before the other equalities when choosing
   -- pivots. A single-source target can then substitute its source directly.
-  (List.finRange m).flatMap (fun i => blockEqualityRows (fun j => if j = i then 1 else 0) (map i)) ++
-    source.map (Inequality.rightBlock m)
+  storeRows ((List.finRange m).flatMap (fun i => blockEqualityRows (fun j => if j = i then 1 else 0) (map i)) ++
+    source.map (Inequality.rightBlock m))
 
 private theorem imageSystem_iff (source : List (Inequality n)) (map : Fin m → Fin n → Int)
     (whole : Fin (m + n) → SignedRatio) :
     Satisfies (imageSystem source map) whole ↔
       Satisfies source (fun j => whole (j.natAdd m)) ∧
       ∀ i, Equiv (whole (i.castAdd n)) (dot n (map i) (fun j => whole (j.natAdd m))) := by
+  rw [imageSystem, storeRows_eq]
   have equality (i : Fin m) :=
     (blockEqualityRows_iff (fun j => if j = i then 1 else 0) (map i) whole).trans
       (Iff.intro
@@ -119,18 +120,22 @@ private def checkImplication (inner : List (Inequality n)) (row : Inequality n) 
 /-- Test containment row by row. A failed bound is a strict violation of
 an outer row. Strict feasibility returns an actual rational point of the
 inner polyhedron, even when the violation can be arbitrarily small. -/
-def checkContainment (inner : List (Inequality n)) : (outer : List (Inequality n)) → ContainmentCheck inner outer
+private def checkStoredContainment (inner : List (Inequality n)) :
+    (outer : List (Inequality n)) → ContainmentCheck inner outer
   | [] => .included (fun _ _ _ member => False.elim (List.not_mem_nil member))
   | row :: rest =>
     match checkImplication inner row with
     | .fails values fits violates => .excluded values fits row (List.mem_cons_self ..) violates
     | .follows holds =>
-      match checkContainment inner rest with
+      match checkStoredContainment inner rest with
       | .excluded values fits obstruction member fails =>
         .excluded values fits obstruction (List.mem_cons_of_mem _ member) fails
       | .included remaining => .included (by
           intro values fits required listed
           exact (List.mem_cons.mp listed).elim (fun equal => equal ▸ holds values fits)
             (remaining values fits required))
+
+def checkContainment (inner outer : List (Inequality n)) : ContainmentCheck inner outer :=
+  storeRows_eq inner ▸ checkStoredContainment (storeRows inner) outer
 
 end Thesis.Probability.Distros.RationalLinear

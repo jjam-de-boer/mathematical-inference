@@ -136,7 +136,7 @@ private def checkStrictPruned (closed strict : List (Inequality n)) : StrictChec
 /-- Repeated marginal and experiment rows need only be projected once.
 The checked pruning proof restores every discarded closed constraint. -/
 def checkStrict (closed strict : List (Inequality n)) : StrictCheck closed strict :=
-  let reduced := prune closed
+  let reduced := pruneStored closed
   match checkStrictPruned reduced.rows strict with
   | .feasible values fits positive => .feasible values (reduced.restores values fits) positive
   | .excluded refutes => .excluded (fun ⟨values, fits, positive⟩ =>

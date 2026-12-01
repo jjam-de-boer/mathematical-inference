@@ -1,4 +1,5 @@
 import Thesis.Probability.Distros.FiniteGridMoments
+import Thesis.Probability.FiniteVectorWitness
 
 /-!
 # Exact elimination at an equality pivot
@@ -13,6 +14,36 @@ extends at the fixed coordinate, which restores all omitted pairs.
 namespace Thesis.Probability.Distros.RationalLinear
 
 open SignedRatio
+
+/-- Store the integer coefficients once. Eliminating a coordinate can
+otherwise leave several layers of functions that repeatedly evaluate
+the same native response, even for a four-cell grid. -/
+def Inequality.storeCoefficients (row : Inequality n) : Inequality n :=
+  let entries := vectorOfFn row.coefficients
+  ⟨fun index => entries[index.val], row.bound⟩
+
+theorem Inequality.storeCoefficients_eq (row : Inequality n) : row.storeCoefficients = row := by
+  cases row with
+  | mk coefficients bound =>
+    change (Inequality.mk (fun index : Fin n => (vectorOfFn coefficients)[index.val]) bound) =
+      Inequality.mk coefficients bound
+    congr
+    funext index
+    exact getElem_vectorOfFn coefficients index.isLt
+
+def storeRows (rows : List (Inequality n)) : List (Inequality n) := rows.map Inequality.storeCoefficients
+
+theorem storeRows_eq (rows : List (Inequality n)) : storeRows rows = rows := by
+  induction rows with
+  | nil => rfl
+  | cons row rest ih =>
+    change row.storeCoefficients :: storeRows rest = row :: rest
+    rw [row.storeCoefficients_eq, ih]
+
+/-- Pruning sees stored coordinates, while the result still certifies
+membership in and implication of the literal input rows. -/
+def pruneStored (rows : List (Inequality n)) : PrunedRows rows :=
+  storeRows_eq rows ▸ prune (storeRows rows)
 
 private def Opposite (upper lower : Inequality (n + 1)) : Prop :=
   (∀ i, lower.coefficients i = -upper.coefficients i) ∧ Equiv lower.bound (neg upper.bound)
