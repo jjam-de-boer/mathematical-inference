@@ -289,6 +289,8 @@ The main implemented results are:
   including zero-probability cells. Exact rational feasibility returns a
   fitting native model or a district certificate ruling out every model
   in that projected class.
+  For each district, a finite catalogue of feasible response laws
+  attains both extrema of every rational linear objective on its weights.
 - Auxiliary constructive analytic values, including real arithmetic,
   logarithms, exponentials and differentiation with explicit error control.
   Probability weights remain finite and rational.
