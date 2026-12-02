@@ -7,14 +7,14 @@ Use the same CASE for both methods. `decides` uses agreement, and
 open Thesis.Examples.ReplacementProperFace
 
 def main (args : List String) : IO Unit := do
-  let [example, method] := args
+  let [scenario, method] := args
     | throw (IO.userError "Expected [decides|departure] [face|two]")
-  unless example == "decides" || example == "departure" do
+  unless scenario == "decides" || scenario == "departure" do
     throw (IO.userError "Unknown proper-face case")
-  let deciding := example == "decides"
+  let deciding := scenario == "decides"
   let start ← IO.monoMsNow
   unless (if method == "face" then properFaceAccepts deciding
           else if method == "two" then twoPopulationsAccepts deciding else false) do
     throw (IO.userError "The checker did not produce the expected native verdict")
   let finish ← IO.monoMsNow
-  IO.println s!"{example} {method} {finish - start} ms"
+  IO.println s!"{scenario} {method} {finish - start} ms"
