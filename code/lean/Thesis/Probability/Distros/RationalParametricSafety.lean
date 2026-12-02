@@ -1,0 +1,209 @@
+import Thesis.Probability.Distros.RationalUniformImage
+
+/-!
+# Exact parametric synthesis under uncertain joint couplings
+
+The common macro law is chosen once. Uniform coverage projects out the
+installed coordinates and then optimizes the original coordinates.
+Universal safety retains one signed objective at a time; each nonempty
+macro fiber meets a tolerance exactly when one of its upper bounds
+does. The resulting finite conjunction of disjunctions is checked by
+exact feasibility, with no rational denominator limit.
+-/
+
+namespace Thesis.Probability.Distros.RationalLinear
+
+open SignedRatio
+
+def SatisfiesChoices (clauses : List (List (Inequality n))) (point : Fin n → SignedRatio) : Prop :=
+  ∀ clause ∈ clauses, ∃ row ∈ clause, row.Holds point
+
+private inductive ChoiceSolution (closed : List (Inequality n)) (clauses : List (List (Inequality n))) where
+  | feasible (point : Fin n → SignedRatio) (fits : Satisfies closed point) (chooses : SatisfiesChoices clauses point)
+  | excluded (none : ∀ point, Satisfies closed point → ¬ SatisfiesChoices clauses point)
+
+private def tryClause (closed : List (Inequality n)) (rest : List (List (Inequality n)))
+    (next : ∀ row : Inequality n, ChoiceSolution (row :: closed) rest) :
+    (clause : List (Inequality n)) → ChoiceSolution closed (clause :: rest)
+  | [] => .excluded (fun point _ choices => by
+      obtain ⟨row, member, _⟩ := choices [] (List.mem_cons_self ..)
+      exact List.not_mem_nil member)
+  | row :: tail =>
+    match next row with
+    | .feasible point fits others =>
+      .feasible point (fun other member => fits other (List.mem_cons_of_mem _ member)) (by
+        intro clause listed
+        rcases List.mem_cons.mp listed with rfl | later
+        · exact ⟨row, List.mem_cons_self .., fits row (List.mem_cons_self ..)⟩
+        · exact others clause later)
+    | .excluded failed =>
+      match tryClause closed rest next tail with
+      | .feasible point fits choices =>
+        .feasible point fits (by
+          intro clause listed
+          rcases List.mem_cons.mp listed with rfl | later
+          · obtain ⟨other, member, held⟩ := choices tail (List.mem_cons_self ..)
+            exact ⟨other, List.mem_cons_of_mem _ member, held⟩
+          · exact choices clause (List.mem_cons_of_mem _ later))
+      | .excluded allFailed =>
+        .excluded (fun point fits choices => by
+          have later : SatisfiesChoices rest point :=
+            fun clause member => choices clause (List.mem_cons_of_mem _ member)
+          obtain ⟨other, member, held⟩ := choices (row :: tail) (List.mem_cons_self ..)
+          rcases List.mem_cons.mp member with rfl | inTail
+          · apply failed point _ later
+            intro bound listed
+            exact (List.mem_cons.mp listed).elim (fun equal => equal ▸ held) (fits bound)
+          · apply allFailed point fits
+            intro clause listed
+            rcases List.mem_cons.mp listed with rfl | remaining
+            · exact ⟨other, inTail, held⟩
+            · exact later clause remaining)
+
+private def solveChoices (closed : List (Inequality n)) :
+    (clauses : List (List (Inequality n))) → ChoiceSolution closed clauses
+  | [] =>
+    match solvePruned n closed with
+    | .infeasible no => .excluded (fun point fits _ => no.not_exists ⟨point, fits⟩)
+    | .feasible point fits => .feasible point fits (fun _ listed => False.elim (List.not_mem_nil listed))
+  | clause :: rest => tryClause closed rest (fun row => solveChoices (row :: closed) rest) clause
+
+structure ParametricInstallation (old coarse joint : Nat) where
+  original : List (Inequality old)
+  candidates : List (Inequality coarse)
+  installed : List (Inequality joint)
+  oldMap : Fin old → Fin joint → Int
+  newMap : Fin coarse → Fin joint → Int
+  safety : List (Inequality joint)
+
+namespace ParametricInstallation
+
+variable (contract : ParametricInstallation old coarse joint)
+
+def NewMargin (target : Fin coarse → SignedRatio) (law : Fin joint → SignedRatio) : Prop :=
+  ∀ i, Equiv (target i) (dot joint (contract.newMap i) law)
+
+def OldMargin (original : Fin old → SignedRatio) (law : Fin joint → SignedRatio) : Prop :=
+  ∀ i, Equiv (original i) (dot joint (contract.oldMap i) law)
+
+def Covers (target : Fin coarse → SignedRatio) : Prop :=
+  ∀ original, Satisfies contract.original original →
+    ∃ law, Satisfies contract.installed law ∧ contract.OldMargin original law ∧ contract.NewMargin target law
+
+def Safe (target : Fin coarse → SignedRatio) : Prop :=
+  ∀ law, Satisfies contract.installed law → contract.NewMargin target law → Satisfies contract.safety law
+
+def Qualified (target : Fin coarse → SignedRatio) : Prop :=
+  Satisfies contract.candidates target ∧ contract.Covers target ∧ contract.Safe target
+
+def jointImage : List (Inequality (old + coarse)) :=
+  imageRows contract.installed (Fin.addCases contract.oldMap contract.newMap)
+
+theorem jointImage_iff (original : Fin old → SignedRatio) (target : Fin coarse → SignedRatio) :
+    Satisfies contract.jointImage (Fin.addCases original target) ↔
+      ∃ law, Satisfies contract.installed law ∧ contract.OldMargin original law ∧ contract.NewMargin target law := by
+  refine (imageRows_iff _ _ _).trans ?_
+  constructor
+  · intro ⟨law, fits, exact⟩
+    exact ⟨law, fits, (fun i => by simpa only [Fin.addCases_left] using exact (i.castAdd coarse)),
+      (fun i => by simpa only [Fin.addCases_right] using exact (i.natAdd old))⟩
+  · intro ⟨law, fits, sameOld, sameNew⟩
+    exact ⟨law, fits, Fin.addCases
+      (fun i => by simpa only [Fin.addCases_left] using sameOld i)
+      (fun i => by simpa only [Fin.addCases_right] using sameNew i)⟩
+
+/-- Reconstruct a joint vector from a feasible pair of prescribed margins. -/
+def lift (original : Fin old → SignedRatio) (target : Fin coarse → SignedRatio)
+    (existsJoint : ∃ law, Satisfies contract.installed law ∧ contract.OldMargin original law ∧
+      contract.NewMargin target law) :
+    {law : Fin joint → SignedRatio // Satisfies contract.installed law ∧ contract.OldMargin original law ∧
+      contract.NewMargin target law} := by
+  let map : Fin (old + coarse) → Fin joint → Int := Fin.addCases contract.oldMap contract.newMap
+  let point : Fin (old + coarse) → SignedRatio := Fin.addCases original target
+  have allowed : Satisfies (imageRows contract.installed map) point :=
+    (contract.jointImage_iff original target).mpr existsJoint
+  let lifted := liftImage contract.installed map point allowed
+  have fits : Satisfies contract.installed lifted.val := lifted.property.1
+  have image : ∀ i : Fin (old + coarse), Equiv (Fin.addCases original target i)
+      (dot _ (Fin.addCases contract.oldMap contract.newMap i) lifted.val) := lifted.property.2
+  refine ⟨lifted.val, fits, ?_, ?_⟩
+  · intro i
+    simpa only [Fin.addCases_left] using image (i.castAdd coarse)
+  · intro i
+    simpa only [Fin.addCases_right] using image (i.natAdd old)
+
+private def objectiveImage (row : Inequality joint) : List (Inequality (coarse + 1)) :=
+  imageRows contract.installed (Fin.lastCases row.coefficients contract.newMap)
+
+private theorem objectiveImage_iff (row : Inequality joint) (target : Fin coarse → SignedRatio) (value : SignedRatio) :
+    Satisfies (contract.objectiveImage row) (extend target value) ↔
+      ∃ law, Satisfies contract.installed law ∧ contract.NewMargin target law ∧ Equiv value (dot _ row.coefficients law) := by
+  refine (imageRows_iff _ _ _).trans ?_
+  constructor
+  · intro ⟨law, fits, image⟩
+    exact ⟨law, fits, (fun i => by simpa [extend_castSucc] using image i.castSucc),
+      (by simpa [extend_last] using image (Fin.last coarse))⟩
+  · intro ⟨law, fits, keep, score⟩
+    exact ⟨law, fits, Fin.lastCases (by simpa [extend_last] using score)
+      (fun i => by simpa [extend_castSucc] using keep i)⟩
+
+private def clauses : List (List (Inequality coarse)) :=
+  contract.safety.map (fun row => upperGuards (contract.objectiveImage row) row.bound)
+
+private theorem safe_iff_choices (target : Fin coarse → SignedRatio) (seed : Fin joint → SignedRatio)
+    (admitted : Satisfies contract.installed seed) (margin : contract.NewMargin target seed) :
+    contract.Safe target ↔ SatisfiesChoices contract.clauses target := by
+  have equivalent (row : Inequality joint) :
+      (∀ law, Satisfies contract.installed law → contract.NewMargin target law → row.Holds law) ↔
+        ∃ guard ∈ upperGuards (contract.objectiveImage row) row.bound, guard.Holds target := by
+    have nonempty := (contract.objectiveImage_iff row target _).mpr ⟨seed, admitted, margin, equiv_refl _⟩
+    refine Iff.trans ?_ (fibre_safe_iff _ target _ row.bound nonempty)
+    constructor
+    · intro bound value allowed
+      obtain ⟨law, lawFits, keeps, score⟩ := (contract.objectiveImage_iff row target value).mp allowed
+      exact (le_congr (equiv_symm score) (equiv_refl _)).mp (bound law lawFits keeps)
+    · intro bound law lawFits keeps
+      exact bound _ ((contract.objectiveImage_iff row target _).mpr ⟨law, lawFits, keeps, equiv_refl _⟩)
+  constructor
+  · intro safe clause listed
+    obtain ⟨row, tested, rfl⟩ := List.mem_map.mp listed
+    exact (equivalent row).mp (fun law fits keeps => safe law fits keeps row tested)
+  · intro choices law fits keeps row tested
+    exact (equivalent row).mpr (choices _ (List.mem_map_of_mem tested)) law fits keeps
+
+inductive Synthesis (contract : ParametricInstallation old coarse joint) where
+  | inconsistent (refutes : ∀ point, ¬ Satisfies contract.original point)
+  | impossible (refutes : ∀ target, ¬ contract.Qualified target)
+  | realized (target : Fin coarse → SignedRatio) (certified : contract.Qualified target)
+
+def synthesize : Synthesis contract :=
+  match solvePruned old contract.original with
+  | .infeasible excludes => .inconsistent (fun point fits => excludes.not_exists ⟨point, fits⟩)
+  | .feasible original fits =>
+    match uniformImage contract.original original fits contract.jointImage with
+    | .impossible excludes =>
+      .impossible (fun target qualified => excludes target (fun point valid =>
+        (contract.jointImage_iff point target).mpr (qualified.2.1 point valid)))
+    | .rows coverage exact =>
+      have coverageIff (target : Fin coarse → SignedRatio) : Satisfies coverage target ↔ contract.Covers target := by
+        refine (exact target).trans ?_
+        exact ⟨fun holds point valid => (contract.jointImage_iff point target).mp (holds point valid),
+          fun covers point valid => (contract.jointImage_iff point target).mpr (covers point valid)⟩
+      have choicesIff (target : Fin coarse → SignedRatio) (covers : contract.Covers target) :
+          SatisfiesChoices contract.clauses target ↔ contract.Safe target := by
+        obtain ⟨seed, admitted, _, margin⟩ := covers original fits
+        exact (contract.safe_iff_choices target seed admitted margin).symm
+      match solveChoices (contract.candidates ++ coverage) contract.clauses with
+      | .excluded impossible =>
+        .impossible (fun target ⟨candidate, covers, safe⟩ =>
+          impossible target (fun row listed =>
+            (List.mem_append.mp listed).elim (candidate row) (((coverageIff target).mpr covers) row))
+            ((choicesIff target covers).mpr safe))
+      | .feasible target holds uniform =>
+        let covers := (coverageIff target).mp (fun row listed => holds row (List.mem_append_right _ listed))
+        .realized target ⟨fun row listed => holds row (List.mem_append_left _ listed),
+          covers, (choicesIff target covers).mp uniform⟩
+
+end ParametricInstallation
+
+end Thesis.Probability.Distros.RationalLinear

@@ -22,6 +22,7 @@ import Thesis.CausalTransport.WholeHostEvidence
 import Thesis.CausalTransport.WholeHostNative
 import Thesis.CausalTransport.WholeHostInstallation
 import Thesis.CausalTransport.WholeHostFixedMacro
+import Thesis.CausalTransport.WholeHostSynthesis
 import Thesis.CausalTransport.CoupledReplacementBounds
 import Thesis.CausalTransport.HostMacroInstallation
 import Thesis.CausalTransport.HostMacroCoverage

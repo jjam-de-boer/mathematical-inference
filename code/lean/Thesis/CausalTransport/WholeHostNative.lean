@@ -72,7 +72,9 @@ theorem Base.beforeFits_iff {source : ExactModel fine} {signal : source.latent.A
     exact congrArg (FiniteProbRecord.singletonEvent (show Bool × Bool from outcome))
       (Prod.ext (base.unit_verdict host first unit) (base.unit_verdict host second unit))
 
-private theorem Base.fineEvent {source : ExactModel fine} {signal : source.latent.Assignment → V}
+/-- Read a fine intervention through the host's old marginal. The
+latent prior and the tagged response grid assign it the same law. -/
+theorem Base.fineEvent {source : ExactModel fine} {signal : source.latent.Assignment → V}
     (host : Host (base.nativeBaseline source signal).setup)
     (old : host.ReadsLaw (fun unit => (host.response unit).2.1) source.prior)
     (action : HardIntervention fine) (event : Event fine.Assignment) :
