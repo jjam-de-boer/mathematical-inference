@@ -61,6 +61,16 @@ The main implemented results are:
   Constructive ideal maximum-entropy existence and uniqueness, and certified
   exactly feasible rational approximation. Selecting maximum entropy remains a
   further inference principle.
+  Finite group averaging preserves orbit masses. Its exact entropy gain
+  equals KL divergence from the original law to its average. Among
+  invariant references with finite divergence, the average is the unique
+  minimizing law. Missing reference support has its own outcome. Pinsker
+  in bits gives certified rational bounds on every event change.
+  Action-stable rational moment problems reduce to orbit masses, with
+  mean log orbit size added to the reduced entropy. The exchangeable-bit
+  fit uses `n+1` count cells and binomial weights. The external checker
+  verifies exact feasibility and multiplier signs and returns a certified
+  rational objective-gap bound.
 - Finite microcanonical, canonical and grand-canonical ensembles, physical
   degeneracy corrections and heat/work variation.
 - Under explicit equilibrium, temperature calibration and a uniform Clausius
@@ -337,7 +347,11 @@ The main implemented results are:
   logarithms, exponentials and differentiation with explicit error control.
   Probability weights remain finite and rational.
 - Observational and interventional Shannon entropy of original hidden-DAG
-  assignment records: identifying an entire law identifies its entropy.
+  assignment records. In the finite shared-latent response-table class,
+  outcome entropy is point-identified exactly when the whole outcome law
+  is, for each nonempty compatible family. With declared exact evidence,
+  the range solver reports infeasibility or encloses both endpoints and
+  returns compatible rational witnesses within the requested tolerance.
   Shannon inequalities are sound exclusion tests.
 - Finite Bayesian inference updates a declared catalogue prior. Exact laws
   use compatibility, while sampled counts use a declared fixed-SCM IID
