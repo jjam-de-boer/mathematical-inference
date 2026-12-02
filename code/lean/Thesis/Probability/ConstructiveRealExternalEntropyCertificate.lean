@@ -2,6 +2,7 @@ import Thesis.Probability.ConstructiveRealRationalEntropyLaw
 import Thesis.Probability.ConstructiveRealGibbsFamily
 import Thesis.Probability.ConstructiveRealGibbsTiltOptimality
 import Thesis.Probability.ConstructiveRealLogInverse
+import Thesis.Probability.ConstructiveRealLogOrder
 
 /-!
 # Checking an externally proposed maximum-entropy fit
@@ -361,6 +362,87 @@ private theorem penalty_upper_bound (amount : SignedRatio) :
     rw [penaltyUpper, if_neg positive]
     exact (le_congr first second).mp reversed
 
+private def cellExponent (problem : RationalEntropyProblem variables)
+    (parameters : Fin problem.rows.length → SignedRatio) (i : Fin variables) : SignedRatio :=
+  (rationalDot problem.rows.length (fun j => (problem.rows.get j).coefficients i) parameters).neg
+
+private theorem tiltedWeight_rational (problem : RationalEntropyProblem variables)
+    (reference : Fin variables → PositiveRatio) (parameters : Fin problem.rows.length → SignedRatio)
+    (i : Fin variables) :
+    Equiv (((problem.externalFamily reference).asTilt (parameterValues parameters)).weight one i)
+      (mul (RationalExponential.exp (problem.cellExponent parameters i)) (ofSignedRatio (reference i).toSignedRatio)) := by
+  let family := problem.externalFamily reference
+  have score := embedded_rationalDot problem.rows.length (fun j => (problem.rows.get j).coefficients i) parameters
+  have exponent : Equiv (mul one (neg (family.score (parameterValues parameters) i)))
+      (ofSignedRatio (problem.cellExponent parameters i)) :=
+    equiv_trans (one_mul _) (equiv_trans (neg_congr score) (equiv_symm (ofSignedRatio_neg _)))
+  exact equiv_trans (exp_congr (add_congr exponent (equiv_refl _)))
+    (equiv_trans (exp_add _ _) (mul_congr (exp_ofSignedRatio _) (exp_positiveLn _ _ _)))
+
+private theorem rational_sum_bound (cells : List A) (value : A → ConstructiveReal)
+    (upper : A → SignedRatio) (bound : ∀ i, LE (value i) (ofSignedRatio (upper i))) :
+    LE (listSum (cells.map value)) (ofSignedRatio (SignedRatio.listSum (cells.map upper))) := by
+  induction cells with
+  | nil => exact le_refl _
+  | cons i rest ih =>
+      exact (le_congr (equiv_refl _) (ofSignedRatio_add _ _)).mp (add_le_add (bound i) ih)
+
+/-- Round the upper partition bound upwards before applying the logarithm.
+This prevents the factorial denominators of the exponential series from
+becoming the bases of large integer powers in rational log bisection. -/
+private def roundPartitionUp (value : SignedRatio) (precision : PositiveRatio) : PositiveRatio :=
+  ⟨value.num.toNat * precision.den / value.den + 1, precision.den, Nat.zero_lt_succ _, precision.den_pos⟩
+
+private theorem roundPartitionUp_le (value : SignedRatio) (precision : PositiveRatio) :
+    SignedRatio.LE value (roundPartitionUp value precision).toSignedRatio := by
+  apply (SignedRatio.le_iff_cross _ _).mpr
+  change value.num * (precision.den : Int) ≤
+    ((value.num.toNat * precision.den / value.den + 1 : Nat) : Int) * (value.den : Int)
+  have rounded : value.num.toNat * precision.den <
+      (value.num.toNat * precision.den / value.den + 1) * value.den :=
+    (Nat.div_lt_iff_lt_mul value.den_pos).mp (Nat.lt_succ_self _)
+  have castRound : (value.num.toNat : Int) * (precision.den : Int) ≤
+      ((value.num.toNat * precision.den / value.den + 1 : Nat) : Int) * (value.den : Int) := by
+    simpa only [Int.natCast_mul] using (Int.ofNat_le.mpr (Nat.le_of_lt rounded))
+  exact Int.le_trans (Int.mul_le_mul_of_nonneg_right (Int.self_le_toNat _) (Int.natCast_nonneg _)) castRound
+
+/-- Try a direct rational upper bound for a nonconstant partition. The
+identity exp(log r - s) = r exp(-s) moves the logarithm of the reference
+weight out of the exponential. Each rational exponential has its own
+certified enclosure. Only the rounded sum enters the final logarithm. -/
+private def directDualUpper (problem : RationalEntropyProblem variables)
+    (reference : Fin variables → PositiveRatio) (parameters : Fin problem.rows.length → SignedRatio)
+    (precision : PositiveRatio) :
+    { bound : SignedRatio // LE (problem.externalDualBits reference parameters) (ofSignedRatio bound) } := by
+  let family := problem.externalFamily reference
+  let tilt := family.asTilt (parameterValues parameters)
+  let exponent := fun i => RationalExponential.exp (problem.cellExponent parameters i)
+  let upper := fun i => SignedRatio.mul ((exponent i).enclose precision).upper (reference i).toSignedRatio
+  let total := SignedRatio.listSum ((List.finRange variables).map upper)
+  let rounded := roundPartitionUp total precision
+  let penalty := rationalDot problem.rows.length (fun r => (problem.rows.get r).bound) parameters
+  let bracket := (rationalLog2 rounded).enclose precision
+  have perCell (i : Fin variables) : LE (tilt.weight one i) (ofSignedRatio (upper i)) := by
+    have nonnegative : LE zero (ofSignedRatio (reference i).toSignedRatio) :=
+      (ofSignedRatio_le_iff _ _).mpr ((SignedRatio.zero_le_iff_nonnegative _).mpr (QProb.toSignedRatio_nonnegative _))
+    exact (le_congr (equiv_symm (problem.tiltedWeight_rational reference parameters i))
+      (ofSignedRatio_mul _ _)).mp (mul_le_mul_nonnegative_right nonnegative ((exponent i).upper_bound precision))
+  have rawDirect : LE (tilt.partition one) (ofSignedRatio rounded.toSignedRatio) :=
+    le_trans (rational_sum_bound (List.finRange variables) (tilt.weight one) upper perCell)
+      ((ofSignedRatio_le_iff _ _).mpr (roundPartitionUp_le total precision))
+  have logDirect := positiveLog2_mono (tilt.partition one) (ofSignedRatio rounded.toSignedRatio)
+    (tilt.partitionLower one) rounded (tilt.partition_positive one) (le_refl _) rawDirect
+  have logValue : LE (mul (family.logPartition (parameterValues parameters)) RationalLogSecant.limit)
+      (ofSignedRatio bracket.upper) :=
+    le_trans ((le_congr (positiveLog2_from_positiveLn _ _ _)
+      (positiveLog2_ofPositiveRatio rounded rounded (le_refl _))).mp logDirect)
+      ((rationalLog2 rounded).upper_bound precision)
+  have penaltyValue := (le_congr (mul_congr (equiv_symm
+    (embedded_rationalDot problem.rows.length (fun r => (problem.rows.get r).bound) parameters)) (equiv_refl _))
+    (equiv_refl _)).mp (penalty_upper_bound penalty)
+  exact ⟨SignedRatio.add bracket.upper (penaltyUpper penalty),
+    (le_congr (equiv_symm (add_mul _ _ _)) (ofSignedRatio_add _ _)).mp (add_le_add logValue penaltyValue)⟩
+
 /-- Bound the dual from an enclosure of its partition value. For
 constant zero scores the partition is rational. The conversion factor in
 the remaining rational multiplier penalty lies in the proved interval
@@ -390,7 +472,9 @@ private def certifiedDualUpper (problem : RationalEntropyProblem variables)
       have combined := add_le_add (logarithm.upper_bound precision) (penalty_upper_bound amount)
       exact (le_congr same (ofSignedRatio_add bracket.upper (penaltyUpper amount))).mp combined
     else exact fine ()
-  else exact fine ()
+  else
+    let direct := problem.directDualUpper reference parameters precision.half.half
+    if SignedRatio.LE direct.val preferred then exact direct else exact fine ()
 
 /-- Exact feasibility and a rational bracket on the supremum. The lower
 endpoint is attained up to enclosure error by the given candidate. The
