@@ -348,7 +348,11 @@ The main implemented results are:
   attains both extrema of every rational linear objective on its weights.
   At compatible data, combining these catalogues yields exact attained
   bounds for unconditional hard-intervention events throughout the
-  supplied projection. Equal endpoints characterize point identification.
+  supplied projection. The same catalogues give exact attained bounds
+  for conditional intervention queries among fitted models with positive
+  evidence. Equal endpoints characterize point identification in each
+  case. At compatible data, conditional evidence support is reported
+  separately as always null, mixed or always positive.
 - Auxiliary constructive analytic values, including real arithmetic,
   logarithms, exponentials and differentiation with explicit error control.
   Probability weights remain finite and rational.
