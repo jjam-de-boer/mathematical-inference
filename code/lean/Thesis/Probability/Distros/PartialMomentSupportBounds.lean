@@ -147,7 +147,9 @@ rather than integer coefficients when held fixed. -/
 def rationalObjective (coefficients values : Fin n → SignedRatio) : SignedRatio :=
   SignedRatio.listSum ((List.finRange n).map (fun index => SignedRatio.mul (coefficients index) (values index)))
 
-private theorem rationalObjective_cleared (coefficients values : Fin n → SignedRatio)
+/-- Evaluating a rational score agrees with the integer dot product
+after dividing by the positive denominator-clearing factor. -/
+theorem rationalObjective_cleared (coefficients values : Fin n → SignedRatio)
     (cleared : FiniteDenominatorClearing.Cleared coefficients) :
     SignedRatio.Equiv (rationalObjective coefficients values)
       (SignedRatio.mul ⟨1, cleared.denominator, cleared.positive⟩ (dot n cleared.numerator values)) := by

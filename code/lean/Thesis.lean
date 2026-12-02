@@ -3,6 +3,8 @@ import Thesis.Examples.SymmetryEntropy
 import Thesis.Examples.SharedResponseEntropy
 import Thesis.Examples.ExternalEntropyCertificate
 import Thesis.Examples.ExchangeableCountEntropy
+import Thesis.Examples.ExchangeableCountCertificate
+import Thesis.Examples.TwoSwitchConditionalEntropy
 import Thesis.Examples.CausalAbstractionSynthesis
 import Thesis.Examples.CausalAbstractionInverse
 import Thesis.Examples.CausalAbstractionRowSpan
