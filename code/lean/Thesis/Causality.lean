@@ -40,6 +40,7 @@ import Thesis.Causality.WorldTicket
 import Thesis.Causality.QualitativeCausalScale
 import Thesis.Causality.SharedResponseTables
 import Thesis.Causality.SharedResponseModel
+import Thesis.Causality.TaggedResponseModel
 import Thesis.Causality.FeedForwardSCM
 import Thesis.Causality.PartialAccessSCM
 import Thesis.Causality.Identification
