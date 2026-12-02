@@ -96,18 +96,18 @@ theorem Installation.moments_iff (law : Distro install.Cell) :
     · obtain ⟨entry, member, generated⟩ := List.mem_flatMap.mp extra
       exact (entry.moments_iff _ law).mpr (after entry member) row generated
 
-def Installation.FixedFits (macro : Distro (TaggedUnit coarse V)) (law : Distro install.Cell) : Prop :=
-  install.Fits law ∧ (install.macroPrior law).SameLaw macro
+def Installation.FixedFits (coarseLaw : Distro (TaggedUnit coarse V)) (law : Distro install.Cell) : Prop :=
+  install.Fits law ∧ (install.macroPrior law).SameLaw coarseLaw
 
-def Installation.fixedProblem (macro : Distro (TaggedUnit coarse V)) : PartialMomentProblem install.Cell :=
+def Installation.fixedProblem (coarseLaw : Distro (TaggedUnit coarse V)) : PartialMomentProblem install.Cell :=
   { install.problem with intervals := install.problem.intervals ++
       ProbabilityBand.moments install.port.alphabet.labels install.macroUnit
-        (ProbabilityBand.exactBands install.port.alphabet.labels macro.record) }
+        (ProbabilityBand.exactBands install.port.alphabet.labels coarseLaw.record) }
 
-theorem Installation.fixedMoments_iff (macro : Distro (TaggedUnit coarse V)) (law : Distro install.Cell) :
-    (∀ row ∈ (install.fixedProblem macro).intervals, row.LawHolds law) ↔ install.FixedFits macro law := by
+theorem Installation.fixedMoments_iff (coarseLaw : Distro (TaggedUnit coarse V)) (law : Distro install.Cell) :
+    (∀ row ∈ (install.fixedProblem coarseLaw).intervals, row.LawHolds law) ↔ install.FixedFits coarseLaw law := by
   have exactLaw := (ProbabilityBand.moments_iff install.port.alphabet.labels install.macroUnit
-    (ProbabilityBand.exactBands install.port.alphabet.labels macro.record) law).trans
+    (ProbabilityBand.exactBands install.port.alphabet.labels coarseLaw.record) law).trans
       (ProbabilityBand.exactBands_iff _ _ _ _)
   constructor
   · intro holds
@@ -125,17 +125,17 @@ def Installation.safetyMoment (tolerance : QProb) (test : Test I O V J U W E fir
 
 /-- Coverage preserves the full old response law. The witness may vary
 with the law, and the same fixed macro marginal is used in every lift. -/
-def Installation.Covers (macro : Distro (TaggedUnit coarse V)) : Prop :=
+def Installation.Covers (coarseLaw : Distro (TaggedUnit coarse V)) : Prop :=
   ∀ old : Distro base.Cell, base.Fits old →
-    ∃ law : Distro install.Cell, install.FixedFits macro law ∧ (install.project law).SameLaw old
+    ∃ law : Distro install.Cell, install.FixedFits coarseLaw law ∧ (install.project law).SameLaw old
 
-def Installation.macroModel (macro : Distro (TaggedUnit coarse V)) : ExactModel coarse :=
-  taggedModel coarse install.port.tags.labels macro.record
+def Installation.macroModel (coarseLaw : Distro (TaggedUnit coarse V)) : ExactModel coarse :=
+  taggedModel coarse install.port.tags.labels coarseLaw.record
 
-def Installation.native (old : Distro base.Cell) (macro : Distro (TaggedUnit coarse V)) :
+def Installation.native (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V)) :
     HostMacroInstallation.Installation
       (base.nativeBaseline (base.model old) (base.replaySignal old)) coarse where
-  model := install.macroModel macro
+  model := install.macroModel coarseLaw
   signal := fun unit => (unpackTagged coarse install.port.tags.labels unit).2
   setting := install.port.setting
   readout := install.port.readout
@@ -148,9 +148,9 @@ def Installation.native (old : Distro base.Cell) (macro : Distro (TaggedUnit coa
 
 /-- The native installation evaluates exactly the same per-cell verdict
 as the two tagged response units, including every same-unit paired run. -/
-theorem Installation.native_verdict (old : Distro base.Cell) (macro : Distro (TaggedUnit coarse V))
+theorem Installation.native_verdict (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
     (run : Run I O V J U W E firstWorlds nextWorlds) (cell : install.Cell) :
-    (install.native old macro).setup.verdict run cell = install.verdict run cell := by
+    (install.native old coarseLaw).setup.verdict run cell = install.verdict run cell := by
   rcases run with ⟨phase, test⟩
   cases phase
   · refine (base.verdict_tagCell (source := base.model old) (signal := base.replaySignal old) (.before, test)
@@ -163,10 +163,10 @@ theorem Installation.native_verdict (old : Distro base.Cell) (macro : Distro (Ta
       (cell.1, tagOf fine (base.model old) (base.replaySignal old)
         (packTagged fine base.upstream.tags.labels (install.old cell.2.1)), cell.2.2) = _
     rw [tag]
-  · let target := install.macroModel macro
+  · let target := install.macroModel coarseLaw
     let tags := install.port.tags.labels
     let nativeSignal := fun unit : target.latent.Assignment => (unpackTagged coarse tags unit).2
-    have same := install.port.verdict_tagOf _ target nativeSignal base.downstream test cell.1
+    have same := install.port.verdict_tagOf install.port.evaluator.law target nativeSignal base.downstream test cell.1
       (packTagged coarse tags (install.macroUnit cell)) cell.2.2
     have tag : tagOf coarse target nativeSignal (packTagged coarse tags (install.macroUnit cell)) =
         install.macroUnit cell := by
@@ -175,19 +175,102 @@ theorem Installation.native_verdict (old : Distro base.Cell) (macro : Distro (Ta
     rw [tag] at same
     exact same.symm
 
-def Installation.replay (old : Distro base.Cell) (macro : Distro (TaggedUnit coarse V))
-    (law : Distro install.Cell) : Host (install.native old macro).setup := Host.ofLaw law
+def Installation.replay (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (law : Distro install.Cell) : Host (install.native old coarseLaw).setup := Host.ofLaw law
 
-theorem Installation.replay_change (old : Distro base.Cell) (macro : Distro (TaggedUnit coarse V))
+theorem Installation.replay_change (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
     (law : Distro install.Cell) (test : Test I O V J U W E firstWorlds nextWorlds) :
-    SignedRatio.Equiv ((install.replay old macro law).change test)
+    SignedRatio.Equiv ((install.replay old coarseLaw law).change test)
       (law.rationalExpectation (integerResponse (install.changeResponse test))) := by
-  refine SignedRatio.equiv_trans ((install.replay old macro law).change_eq_expectation test) ?_
+  refine SignedRatio.equiv_trans ((install.replay old coarseLaw law).change_eq_expectation test) ?_
   simp only [Installation.replay, Host.ofLaw, Host.responseLaw, Distro.map_id]
   apply law.rationalExpectation_congr
   intro cell
   unfold Setup.changeResponse Installation.changeResponse eventResponse integerResponse
-  rw [install.native_verdict old macro (.before, test) cell, install.native_verdict old macro (.after, test) cell]
+  rw [install.native_verdict old coarseLaw (.before, test) cell, install.native_verdict old coarseLaw (.after, test) cell]
   exact SignedRatio.equiv_refl _
+
+def Installation.nativeLedger (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V)) :
+    IntervalLedger (install.native old coarseLaw).setup firstWorlds nextWorlds :=
+  ⟨(install.native old coarseLaw).ledger, base.evidence.map beforeEntry ++ install.evidence, by
+    simpa [Installation.native, HostMacroInstallation.Installation.ledger, Base.nativeBaseline,
+      List.map_map, Function.comp_def, beforeEntry] using install.uniqueIds⟩
+
+private theorem native_reads (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (law : Distro install.Cell) (entry : IntervalEntry (Run I O V J U W E firstWorlds nextWorlds)) :
+    entry.Fits (install.replay old coarseLaw law).unitVerdict law ↔ entry.Fits install.verdict law := by
+  apply entry.fits_congr_reading
+  intro unit
+  refine ((install.replay old coarseLaw law).read_eq_response entry.experiment unit).trans ?_
+  cases entry with
+  | mk _ experiment _ =>
+    cases experiment with
+    | single run => exact install.native_verdict old coarseLaw run unit
+    | paired first second =>
+      exact Prod.ext (install.native_verdict old coarseLaw first unit) (install.native_verdict old coarseLaw second unit)
+
+private theorem before_reads (law : Distro install.Cell)
+    (entry : IntervalEntry (Test I O V J U W E firstWorlds nextWorlds)) :
+    (beforeEntry entry).Fits install.verdict law ↔ entry.Fits base.verdict (install.project law) := by
+  rcases entry with ⟨id, experiment, bands⟩
+  cases experiment <;>
+    apply forall_congr' <;>
+    intro outcome <;>
+    exact (bands outcome).contains_congr (QProb.equiv_symm (law.map_probVal install.forget _))
+
+/-- The extension is a native population for the same old and macro
+SCMs whose margins and extra evidence were checked. -/
+theorem Installation.replay_fits (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (law : Distro install.Cell) (admitted : install.FixedFits coarseLaw law)
+    (retained : (install.project law).SameLaw old) :
+    (install.nativeLedger old coarseLaw).Fits (install.replay old coarseLaw law) := by
+  refine ⟨((install.nativeLedger old coarseLaw).exactPart.fits_iff_reads _).mpr ?_, ?_⟩
+  · have oldFit := admitted.1.1
+    refine ⟨?_, ?_, ?_, ?_, fun _ listed => False.elim (List.not_mem_nil listed)⟩
+    · intro event
+      exact QProb.equiv_trans
+        (QProb.equiv_symm (law.map_probVal install.forget (event ∘ Prod.fst)))
+        (QProb.equiv_trans
+          (QProb.equiv_symm ((install.project law).map_probVal Prod.fst event)) (oldFit.1 event))
+    · intro event
+      let encode := packTagged fine base.upstream.tags.labels
+      refine QProb.equiv_trans (QProb.equiv_symm (law.map_probVal install.forget
+        (event ∘ encode ∘ fun cell => cell.2.1))) ?_
+      refine QProb.equiv_trans (retained (event ∘ encode ∘ fun cell => cell.2.1)) ?_
+      exact QProb.equiv_symm (QProb.equiv_trans ((base.oldPrior old).map_probVal encode event)
+        (old.map_probVal (fun cell => cell.2.1) (event ∘ encode)))
+    · intro event
+      let encode := packTagged coarse install.port.tags.labels
+      refine QProb.equiv_trans (QProb.equiv_symm (law.map_probVal install.macroUnit (event ∘ encode))) ?_
+      exact QProb.equiv_trans (admitted.2 (event ∘ encode))
+        (QProb.equiv_symm (coarseLaw.map_probVal encode event))
+    · intro event
+      exact QProb.equiv_trans (QProb.equiv_symm (law.map_probVal install.forget (event ∘ fun cell => cell.2.2)))
+        (QProb.equiv_trans
+          (QProb.equiv_symm ((install.project law).map_probVal (fun cell => cell.2.2) event))
+          (oldFit.2.1 event))
+  · intro entry listed
+    apply (native_reads install old coarseLaw law entry).mpr
+    rcases List.mem_append.mp listed with before | extra
+    · obtain ⟨original, member, rfl⟩ := List.mem_map.mp before
+      exact (before_reads install law original).mpr (admitted.1.1.2.2.2.2 original member)
+    · exact admitted.1.2 entry extra
+
+/-- Executable projection of an installed native host gives back the full
+old joint law after converting its original unit to the same tagged cell. -/
+theorem Installation.replay_project (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (law : Distro install.Cell) :
+    (base.push ((install.native old coarseLaw).project (install.replay old coarseLaw law))).SameLaw
+      (install.project law) := by
+  intro event
+  refine QProb.equiv_trans (law.map_probVal _ event) ?_
+  refine QProb.equiv_trans (law.record.probVal_congr _ _ ?_)
+    (QProb.equiv_symm (law.map_probVal install.forget event))
+  intro cell
+  apply congrArg event
+  change (cell.1, tagOf fine (base.model old) (base.replaySignal old)
+    (packTagged fine base.upstream.tags.labels (install.old cell.2.1)), cell.2.2) = install.forget cell
+  unfold tagOf Base.replaySignal Base.model
+  rw [taggedModel_responseOf, unpack_packTagged]
 
 end Thesis.Causality.WholeHost

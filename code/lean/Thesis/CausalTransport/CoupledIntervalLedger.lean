@@ -34,6 +34,15 @@ theorem moments_iff (entry : IntervalEntry RunType) (verdict : RunType → A →
     (∀ row ∈ entry.moments verdict, row.LawHolds law) ↔ entry.Fits verdict law :=
   ProbabilityBand.moments_iff _ _ _ _
 
+theorem fits_congr_reading (entry : IntervalEntry RunType) (left right : RunType → A → Bool) (law : Distro A)
+    (same : ∀ unit, entry.experiment.read left unit = entry.experiment.read right unit) :
+    entry.Fits left law ↔ entry.Fits right law := by
+  letI := entry.experiment.labels.decidableEq
+  apply forall_congr'
+  intro outcome
+  exact (entry.bands outcome).contains_congr
+    (law.record.probVal_congr _ _ (fun unit => congrArg (FiniteProbRecord.singletonEvent outcome) (same unit)))
+
 def ofExact (entry : Entry RunType) : IntervalEntry RunType :=
   ⟨entry.id, entry.experiment, ProbabilityBand.exactBands entry.experiment.labels entry.law⟩
 

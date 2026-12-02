@@ -2,6 +2,7 @@ import Thesis.Causality.TaggedResponseModel
 import Thesis.CausalTransport.HostMacroInstallation
 import Thesis.CausalTransport.ExactExperimentLedger
 import Thesis.CausalTransport.CoupledIntervalLedger
+import Thesis.Probability.FiniteRecordDefaults
 
 /-!
 # Host evidence without a fixed fine prior
@@ -65,15 +66,16 @@ theorem Port.verdict_tagOf (port : Port S I O V) (prior : Distro (TaggedUnit S V
     (unit : source.latent.Assignment) (nextUnit : downstream.UnitState) :
     test.verdict (port.component prior) downstream outside (tagOf S source signal unit) nextUnit =
       test.verdict (port.native source signal) downstream outside unit nextUnit := by
-  have sameSignal : (port.component prior).signal (tagOf S source signal unit) =
-      (port.native source signal).signal unit := rfl
-  unfold SerialContext.verdict
-  rw [sameSignal]
-  have sameTranscript (plan : Plan I firstWorlds) :
+  let visible := signal unit
+  let nextVisible := downstream.signal nextUnit
+  let plan := test.firstRoute visible nextVisible outside
+  have sameTranscript :
       (port.component prior).transcript (tagOf S source signal unit) plan =
         (port.native source signal).transcript unit plan :=
     funext (fun i => port.evaluate_tagOf prior source signal unit (plan i))
-  rw [sameTranscript]
+  exact congrArg (fun first =>
+    test.test visible nextVisible outside first
+      (downstream.transcript nextUnit (test.nextRoute visible nextVisible outside first))) sameTranscript
 
 private def phaseBefore : Experiment A → Experiment (Phase × A)
   | .single run => .single (.before, run)
