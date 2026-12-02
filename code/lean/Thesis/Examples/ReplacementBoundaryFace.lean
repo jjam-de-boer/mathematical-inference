@@ -41,10 +41,18 @@ def boundaryOnly : Bool :=
 #guard boundaryOnly
 
 def boundaryFallbackDecides : Bool :=
+  match checkDesign markedLedger .zero [markedAgreement] [] with
+  | .ambiguous witness =>
+    match checkAgainstWithTwoPopulationFallback witness [priorAgreement] with
+    | .settles .. => true
+    | _ => false
+  | _ => false
+
+def boundaryDefaultDecides : Bool :=
   match checkDesign markedLedger .zero [markedAgreement] [priorAgreement] with
   | .settles .. => true
   | _ => false
 
-#guard boundaryFallbackDecides
+#guard boundaryDefaultDecides
 
 end Thesis.Examples.ReplacementBoundaryFace

@@ -230,7 +230,9 @@ private theorem settles_of_exposes (ledger : Ledger setup firstWorlds nextWorlds
   exact ⟨fun safe test member => (change test).mp (safe test member),
     fun safe test member => (change test).mpr (safe test member)⟩
 
-private def compareFromSafe (pair : PairProblem ledger) (good : Host setup)
+/-- The complete two-population reference check from a feasible safe
+population. This also applies when the safe set has a proper face. -/
+def checkTwoPopulations (pair : PairProblem ledger) (good : Host setup)
     (goodFits : ledger.Fits good) (goodSafe : Safe pair.tolerance pair.tests good) :
     DesignCheck ledger pair.tolerance pair.tests pair.trials :=
   have same : Indistinguishable pair.trials good good :=
@@ -240,12 +242,10 @@ private def compareFromSafe (pair : PairProblem ledger) (good : Host setup)
   | .ambiguous witness => .ambiguous witness
   | .separates separated => .settles good goodFits (settles_of_implication pair separated)
 
-/-- Reuse an already established safe and unsafe baseline population.
-The two-copy search is needed only if this witness pair separates under
-the readings and no reading alone determines the entire response law. -/
-def checkAgainst {tolerance : QProb} {tests : Tests I O V J P W E firstWorlds nextWorlds}
+private def checkAgainstUsing {tolerance : QProb} {tests : Tests I O V J P W E firstWorlds nextWorlds}
     (baseline : Ambiguity ledger tolerance tests [])
-    (trials : Trials I O V J P W E firstWorlds nextWorlds) : DesignCheck ledger tolerance tests trials :=
+    (trials : Trials I O V J P W E firstWorlds nextWorlds) (useFace : Bool) :
+    DesignCheck ledger tolerance tests trials :=
   if enough : ∃ trial ∈ trials, Exposes setup trial then
     .settles baseline.safeHost baseline.safeFits (settles_of_exposes ledger tolerance tests trials enough)
   else if same : ∀ event ∈ designEvents setup trials,
@@ -257,12 +257,31 @@ def checkAgainst {tolerance : QProb} {tests : Tests I O V J P W E firstWorlds ne
     match pair.checkNativeBoundaries baseline.safeHost baseline.safeFits baseline.safe with
     | .decides proof => .settles baseline.safeHost baseline.safeFits proof
     | .ambiguous witness => .ambiguous witness
-    | .noInterior _ => compareFromSafe pair baseline.safeHost baseline.safeFits baseline.safe
+    | .noInterior _ =>
+      if useFace then
+        match pair.checkNativeProperFace baseline.safeHost baseline.safeFits baseline.safe with
+        | .decides proof => .settles baseline.safeHost baseline.safeFits proof
+        | .crossesFace witness | .crossesTolerance witness => .ambiguous witness
+      else checkTwoPopulations pair baseline.safeHost baseline.safeFits baseline.safe
+
+/-- Reuse a safe and an unsafe baseline population. When the initial
+shortcuts are inconclusive, check the tolerance boundary either in the
+relative interior of the baseline or on the smallest safe face. -/
+def checkAgainst {tolerance : QProb} {tests : Tests I O V J P W E firstWorlds nextWorlds}
+    (baseline : Ambiguity ledger tolerance tests [])
+    (trials : Trials I O V J P W E firstWorlds nextWorlds) : DesignCheck ledger tolerance tests trials :=
+  checkAgainstUsing baseline trials true
+
+/-- Retain the complete two-population fallback after the same
+interior-boundary check and structural shortcuts. -/
+def checkAgainstWithTwoPopulationFallback {tolerance : QProb} {tests : Tests I O V J P W E firstWorlds nextWorlds}
+    (baseline : Ambiguity ledger tolerance tests [])
+    (trials : Trials I O V J P W E firstWorlds nextWorlds) : DesignCheck ledger tolerance tests trials :=
+  checkAgainstUsing baseline trials false
 
 /-- Decide tolerance ambiguity before any proposed experiment is observed.
-The finite single-copy checks supply shortcuts for already-decided
-baselines and explicit witnesses. The two-copy optimization is the
-complete fallback when the shortcuts give no answer. -/
+Separate inconsistent and uniformly decided baselines before searching
+for an ambiguous pair with the same readings. -/
 def checkDesign (ledger : Ledger setup firstWorlds nextWorlds) (tolerance : QProb)
     (tests : Tests I O V J P W E firstWorlds nextWorlds)
     (trials : Trials I O V J P W E firstWorlds nextWorlds) : DesignCheck ledger tolerance tests trials :=

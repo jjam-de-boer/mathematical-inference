@@ -20,6 +20,7 @@ import Thesis.Examples.HostMacroCoverage
 import Thesis.Examples.ReplacementExperimentDesign
 import Thesis.Examples.ReplacementToleranceBoundary
 import Thesis.Examples.ReplacementBoundaryFace
+import Thesis.Examples.ReplacementProperFace
 import Thesis.Examples.RationalToleranceBoundary
 import Thesis.Examples.RationalSafetyFace
 import Thesis.Examples.CatalogueIIDSymmetry

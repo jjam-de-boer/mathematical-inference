@@ -147,6 +147,21 @@ def checkNativeBoundaries (pair : PairProblem ledger) (seed : Host setup)
   | .ambiguous witness => .ambiguous (pair.decodeAmbiguity witness)
   | .noInterior excluded => .noInterior excluded
 
+inductive NativeProperFaceCheck (pair : PairProblem ledger) where
+  | decides (proof : Settles ledger pair.tolerance pair.tests pair.trials)
+  | crossesFace (witness : Ambiguity ledger pair.tolerance pair.tests pair.trials)
+  | crossesTolerance (witness : Ambiguity ledger pair.tolerance pair.tests pair.trials)
+
+/-- Continue on the smallest safe face. In either failure branch, decode
+the rational pair against the original ledger and the native test suite. -/
+def checkNativeProperFace (pair : PairProblem ledger) (seed : Host setup)
+    (fits : ledger.Fits seed) (safe : Safe pair.tolerance pair.tests seed) : NativeProperFaceCheck pair :=
+  match checkProperFace ledger.problem.rows pair.safetyRows pair.readoutRows (masses ledger seed)
+      (encodeFits seed fits) ((pair.encodeSafety seed).mpr safe) with
+  | .decides proof => .decides (pair.settles_of_rows proof)
+  | .crossesFace witness => .crossesFace (pair.decodeAmbiguity witness)
+  | .crossesTolerance witness => .crossesTolerance (pair.decodeAmbiguity witness)
+
 end PairProblem
 
 end Thesis.Causality.ReplacementExperimentDesign
