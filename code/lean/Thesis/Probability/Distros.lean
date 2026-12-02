@@ -150,6 +150,7 @@ import Thesis.Probability.Distros.ProductMomentResponse
 import Thesis.Probability.Distros.IndependentMomentBounds
 import Thesis.Probability.Distros.IndependentConditionalBounds
 import Thesis.Probability.Distros.IndependentConditionalRanges
+import Thesis.Probability.Distros.IndependentConditionalEntropy
 import Thesis.Probability.Distros.PartialMomentConvexCatalogue
 import Thesis.Probability.Distros.PartialMomentConditionalBounds
 import Thesis.Probability.Distros.CovarianceRows

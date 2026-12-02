@@ -44,7 +44,9 @@ private def independent (laws : Factors Value) : IndependentLaw Value :=
 def mean (laws : Factors Value) (readout : Assignment n Value → SignedRatio) : SignedRatio :=
   (record n Value laws).rationalMean readout
 
-private def factorCatalogue (index : Fin n) : List (FiniteProbRecord (Value index)) :=
+/-- Actual rational records chosen for the feasible support faces of one
+factor. Their product catalogue keeps the factors independent. -/
+def factorCatalogue (index : Fin n) : List (FiniteProbRecord (Value index)) :=
   let localProblem := problem.localProblem index
   localProblem.supportPoints.map (fun entry => (localProblem.lawOfSupportPoint entry).distro.record)
 

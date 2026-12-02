@@ -1,5 +1,6 @@
 import Thesis.CausalTransport.CliqueDistrictEventBounds
 import Thesis.Probability.Distros.IndependentConditionalRanges
+import Thesis.Probability.Distros.IndependentConditionalEntropy
 import Thesis.Probability.AffineInterval
 
 namespace Thesis.Causality.CliqueDistrictPartition
@@ -207,5 +208,98 @@ theorem ConditionalBounds.attainable_iff_bounds
   · rintro ⟨lowerBound, upperBound⟩
     let attained := ConditionalBounds.pointBetween observed intervention evidence event districts sharp value lowerBound upperBound
     exact ⟨attained.val, attained.property⟩
+
+section EntropyMinimum
+
+variable {B : Type v} [DecidableEq B] (readout : S.Assignment → B) (grid : EntropyGrid B)
+variable (complete : ∀ value, value ∈ grid.cells)
+
+/-- Entropy of the actual outcome readout at the supported intervention
+and evidence of a native fitted model. -/
+def SupportedModel.readoutEntropy {observed : FiniteProbRecord S.Assignment}
+    {intervention : HardIntervention S} {evidence : Event S.Assignment}
+    (point : SupportedModel (graph := graph) observed intervention evidence) : ExactLog :=
+  conditionalReadoutEntropy (point.model.model.interventionalDist intervention) evidence point.positive readout grid complete
+
+private theorem productEntropy_eq_native (point : districts.ProductPoint intervention evidence)
+    (native : SupportedModel (graph := graph) observed intervention evidence)
+    (same : ∀ test, QProb.Equiv
+      ((districts.responseModel point.val).prior.probVal (districts.eventIndicator intervention test))
+      (native.model.model.interventionalValue intervention test)) :
+    ExactLog.Equiv (point.readoutEntropy (districts.eventIndicator intervention evidence)
+      (fun unit => readout (districts.interventionAssignment intervention unit)) grid complete)
+      (native.readoutEntropy readout grid complete) := by
+  apply Distro.entropy_sameLaw _ grid (fun atom _ _ => complete atom.1) (fun atom _ _ => complete atom.1)
+  intro query
+  let event := fun x => query (readout x)
+  let prior := (districts.responseModel point.val).prior
+  let law := native.model.model.interventionalDist intervention
+  exact QProb.equiv_trans ((prior.conditionOn (districts.eventIndicator intervention evidence) point.property).map_probVal
+    (fun unit => readout (districts.interventionAssignment intervention unit)) query)
+    (QProb.equiv_trans (districts.productValue_eq_native observed intervention evidence event point native same)
+      (QProb.equiv_symm ((law.conditionOn evidence native.positive).map_probVal readout query)))
+
+/-- The actual native entropy minimizer has a compatible law and positive
+evidence. Its bound ranges over every native model where the conditional
+readout is defined. -/
+structure ConditionalEntropyMinimum where
+  minimizer : SupportedModel (graph := graph) observed intervention evidence
+  lower : ∀ point : SupportedModel (graph := graph) observed intervention evidence,
+    ExactLog.LE (minimizer.readoutEntropy readout grid complete) (point.readoutEntropy readout grid complete)
+
+inductive ConditionalEntropyMinimumResult where
+  | incompatible (excluded : ∀ model : ProjectedHiddenDAGModel graph, ¬ NativeFits observed model)
+  | unsupported (model : ProjectedHiddenDAGModel graph) (fits : NativeFits observed model)
+      (excluded : ∀ model : ProjectedHiddenDAGModel graph, NativeFits observed model →
+        ¬ (model.model.interventionalDist intervention).EventPositive evidence)
+  | minimum (sharp : ConditionalEntropyMinimum (graph := graph) observed intervention evidence readout grid complete)
+      (support : PositiveEvidenceSupport (graph := graph) observed intervention evidence)
+
+private def entropyMinimumOfProduct
+    (sharp : (districts.independentProblem observed).SharpConditionalEntropyMinimum
+      (districts.eventIndicator intervention evidence)
+      (fun unit => readout (districts.interventionAssignment intervention unit)) grid complete) :
+    ConditionalEntropyMinimum (graph := graph) observed intervention evidence readout grid complete where
+  minimizer := districts.ofProductPoint observed intervention evidence sharp.minimizer sharp.fits
+  lower := by
+    intro native
+    let point := districts.toProductPoint observed intervention evidence native
+    have fit := districts.nativeLaws_fit observed native.model native.fits
+    have first := districts.productEntropy_eq_native observed intervention evidence readout grid complete sharp.minimizer
+      (districts.ofProductPoint observed intervention evidence sharp.minimizer sharp.fits)
+      (districts.eventIndicator_probVal _ intervention)
+    have second := districts.productEntropy_eq_native observed intervention evidence readout grid complete point native
+      (fun event => QProb.equiv_trans (districts.eventIndicator_probVal _ intervention event)
+        (districts.lawsOfNative_interventionalValue native.model intervention event))
+    exact (ExactLog.le_congr first second).mp (sharp.bound point fit)
+
+/-- Exact supported minimum for clique districts and a fixed evidence
+event under intervention. A compatible class with both supported and
+null models still returns the attaining supported model, along with a
+null witness. An entirely null class has no entropy result. -/
+def solveConditionalEntropyMinimum :
+    ConditionalEntropyMinimumResult (graph := graph) observed intervention evidence readout grid complete :=
+  match districts.solveEventBounds observed intervention evidence with
+  | .incompatible excluded => .incompatible excluded
+  | .bounded support =>
+    if positive : (support.upperModel.model.interventionalDist intervention).EventPositive evidence then
+      match (districts.independentProblem observed).solveConditionalEntropyMinimum
+          (districts.eventIndicator intervention evidence)
+          (fun unit => readout (districts.interventionAssignment intervention unit)) grid complete with
+      | .unsupported excluded =>
+        let witness : SupportedModel (graph := graph) observed intervention evidence :=
+          ⟨support.upperModel, support.upperFits, positive⟩
+        False.elim (excluded (districts.toProductPoint observed intervention evidence witness)
+          (districts.nativeLaws_fit observed witness.model witness.fits))
+      | .minimum sharp =>
+        .minimum (districts.entropyMinimumOfProduct observed intervention evidence readout grid complete sharp)
+          (if lowerPositive : (support.lowerModel.model.interventionalDist intervention).EventPositive evidence then
+            .allSupported (fun original fits => QProb.num_pos_of_le (support.bounds original fits).1 lowerPositive)
+          else .mixed support.lowerModel support.lowerFits lowerPositive)
+    else
+      .unsupported support.upperModel support.upperFits
+        (fun original fits supported => positive (QProb.num_pos_of_le (support.bounds original fits).2 supported))
+
+end EntropyMinimum
 
 end Thesis.Causality.CliqueDistrictPartition
