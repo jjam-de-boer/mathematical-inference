@@ -53,21 +53,23 @@ theorem Base.beforeFits_iff {source : ExactModel fine} {signal : source.latent.A
   rcases entry with ⟨id, experiment, bands⟩
   cases experiment with
   | single test =>
+    letI := (Alphabet.bool.labels).decidableEq
     apply forall_congr'
     intro outcome
     apply (bands outcome).contains_congr
     refine QProb.equiv_trans (host.law.record.probVal_congr _ _ ?_)
       (QProb.equiv_symm (host.law.map_probVal (base.tagCell source signal ∘ host.response) _))
     intro unit
-    exact congrArg (FiniteProbRecord.singletonEvent outcome) (base.unit_verdict host test unit)
+    exact congrArg (FiniteProbRecord.singletonEvent (show Bool from outcome)) (base.unit_verdict host test unit)
   | paired first second =>
+    letI := (Alphabet.bool.labels.product Alphabet.bool.labels).decidableEq
     apply forall_congr'
     intro outcome
     apply (bands outcome).contains_congr
     refine QProb.equiv_trans (host.law.record.probVal_congr _ _ ?_)
       (QProb.equiv_symm (host.law.map_probVal (base.tagCell source signal ∘ host.response) _))
     intro unit
-    exact congrArg (FiniteProbRecord.singletonEvent outcome)
+    exact congrArg (FiniteProbRecord.singletonEvent (show Bool × Bool from outcome))
       (Prod.ext (base.unit_verdict host first unit) (base.unit_verdict host second unit))
 
 private theorem Base.fineEvent {source : ExactModel fine} {signal : source.latent.Assignment → V}
@@ -77,7 +79,8 @@ private theorem Base.fineEvent {source : ExactModel fine} {signal : source.laten
     QProb.Equiv ((base.push host).record.probVal (event ∘ base.readFine action))
       (source.interventionalValue action.value event) := by
   refine QProb.equiv_trans (host.law.map_probVal (base.tagCell source signal ∘ host.response) _) ?_
-  refine QProb.equiv_trans (host.law.record.probVal_congr _ _ ?_) ?_
+  refine QProb.equiv_trans (host.law.record.probVal_congr _
+    (fun unit => event (source.evalUnder action.value (host.response unit).2.1)) ?_) ?_
   · intro unit
     exact congrArg event (eval_responseOf fine source (host.response unit).2.1 action.value)
   · exact QProb.equiv_trans (old (event ∘ source.evalUnder action.value))
@@ -159,6 +162,7 @@ theorem Base.push_replay (law : Distro base.Cell) : base.push (base.replay law) 
     change (outside, (responseOf fine (base.model law) (packTagged fine base.upstream.tags.labels unit),
       (unpackTagged fine base.upstream.tags.labels (packTagged fine base.upstream.tags.labels unit)).2), downstream) =
       (outside, unit, downstream)
+    unfold Base.model
     rw [taggedModel_responseOf, unpack_packTagged])]
   exact law.map_id
 

@@ -108,9 +108,9 @@ inductive Verdict (ledger : IntervalLedger setup firstWorlds nextWorlds) (tolera
 private def witnessOf {tolerance : QProb} {tests : Tests I O V J U W E firstWorlds nextWorlds}
     (witness : ViolatingPoint ledger.problem.rows (ledger.rows tolerance tests)) : Violation ledger tolerance tests :=
   let host := ledger.decode witness.point witness.compatible
-  have unsafe : ¬ Safe tolerance tests host := fun safe =>
+  have failsSafety : ¬ Safe tolerance tests host := fun safe =>
     witness.notSafe ((ledger.decode_safe tolerance tests witness.point witness.compatible).mpr safe)
-  let test := PairProblem.findViolation tolerance host tests unsafe
+  let test := PairProblem.findViolation tolerance host tests failsSafety
   ⟨host, ledger.decode_fits witness.point witness.compatible, test.val, test.property.1, test.property.2⟩
 
 /-- Decide which verdicts are possible. Even an empty test list requires

@@ -100,9 +100,9 @@ def Installation.FixedFits (coarseLaw : Distro (TaggedUnit coarse V)) (law : Dis
   install.Fits law ∧ (install.macroPrior law).SameLaw coarseLaw
 
 def Installation.fixedProblem (coarseLaw : Distro (TaggedUnit coarse V)) : PartialMomentProblem install.Cell :=
-  { install.problem with intervals := install.problem.intervals ++
-      ProbabilityBand.moments install.port.alphabet.labels install.macroUnit
-        (ProbabilityBand.exactBands install.port.alphabet.labels coarseLaw.record) }
+  let constraints := ProbabilityBand.moments install.port.alphabet.labels install.macroUnit
+    (ProbabilityBand.exactBands install.port.alphabet.labels coarseLaw.record)
+  { install.problem with intervals := install.problem.intervals ++ constraints }
 
 theorem Installation.fixedMoments_iff (coarseLaw : Distro (TaggedUnit coarse V)) (law : Distro install.Cell) :
     (∀ row ∈ (install.fixedProblem coarseLaw).intervals, row.LawHolds law) ↔ install.FixedFits coarseLaw law := by
@@ -163,6 +163,7 @@ theorem Installation.native_verdict (old : Distro base.Cell) (coarseLaw : Distro
       (cell.1, tagOf fine (base.model old) (base.replaySignal old)
         (packTagged fine base.upstream.tags.labels (install.old cell.2.1)), cell.2.2) = _
     rw [tag]
+    rfl
   · let target := install.macroModel coarseLaw
     let tags := install.port.tags.labels
     let nativeSignal := fun unit : target.latent.Assignment => (unpackTagged coarse tags unit).2
@@ -187,7 +188,8 @@ theorem Installation.replay_change (old : Distro base.Cell) (coarseLaw : Distro 
   apply law.rationalExpectation_congr
   intro cell
   unfold Setup.changeResponse Installation.changeResponse eventResponse integerResponse
-  rw [install.native_verdict old coarseLaw (.before, test) cell, install.native_verdict old coarseLaw (.after, test) cell]
+  simp only [install.native_verdict old coarseLaw (.before, test) cell,
+    install.native_verdict old coarseLaw (.after, test) cell]
   exact SignedRatio.equiv_refl _
 
 def Installation.nativeLedger (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V)) :
@@ -272,5 +274,6 @@ theorem Installation.replay_project (old : Distro base.Cell) (coarseLaw : Distro
     (packTagged fine base.upstream.tags.labels (install.old cell.2.1)), cell.2.2) = install.forget cell
   unfold tagOf Base.replaySignal Base.model
   rw [taggedModel_responseOf, unpack_packTagged]
+  rfl
 
 end Thesis.Causality.WholeHost

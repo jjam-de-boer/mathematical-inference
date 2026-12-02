@@ -15,6 +15,7 @@ import Thesis.Examples.LocalSCMReplacement
 import Thesis.Examples.PartialAccessReplacement
 import Thesis.Examples.SerialPartialAccessReplacement
 import Thesis.Examples.CoupledReplacement
+import Thesis.Examples.IntervalReplacementVerdict
 import Thesis.Examples.HostSafeMacroSelection
 import Thesis.Examples.HostMacroCoverage
 import Thesis.Examples.LedgerLinkedCoverage

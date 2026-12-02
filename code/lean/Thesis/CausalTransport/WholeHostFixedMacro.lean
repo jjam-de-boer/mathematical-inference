@@ -82,7 +82,7 @@ inductive FixedCheck (install : Installation base coarse) (coarseLaw : Distro (T
     (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds nextWorlds) where
   | inconsistent (excluded : ¬ ∃ old : Distro base.Cell, base.Fits old)
   | uncovered (witness : ExcludedOriginal install coarseLaw)
-  | unsafe (witness : UnsafeInstallation install coarseLaw tolerance tests)
+  | violation (witness : UnsafeInstallation install coarseLaw tolerance tests)
   | certified (certificate : FixedCertificate install coarseLaw tolerance tests)
 
 def Installation.checkFixed (coarseLaw : Distro (TaggedUnit coarse V)) (tolerance : QProb)
@@ -107,13 +107,13 @@ def Installation.checkFixed (coarseLaw : Distro (TaggedUnit coarse V)) (toleranc
       let law := record.distro
       have fits := (install.fixedMoments_iff coarseLaw law).mp record.moments
       let replay := install.replay (install.project law) coarseLaw law
-      have unsafe : ¬ Safe tolerance tests replay := fun safe => by
+      have failsSafety : ¬ Safe tolerance tests replay := fun safe => by
         apply violates
         apply (install.safetyRows_iff (install.project law) coarseLaw law tolerance tests bad
           (fun test => equiv_symm (simplexGrid_integer_expectation problem.cells problem.default bad
             ((problem.rows_iff bad).mp compatible).1 problem.nonempty (install.changeResponse test)))).mpr safe
         exact listed
-      let failure := PairProblem.findViolation tolerance replay tests unsafe
-      exact .unsafe ⟨law, fits, failure.val, failure.property.1, failure.property.2⟩
+      let failure := PairProblem.findViolation tolerance replay tests failsSafety
+      exact .violation ⟨law, fits, failure.val, failure.property.1, failure.property.2⟩
 
 end Thesis.Causality.WholeHost
