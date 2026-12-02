@@ -21,8 +21,10 @@ def Contains (band : ProbabilityBand) (p : QProb) : Prop :=
   QProb.LE band.lower p ∧ QProb.LE p band.upper
 
 theorem contains_congr (band : ProbabilityBand) {p q : QProb} (same : QProb.Equiv p q) :
-    band.Contains p ↔ band.Contains q :=
-  and_congr (QProb.le_congr (QProb.equiv_refl _) same) (QProb.le_congr same (QProb.equiv_refl _))
+    band.Contains p ↔ band.Contains q := by
+  have forward {x y : QProb} (eq : QProb.Equiv x y) (fits : band.Contains x) : band.Contains y :=
+    ⟨QProb.le_congr (QProb.equiv_refl _) eq fits.1, QProb.le_congr eq (QProb.equiv_refl _) fits.2⟩
+  exact ⟨forward same, forward (QProb.equiv_symm same)⟩
 
 def exact (p : QProb) : ProbabilityBand := ⟨p, p, QProb.le_refl p⟩
 
@@ -31,8 +33,8 @@ theorem exact_contains (p q : QProb) : (exact q).Contains p ↔ QProb.Equiv p q 
   · intro bounds
     exact QProb.equiv_of_le_of_le bounds.2 bounds.1
   · intro same
-    exact ⟨(QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm same)).mp (QProb.le_refl _),
-      (QProb.le_congr (QProb.equiv_symm same) (QProb.equiv_refl _)).mp (QProb.le_refl _)⟩
+    exact ⟨QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm same) (QProb.le_refl _),
+      QProb.le_congr (QProb.equiv_symm same) (QProb.equiv_refl _) (QProb.le_refl _)⟩
 
 def moment (band : ProbabilityBand) (event : Event A) : MomentInterval A :=
   ⟨eventResponse event, band.lower.toSignedRatio, band.upper.toSignedRatio⟩

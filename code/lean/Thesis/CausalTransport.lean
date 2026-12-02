@@ -19,6 +19,7 @@ import Thesis.CausalTransport.CoupledSerialHost
 import Thesis.CausalTransport.CoupledExperimentLedger
 import Thesis.CausalTransport.CoupledIntervalLedger
 import Thesis.CausalTransport.WholeHostEvidence
+import Thesis.CausalTransport.WholeHostNative
 import Thesis.CausalTransport.CoupledReplacementBounds
 import Thesis.CausalTransport.HostMacroInstallation
 import Thesis.CausalTransport.HostMacroCoverage

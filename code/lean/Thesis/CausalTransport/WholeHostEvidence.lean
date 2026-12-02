@@ -79,7 +79,7 @@ private def phaseBefore : Experiment A → Experiment (Phase × A)
   | .single run => .single (.before, run)
   | .paired first second => .paired (.before, first) (.before, second)
 
-def IntervalEntry.before (entry : IntervalEntry A) : IntervalEntry (Phase × A) where
+def beforeEntry (entry : IntervalEntry A) : IntervalEntry (Phase × A) where
   id := entry.id
   experiment := phaseBefore entry.experiment
   bands := by cases entry with | mk _ experiment bands => cases experiment <;> exact bands
@@ -133,8 +133,8 @@ def Base.nativeBaseline (source : ExactModel fine) (signal : source.latent.Assig
 
 def Base.nativeLedger (source : ExactModel fine) (signal : source.latent.Assignment → V) :
     IntervalLedger (base.nativeBaseline source signal).setup firstWorlds nextWorlds :=
-  ⟨(base.nativeBaseline source signal).ledger, base.evidence.map IntervalEntry.before,
-    by simpa [Baseline.ledger, Base.nativeBaseline, List.map_map, Function.comp_def, IntervalEntry.before] using
+  ⟨(base.nativeBaseline source signal).ledger, base.evidence.map beforeEntry,
+    by simpa [Baseline.ledger, Base.nativeBaseline, List.map_map, Function.comp_def, beforeEntry] using
       base.uniqueIds⟩
 
 /-- No calculation asks for a distribution before the joint masses
