@@ -344,37 +344,39 @@ def main():
                         print(f"{phase}: {first + len(chunk)}/{len(modules)}; "
                               f"rebuilt={built}; cached={skipped}", flush=True)
                         continue
-                    remaining = []
+                    # Check each subgroup after rebuilding earlier modules.
+                    # An earlier rebuild can restore the same exported
+                    # artifact and make later dependents current again.
                     for offset in range(0, len(chunk), 10):
                         group = chunk[offset:offset + 10]
                         position = first + offset + 1
                         if len(chunk) > 10 and len(group) > 1 and batch_is_fresh(
                                 group, facet, f"subgroup-{position}-fresh-{phase}"):
                             skipped += len(group)
-                        else:
-                            remaining.extend(enumerate(group, position))
-                    for index, module in remaining:
-                        current(module)
-                        target = "+" + module + ":" + facet
-                        status = invoke(prefix + ["--no-build", "build", target], module + "-fresh-" + phase, (0, 3))
-                        if status["exit"] == 0:
-                            skipped += 1
                             continue
-                        # All prerequisite modules must already be current.
-                        # A miss never authorizes a parallel dependency build.
-                        prerequisites = (["+" + dep + ":olean" for dep in graph[module]]
-                                         if phase == "lean" else ["+" + module + ":olean"])
-                        if prerequisites:
-                            invoke(prefix + ["--no-build", "build", *prerequisites], module + "-deps-" + phase)
-                        current(module)
-                        print(f"Rebuilding {index}/{len(modules)} {target}", flush=True)
-                        result = invoke(prefix + ["build", target], module + "-build-" + phase)
-                        current(module)
-                        built += 1
-                        print(f"Passed: {result['seconds']:.2f}s; group RSS={result['group_rss_mib']:.1f} MiB", flush=True)
-                        if args.max_builds is not None and built >= args.max_builds:
-                            print("Checkpoint only; complete local build NOT established. Resume through normal Lake cache.")
-                            return 2
+                        for index, module in enumerate(group, position):
+                            current(module)
+                            target = "+" + module + ":" + facet
+                            status = invoke(prefix + ["--no-build", "build", target],
+                                            module + "-fresh-" + phase, (0, 3))
+                            if status["exit"] == 0:
+                                skipped += 1
+                                continue
+                            # All prerequisite modules must already be current.
+                            # A miss never authorizes a parallel dependency build.
+                            prerequisites = (["+" + dep + ":olean" for dep in graph[module]]
+                                             if phase == "lean" else ["+" + module + ":olean"])
+                            if prerequisites:
+                                invoke(prefix + ["--no-build", "build", *prerequisites], module + "-deps-" + phase)
+                            current(module)
+                            print(f"Rebuilding {index}/{len(modules)} {target}", flush=True)
+                            result = invoke(prefix + ["build", target], module + "-build-" + phase)
+                            current(module)
+                            built += 1
+                            print(f"Passed: {result['seconds']:.2f}s; group RSS={result['group_rss_mib']:.1f} MiB", flush=True)
+                            if args.max_builds is not None and built >= args.max_builds:
+                                print("Checkpoint only; complete local build NOT established. Resume through normal Lake cache.")
+                                return 2
             if args.phase in {"all", "gates"}:
                 current()
                 # Finish any remaining executable link with resource flags

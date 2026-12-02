@@ -193,7 +193,8 @@ class FinalGateTests(unittest.TestCase):
             fixture_imports = []
             for index in range(additional_modules):
                 module = f"Fixture{index}"
-                (root / "Thesis" / (module + ".lean")).write_text("import Std\n")
+                prerequisite = "Std" if index == 0 else "Thesis.Fixture0"
+                (root / "Thesis" / (module + ".lean")).write_text(f"import {prerequisite}\n")
                 fixture_imports.append(f"import Thesis.{module}\n")
             (root / "Thesis.lean").write_text("import Thesis.Core\n" + "".join(fixture_imports))
             (root / "Thesis/Core.lean").write_text("import Std\n")
@@ -250,9 +251,10 @@ class FinalGateTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(len(calls), 5)
 
-    def test_partly_stale_chunk_reuses_fresh_subgroups_and_rebuilds_only_stale_module(self):
+    def test_later_subgroup_can_become_current_after_rebuilding_its_prerequisite(self):
         stale = "+Thesis.Fixture0:olean"
-        stale_closure = {stale, "+Thesis:olean", "+Main:olean", "+Thesis.AxiomAudit:olean"}
+        stale_closure = {"+Thesis:olean", "+Main:olean", "+Thesis.AxiomAudit:olean"}
+        stale_closure.update(f"+Thesis.Fixture{index}:olean" for index in range(20))
         cached = "+Thesis.Fixture15:olean"
         rebuilt = False
 
@@ -270,7 +272,7 @@ class FinalGateTests(unittest.TestCase):
         self.assertEqual(result, 0)
         commands = [call.args[0] for call in calls]
         self.assertEqual(sum("--no-build" not in command for command in commands), 1)
-        self.assertTrue(any(cached in command and sum(arg.startswith("+") for arg in command) == 10
+        self.assertTrue(any(cached in command and stale not in command and "--no-build" in command
                             for command in commands))
         self.assertFalse(any(command[-2:] == ["build", cached] for command in commands))
         self.assertIn("full build and audit NOT established", output)
