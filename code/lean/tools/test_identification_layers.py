@@ -61,15 +61,17 @@ class IdentificationLayerTests(unittest.TestCase):
                 if module in rules:
                     self.assertIn(product, dependencies)
 
-    def test_countermodel_marginals_do_not_require_the_do_calculus_rules(self):
+    def test_countermodel_marginals_stay_below_graphical_soundness(self):
         prefix = "Thesis.CausalTransport."
-        for module in ("ConditionalMarginalization", "HedgePositive"):
+        marginalization = prefix + "KernelMarginalization"
+        foundations = prefix + "SoundnessFoundations"
+        separation = prefix + "DSeparationCorrectness"
+        self.assertIn(marginalization, reachable(self.graph, foundations))
+        for module in ("KernelMarginalization", "ConditionalMarginalization", "HedgePositive"):
             with self.subTest(module=module):
                 dependencies = reachable(self.graph, prefix + module)
-                self.assertIn(prefix + "SoundnessFoundations", dependencies)
-                self.assertFalse(any(name == prefix + "Soundness" or
-                                     name.startswith(prefix + "SoundnessRules")
-                                     for name in dependencies))
+                self.assertIn(marginalization, dependencies)
+                self.assertFalse(dependencies & {foundations, separation})
 
     def test_current_completeness_uses_the_current_engine_not_legacy_traces(self):
         for local in ("KernelSuccessCompilation", "KernelFailureExtraction",

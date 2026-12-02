@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.SoundnessFoundations
+import Thesis.CausalTransport.KernelMarginalization
 import Thesis.CausalTransport.Hedge.Countermodels
 
 namespace Thesis
@@ -16,7 +16,7 @@ seed.  That is stronger than semantic non-identifiability requires: equality
 of the full outcome kernel would imply equality of every outcome marginal.
 
 The reduction uses the finite marginalization identity from
-`SoundnessFoundations` and applies independently of the do-calculus rules.
+`KernelMarginalization` and applies independently of the do-calculus rules.
 Pointwise `ValueEquivalent` witnesses are hidden behind `Nonempty`. The
 marginal proof folds those inhabited witnesses over the finite assignment
 enumeration, keeping the result under `Nonempty`.
