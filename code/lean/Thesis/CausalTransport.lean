@@ -162,6 +162,7 @@ import Thesis.CausalTransport.CliqueRootNative
 import Thesis.CausalTransport.CliqueDistrictNative
 import Thesis.CausalTransport.CliqueDistrictFeasibility
 import Thesis.CausalTransport.CliqueDistrictEventBounds
+import Thesis.CausalTransport.CliqueDistrictConditionalBounds
 import Thesis.CausalTransport.ProjectedHiddenDAGModels
 import Thesis.CausalTransport.ProjectionTemplateRepresentation
 import Thesis.CausalTransport.SharedResponseNative

@@ -193,6 +193,7 @@ import Thesis.Examples.LatentRootGrouping
 import Thesis.Examples.CliqueDistrictResponse
 import Thesis.Examples.CliqueDistrictFeasibility
 import Thesis.Examples.CliqueDistrictEventBounds
+import Thesis.Examples.CliqueDistrictConditionalBounds
 import Thesis.Examples.ExactMomentSupportBounds
 import Thesis.Examples.IndependentMomentBounds
 import Thesis.Examples.ProjectionTemplateRepresentation

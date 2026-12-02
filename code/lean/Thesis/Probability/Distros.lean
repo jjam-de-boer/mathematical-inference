@@ -143,6 +143,7 @@ import Thesis.Probability.Distros.PartialMomentSupportBounds
 import Thesis.Probability.Distros.FiniteProductRationalResponse
 import Thesis.Probability.Distros.ProductMomentResponse
 import Thesis.Probability.Distros.IndependentMomentBounds
+import Thesis.Probability.Distros.IndependentConditionalBounds
 import Thesis.Probability.Distros.PartialMomentConditionalBounds
 import Thesis.Probability.Distros.CovarianceRows
 import Thesis.Probability.Distros.RationalVectorSpace

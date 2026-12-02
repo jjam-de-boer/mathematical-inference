@@ -1,4 +1,4 @@
-import Thesis.Probability.Distros.IndependentMomentBounds
+import Thesis.Probability.Distros.IndependentConditionalBounds
 
 namespace Thesis.Probability.Examples.IndependentMomentBounds
 
@@ -45,6 +45,19 @@ private def correctEndpoints : Bool :=
         decide (SignedRatio.Equiv (IndependentMomentProblem.mean sharp.upperFactors readout) ⟨4, 3, by decide⟩)
 
 theorem attains_signed_product_endpoints : correctEndpoints = true := by
+  decide +kernel
+
+/-- Conditioning on the second bit being true leaves the first bit free.
+The evidence has exact probability 2/3 throughout the fitted class. -/
+private def correctConditionalEndpoints : Bool :=
+  let event := fun (unit : Fin 2 → Bool) => unit 0
+  match fittedBits.solveConditionalBounds (fun unit => unit 1) event with
+  | .unsupported _ => false
+  | .bounded sharp =>
+      decide (QProb.Equiv (sharp.lower.conditionalValue event) QProb.zero) &&
+        decide (QProb.Equiv (sharp.upper.conditionalValue event) QProb.one)
+
+theorem attains_proper_evidence_endpoints : correctConditionalEndpoints = true := by
   decide +kernel
 
 end Thesis.Probability.Examples.IndependentMomentBounds
