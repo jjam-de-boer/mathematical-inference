@@ -131,7 +131,7 @@ theorem catalogue_lower (laws : Factors Value) (fit : problem.Fits laws)
 
 /-- Scan the nonempty list while retaining the candidate that witnesses
 the selected rational value. -/
-private def maximizing (score : A → SignedRatio) (first : A) (rest : List A) :
+def maximizing (score : A → SignedRatio) (first : A) (rest : List A) :
     {selected : A // selected ∈ first :: rest ∧ ∀ candidate ∈ first :: rest,
       SignedRatio.LE (score candidate) (score selected)} :=
   match rest with

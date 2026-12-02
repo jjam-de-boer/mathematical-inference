@@ -1,6 +1,8 @@
 import Thesis.Examples.FiniteSymmetry
 import Thesis.Examples.SymmetryEntropy
 import Thesis.Examples.SharedResponseEntropy
+import Thesis.Examples.ExternalEntropyCertificate
+import Thesis.Examples.ExchangeableCountEntropy
 import Thesis.Examples.CausalAbstractionSynthesis
 import Thesis.Examples.CausalAbstractionInverse
 import Thesis.Examples.CausalAbstractionRowSpan
@@ -192,6 +194,7 @@ import Thesis.Examples.LatentRootGrouping
 import Thesis.Examples.CliqueDistrictResponse
 import Thesis.Examples.CliqueDistrictFeasibility
 import Thesis.Examples.CliqueDistrictEventBounds
+import Thesis.Examples.CliqueDistrictConditionalBounds
 import Thesis.Examples.ExactMomentSupportBounds
 import Thesis.Examples.IndependentMomentBounds
 import Thesis.Examples.ProjectionTemplateRepresentation

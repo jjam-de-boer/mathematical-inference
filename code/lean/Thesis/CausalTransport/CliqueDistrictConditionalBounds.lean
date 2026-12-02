@@ -1,0 +1,164 @@
+import Thesis.CausalTransport.CliqueDistrictEventBounds
+import Thesis.Probability.Distros.IndependentConditionalBounds
+import Thesis.Probability.AffineInterval
+
+namespace Thesis.Causality.CliqueDistrictPartition
+
+open Probability Probability.Distros
+
+/-!
+# Sharp supported conditional bounds on clique districts
+
+Pull both the evidence and the target back to response tables under the
+same intervention. The product bounds then optimize the conditional over
+fitted models whose evidence is positive. Both endpoints transfer to
+actual native models with the supplied projection. A separate optimization
+of the evidence mass distinguishes universal support, mixed support and
+an entirely null compatible class.
+-/
+
+variable {S : ObservedSignature.{0}} {graph : ObservedGraph S}
+variable (observed : FiniteProbRecord S.Assignment)
+variable (intervention : HardIntervention S) (evidence : Event S.Assignment)
+
+/-- A fitted model whose intervention permits the specified conditional. -/
+structure SupportedModel where
+  model : ProjectedHiddenDAGModel graph
+  fits : NativeFits observed model
+  positive : (model.model.interventionalDist intervention).EventPositive evidence
+
+variable (event : Event S.Assignment)
+
+def SupportedModel.conditionalValue {observed : FiniteProbRecord S.Assignment}
+    {intervention : HardIntervention S} {evidence : Event S.Assignment}
+    (point : SupportedModel (graph := graph) observed intervention evidence) (event : Event S.Assignment) : QProb :=
+  (((point.model.model.interventionalDist intervention).conditionOn evidence point.positive).probVal event)
+
+/-- Conditional endpoints, each attained by a fitted model with positive
+evidence. The inequalities quantify over all supported native models. -/
+structure ConditionalBounds where
+  lower : SupportedModel (graph := graph) observed intervention evidence
+  upper : SupportedModel (graph := graph) observed intervention evidence
+  bounds : ∀ point : SupportedModel (graph := graph) observed intervention evidence,
+    QProb.LE (lower.conditionalValue event) (point.conditionalValue event) ∧
+    QProb.LE (point.conditionalValue event) (upper.conditionalValue event)
+
+def ConditionalPointIdentified : Prop :=
+  Nonempty (SupportedModel (graph := graph) observed intervention evidence) ∧
+    ∀ first second : SupportedModel (graph := graph) observed intervention evidence,
+      QProb.Equiv (first.conditionalValue event) (second.conditionalValue event)
+
+theorem ConditionalBounds.pointIdentified_iff
+    (sharp : ConditionalBounds (graph := graph) observed intervention evidence event) :
+    ConditionalPointIdentified (graph := graph) observed intervention evidence event ↔
+      QProb.Equiv (sharp.lower.conditionalValue event) (sharp.upper.conditionalValue event) := by
+  constructor
+  · intro identified
+    exact identified.2 sharp.lower sharp.upper
+  · intro same
+    have atLower (point : SupportedModel (graph := graph) observed intervention evidence) :
+        QProb.Equiv (point.conditionalValue event) (sharp.lower.conditionalValue event) :=
+      QProb.equiv_of_le_of_le
+        (QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm same) (sharp.bounds point).2)
+        (sharp.bounds point).1
+    exact ⟨⟨sharp.lower⟩, fun first second =>
+      QProb.equiv_trans (atLower first) (QProb.equiv_symm (atLower second))⟩
+
+/-- Among compatible classes with at least one supported model, report
+whether evidence can also be null. The range supplies the positive
+witness in either case. -/
+inductive PositiveEvidenceSupport where
+  | allSupported
+      (every : ∀ original : ProjectedHiddenDAGModel graph, NativeFits observed original →
+        (original.model.interventionalDist intervention).EventPositive evidence)
+  | mixed (nullModel : ProjectedHiddenDAGModel graph) (fits : NativeFits observed nullModel)
+      (nullEvidence : ¬ (nullModel.model.interventionalDist intervention).EventPositive evidence)
+
+inductive ConditionalBoundResult where
+  | incompatible (excluded : ∀ original : ProjectedHiddenDAGModel graph, ¬ NativeFits observed original)
+  | unsupported (witness : ProjectedHiddenDAGModel graph) (fits : NativeFits observed witness)
+      (excluded : ∀ original : ProjectedHiddenDAGModel graph, NativeFits observed original →
+        ¬ (original.model.interventionalDist intervention).EventPositive evidence)
+  | bounded (sharp : ConditionalBounds (graph := graph) observed intervention evidence event)
+      (support : PositiveEvidenceSupport (graph := graph) observed intervention evidence)
+
+variable (districts : CliqueDistrictPartition graph)
+
+private abbrev ProductPoint :=
+  IndependentMomentProblem.SupportedFactors (districts.eventIndicator intervention evidence)
+
+private def toProductPoint (point : SupportedModel (graph := graph) observed intervention evidence) :
+    districts.ProductPoint intervention evidence :=
+  ⟨districts.lawsOfNative point.model, (QProb.equiv_num_pos_iff
+    (QProb.equiv_trans (districts.eventIndicator_probVal _ intervention evidence)
+      (districts.lawsOfNative_interventionalValue point.model intervention evidence))).mpr point.positive⟩
+
+private def ofProductPoint (point : districts.ProductPoint intervention evidence)
+    (fit : (districts.independentProblem observed).Fits point.val) :
+    SupportedModel (graph := graph) observed intervention evidence :=
+  ⟨districts.asProjectedModel point.val, (districts.independentFits_iff observed point.val).mp fit,
+    (QProb.equiv_num_pos_iff (districts.eventIndicator_probVal point.val intervention evidence)).mp point.property⟩
+
+/-- Agreement of the evidence and of the joint event suffices to transfer
+an actual supported value. It is immaterial how either record presents
+its atoms or denominators. -/
+private theorem productValue_eq_native (point : districts.ProductPoint intervention evidence)
+    (native : SupportedModel (graph := graph) observed intervention evidence)
+    (same : ∀ test, QProb.Equiv
+      ((districts.responseModel point.val).prior.probVal (districts.eventIndicator intervention test))
+      (native.model.model.interventionalValue intervention test)) :
+    QProb.Equiv (point.conditionalValue (districts.eventIndicator intervention event)) (native.conditionalValue event) := by
+  let prior := (districts.responseModel point.val).prior
+  exact QProb.equiv_trans
+    (prior.conditionOn_probVal (districts.eventIndicator intervention evidence) _ point.property)
+    (QProb.equiv_trans
+      (QProb.div_congr (same (fun sample => evidence sample && event sample)) (same evidence)
+        point.property native.positive)
+      (QProb.equiv_symm ((native.model.model.interventionalDist intervention).conditionOn_probVal evidence event native.positive)))
+
+private def boundsOfProduct
+    (sharp : (districts.independentProblem observed).SharpConditionalBounds
+      (districts.eventIndicator intervention evidence) (districts.eventIndicator intervention event)) :
+    ConditionalBounds (graph := graph) observed intervention evidence event where
+  lower := districts.ofProductPoint observed intervention evidence sharp.lower sharp.lowerFits
+  upper := districts.ofProductPoint observed intervention evidence sharp.upper sharp.upperFits
+  bounds := by
+    intro native
+    let point := districts.toProductPoint observed intervention evidence native
+    have fit := districts.nativeLaws_fit observed native.model native.fits
+    have inequalities := sharp.bounds point fit
+    have transfer := districts.productValue_eq_native observed intervention evidence event point native
+      (fun test => QProb.equiv_trans (districts.eventIndicator_probVal _ intervention test)
+        (districts.lawsOfNative_interventionalValue native.model intervention test))
+    exact ⟨QProb.le_congr
+      (districts.productValue_eq_native observed intervention evidence event sharp.lower _
+        (districts.eventIndicator_probVal _ intervention)) transfer inequalities.1,
+      QProb.le_congr transfer
+        (districts.productValue_eq_native observed intervention evidence event sharp.upper _
+          (districts.eventIndicator_probVal _ intervention)) inequalities.2⟩
+
+/-- Evidence compatibility is decided first. Only the branch with a
+positive-evidence witness computes conditional extrema. A null model
+can coexist with these extrema without acquiring a conditional value. -/
+def solveConditionalBounds : ConditionalBoundResult (graph := graph) observed intervention evidence event :=
+  match districts.solveEventBounds observed intervention evidence with
+  | .incompatible excluded => .incompatible excluded
+  | .bounded evidenceBounds =>
+    if upperPositive : (evidenceBounds.upperModel.model.interventionalDist intervention).EventPositive evidence then
+      match (districts.independentProblem observed).solveConditionalBounds
+          (districts.eventIndicator intervention evidence) (districts.eventIndicator intervention event) with
+      | .unsupported excluded =>
+        let witness : SupportedModel (graph := graph) observed intervention evidence :=
+          ⟨evidenceBounds.upperModel, evidenceBounds.upperFits, upperPositive⟩
+        False.elim (excluded (districts.toProductPoint observed intervention evidence witness)
+          (districts.nativeLaws_fit observed witness.model witness.fits))
+      | .bounded sharp =>
+        .bounded (districts.boundsOfProduct observed intervention evidence event sharp)
+          (if lowerPositive : (evidenceBounds.lowerModel.model.interventionalDist intervention).EventPositive evidence then
+            .allSupported (fun original fits => QProb.num_pos_of_le (evidenceBounds.bounds original fits).1 lowerPositive)
+          else .mixed evidenceBounds.lowerModel evidenceBounds.lowerFits lowerPositive)
+    else
+      .unsupported evidenceBounds.upperModel evidenceBounds.upperFits
+        (fun original fits positive => upperPositive (QProb.num_pos_of_le (evidenceBounds.bounds original fits).2 positive))
+
+end Thesis.Causality.CliqueDistrictPartition

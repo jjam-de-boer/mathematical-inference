@@ -12,6 +12,7 @@ import Thesis.Probability.Distros.EntropyMomentConvex
 import Thesis.Probability.Distros.EntropyConcavity
 import Thesis.Probability.Distros.EntropyUniform
 import Thesis.Probability.Distros.RelativeEntropySupport
+import Thesis.Probability.Distros.Pinsker
 import Thesis.Probability.Distros.EntropyGibbsEquality
 import Thesis.Probability.Distros.EntropyGibbs
 import Thesis.Probability.Distros.Entropy
@@ -143,6 +144,7 @@ import Thesis.Probability.Distros.PartialMomentSupportBounds
 import Thesis.Probability.Distros.FiniteProductRationalResponse
 import Thesis.Probability.Distros.ProductMomentResponse
 import Thesis.Probability.Distros.IndependentMomentBounds
+import Thesis.Probability.Distros.IndependentConditionalBounds
 import Thesis.Probability.Distros.PartialMomentConditionalBounds
 import Thesis.Probability.Distros.CovarianceRows
 import Thesis.Probability.Distros.RationalVectorSpace

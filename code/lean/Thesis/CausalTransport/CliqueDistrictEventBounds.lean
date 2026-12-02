@@ -45,7 +45,7 @@ theorem independentFits_iff (observed : FiniteProbRecord S.Assignment) (laws : d
     exact ⟨districts.districtLaw_supported observed index ⟨laws index⟩,
       (districts.districtMoments_iff observed laws index).mpr (fun reference node _ => rows reference node)⟩
 
-private theorem nativeLaws_fit (observed : FiniteProbRecord S.Assignment)
+theorem nativeLaws_fit (observed : FiniteProbRecord S.Assignment)
     (original : ProjectedHiddenDAGModel graph) (fits : NativeFits observed original) :
     (districts.independentProblem observed).Fits (districts.lawsOfNative original) :=
   (districts.independentFits_iff observed _).mpr (fun event =>
@@ -77,7 +77,9 @@ private theorem evalNode_independent_of_laws (first second : districts.ResponseL
 termination_by child.val
 decreasing_by exact S.directed_earlier edge
 
-private def eventIndicator (intervention : HardIntervention S) (event : Event S.Assignment)
+/-- Pull an observed event back to the district response tables under
+the requested intervention. The pullback does not use any factor law. -/
+def eventIndicator (intervention : HardIntervention S) (event : Event S.Assignment)
     (unit : districts.responseLatent.Assignment) : Bool :=
   event ((districts.responseModel districts.evaluatorLaws).evalUnder intervention.value unit)
 
@@ -85,20 +87,29 @@ private def eventReadout (intervention : HardIntervention S) (event : Event S.As
     (unit : districts.responseLatent.Assignment) : SignedRatio :=
   if districts.eventIndicator intervention event unit then SignedRatio.one else SignedRatio.zero
 
-private theorem mean_event (laws : districts.ResponseLaws) (intervention : HardIntervention S)
+/-- The probability of a pulled-back event under the independent table
+laws is its probability in the corresponding native intervention. -/
+theorem eventIndicator_probVal (laws : districts.ResponseLaws) (intervention : HardIntervention S)
     (event : Event S.Assignment) :
-    SignedRatio.Equiv (IndependentMomentProblem.mean laws (districts.eventReadout intervention event))
-      ((districts.asProjectedModel laws).model.interventionalValue intervention event).toSignedRatio := by
+    QProb.Equiv ((districts.responseModel laws).prior.probVal (districts.eventIndicator intervention event))
+      ((districts.asProjectedModel laws).model.interventionalValue intervention event) := by
   let response := districts.responseModel laws
-  have asMean := (⟨response.prior⟩ : Distro districts.responseLatent.Assignment).rationalExpectation_indicator
-    (districts.eventIndicator intervention event)
-  refine SignedRatio.equiv_trans asMean (QProb.toSignedRatio_congr (QProb.equiv_symm ?_))
+  apply QProb.equiv_symm
   refine QProb.equiv_trans (districts.nativeModel_interventionalValue laws intervention event)
     (QProb.equiv_trans (response.interventionalValue_eq intervention.value event)
       (response.prior.probVal_congr _ _ ?_))
   intro unit
   exact congrArg event (funext fun child =>
     districts.evalNode_independent_of_laws laws districts.evaluatorLaws intervention.value unit child)
+
+private theorem mean_event (laws : districts.ResponseLaws) (intervention : HardIntervention S)
+    (event : Event S.Assignment) :
+    SignedRatio.Equiv (IndependentMomentProblem.mean laws (districts.eventReadout intervention event))
+      ((districts.asProjectedModel laws).model.interventionalValue intervention event).toSignedRatio :=
+  SignedRatio.equiv_trans
+    ((⟨(districts.responseModel laws).prior⟩ : Distro districts.responseLatent.Assignment).rationalExpectation_indicator
+      (districts.eventIndicator intervention event))
+    (QProb.toSignedRatio_congr (districts.eventIndicator_probVal laws intervention event))
 
 /-- The bounds include two actual models with the same supplied observed
 law. The endpoint numbers are read directly from those models. -/

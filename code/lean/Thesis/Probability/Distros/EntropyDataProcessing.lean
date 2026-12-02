@@ -64,6 +64,16 @@ private theorem fiber_flatMap_nodup [DecidableEq B] (source : EntropyGrid A)
     (target.cells.flatMap (fun value => source.fiber f value)).Nodup :=
   fiber_flatMap_nodup_list source.cells source.distinct target.cells target.distinct f
 
+/-- Listing each fiber in target order visits each source cell exactly
+once whenever the target grid contains its label. -/
+theorem EntropyGrid.fiber_partition [DecidableEq A] [DecidableEq B] (source : EntropyGrid A)
+    (target : EntropyGrid B) (f : A → B) (covers : ∀ cell ∈ source.cells, f cell ∈ target.cells) :
+    source.cells.Perm (target.cells.flatMap (fun value => source.fiber f value)) :=
+  ConstructivePermutation.perm_of_nodup_mem_iff source.cells
+    (target.cells.flatMap (fun value => source.fiber f value))
+    source.distinct (fiber_flatMap_nodup source target f)
+    (fun cell => covers_flatMap_mem source target f covers cell)
+
 theorem Distro.map_pmf_fiber [DecidableEq A] [DecidableEq B]
     (μ : Distro A) (f : A → B) (source : EntropyGrid A) (complete : ∀ value, value ∈ source.cells)
     (value : B) :
@@ -84,11 +94,7 @@ theorem Distro.entropy_fiber_regroup [DecidableEq A] [DecidableEq B]
         entropySum ((source.fiber f value).map μ.pmf)))) := by
   have covers : ∀ cell ∈ source.cells, f cell ∈ target.cells :=
     fun cell _ => targetComplete (f cell)
-  have permutation : source.cells.Perm (target.cells.flatMap (fun value => source.fiber f value)) :=
-    ConstructivePermutation.perm_of_nodup_mem_iff source.cells
-      (target.cells.flatMap (fun value => source.fiber f value))
-      source.distinct (fiber_flatMap_nodup source target f)
-      (fun cell => covers_flatMap_mem source target f covers cell)
+  have permutation := source.fiber_partition target f covers
   have permuted := entropySum_perm (permutation.map μ.pmf)
   have sourceEq : μ.entropy source sourceSupport = entropySum (source.cells.map μ.pmf) := by
     simp only [Distro.entropy, entropySum, List.map_map, Function.comp_def]

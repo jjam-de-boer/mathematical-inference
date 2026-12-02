@@ -79,10 +79,33 @@ theorem crossEntropy_natural (family : FiniteGibbsTilt states) (parameter : Cons
     (by decide +kernel) (fun i => if i = 0 then family.logPartition parameter else if i = 1 then
       mul parameter (FiniteLinear.pair states family.energy masses) else FiniteLinear.pair states family.offset masses))
 
+/-- Any supplied tilt parameter gives a global upper bound on the
+reference-weighted entropy of a normalized law. The bound is the log
+partition plus the parameter times the law's energy mean. This is weak
+duality, so the supplied parameter need not fit the constraints. -/
+theorem weighted_upper_bound (family : FiniteGibbsTilt states) (parameter : ConstructiveReal)
+    (observed : Fin states → UnitIntervalValue)
+    (normalized : Equiv (realDot states (fun _ => 1) (fun i => (observed i).value)) one) :
+    LE (add (mul (realEntropySum ((List.finRange states).map observed)) lnTwo)
+      (FiniteLinear.pair states family.offset (fun i => (observed i).value)))
+      (add (family.logPartition parameter)
+        (mul parameter (FiniteLinear.pair states family.energy (fun i => (observed i).value)))) := by
+  let target := add (family.logPartition parameter)
+    (mul parameter (FiniteLinear.pair states family.energy (fun i => (observed i).value)))
+  let offset := FiniteLinear.pair states family.offset (fun i => (observed i).value)
+  have factor : LE zero lnTwo := le_trans
+    ((ofSignedRatio_le_iff _ _).mpr ((SignedRatio.zero_le_iff_nonnegative _).mpr RationalLogSecant.limit.positiveInverseLower.signed_nonnegative)) lnTwo_lower
+  have gibbs := realEntropySum_le_crossEntropy observed (family.probability parameter) normalized (family.normalized parameter)
+    (family.massLower parameter) (family.mass_positive parameter)
+  have compared := (le_congr (equiv_refl _) (mul_comm _ _)).mp (mul_le_mul_nonnegative factor gibbs)
+  have natural : LE (mul (realEntropySum ((List.finRange states).map observed)) lnTwo) (sub target offset) :=
+    (le_congr (mul_comm _ _) (family.crossEntropy_natural parameter observed normalized)).mp compared
+  exact (le_congr (equiv_refl _) (difference_cancel target offset)).mp (add_le_add natural (le_refl offset))
+
 /-- Under a fixed energy mean, the Gibbs law maximizes Shannon natural
-entropy plus the mean log reference weight. This gives the correct objective
-for aggregated states with degeneracies. Unit reference weights reduce it
-to ordinary Shannon entropy. No rationality of the fixed mean is assumed. -/
+entropy plus the mean log reference weight. This gives the objective
+for aggregated states with degeneracies. Unit reference weights yield
+ordinary Shannon entropy. -/
 theorem weighted_maximal (family : FiniteGibbsTilt states) (parameter : ConstructiveReal)
     (observed : Fin states → UnitIntervalValue)
     (normalized : Equiv (realDot states (fun _ => 1) (fun i => (observed i).value)) one)
@@ -91,16 +114,10 @@ theorem weighted_maximal (family : FiniteGibbsTilt states) (parameter : Construc
       (FiniteLinear.pair states family.offset (fun i => (observed i).value)))
       (add (mul (family.entropy parameter) lnTwo) (family.expectation parameter family.offset)) := by
   let target := add (family.logPartition parameter) (mul parameter (family.expectation parameter family.energy))
-  let offset := FiniteLinear.pair states family.offset (fun i => (observed i).value)
-  have factor : LE zero lnTwo := le_trans
-    ((ofSignedRatio_le_iff _ _).mpr ((SignedRatio.zero_le_iff_nonnegative _).mpr RationalLogSecant.limit.positiveInverseLower.signed_nonnegative)) lnTwo_lower
-  have gibbs := realEntropySum_le_crossEntropy observed (family.probability parameter) normalized (family.normalized parameter)
-    (family.massLower parameter) (family.mass_positive parameter)
-  have compared := (le_congr (equiv_refl _) (mul_comm _ _)).mp (mul_le_mul_nonnegative factor gibbs)
-  have natural : LE (mul (realEntropySum ((List.finRange states).map observed)) lnTwo) (sub target offset) :=
-    (le_congr (mul_comm _ _) (equiv_trans (family.crossEntropy_natural parameter observed normalized)
-      (add_congr (add_congr (equiv_refl _) (mul_congr (equiv_refl _) fixed)) (equiv_refl _)))).mp compared
-  have upper := (le_congr (equiv_refl _) (difference_cancel target offset)).mp (add_le_add natural (le_refl offset))
+  have upper : LE (add (mul (realEntropySum ((List.finRange states).map observed)) lnTwo)
+      (FiniteLinear.pair states family.offset (fun i => (observed i).value))) target :=
+    (le_congr (equiv_refl _) (add_congr (equiv_refl _) (mul_congr (equiv_refl _) fixed))).mp
+      (family.weighted_upper_bound parameter observed normalized)
   have reference : Equiv (add (mul (family.entropy parameter) lnTwo) (family.expectation parameter family.offset)) target :=
     equiv_trans (add_congr (family.entropy_partition parameter) (equiv_refl _)) (difference_cancel _ _)
   exact (le_congr (equiv_refl _) (equiv_symm reference)).mp upper
