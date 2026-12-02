@@ -200,6 +200,7 @@ import Thesis.Examples.CliqueDistrictEventBounds
 import Thesis.Examples.CliqueDistrictConditionalBounds
 import Thesis.Examples.ExactMomentSupportBounds
 import Thesis.Examples.IndependentMomentBounds
+import Thesis.Examples.IndependentConditionalRanges
 import Thesis.Examples.ProjectionTemplateRepresentation
 import Thesis.Examples.SharedResponseLinearBounds
 import Thesis.Examples.SharedResponseSupport

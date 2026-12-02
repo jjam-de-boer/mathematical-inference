@@ -1,5 +1,5 @@
 import Thesis.CausalTransport.CliqueDistrictEventBounds
-import Thesis.Probability.Distros.IndependentConditionalBounds
+import Thesis.Probability.Distros.IndependentConditionalRanges
 import Thesis.Probability.AffineInterval
 
 namespace Thesis.Causality.CliqueDistrictPartition
@@ -160,5 +160,52 @@ def solveConditionalBounds : ConditionalBoundResult (graph := graph) observed in
     else
       .unsupported evidenceBounds.upperModel evidenceBounds.upperFits
         (fun original fits positive => upperPositive (QProb.num_pos_of_le (evidenceBounds.bounds original fits).2 positive))
+
+/-- Realize a rational probability between the two certified endpoints.
+Map both native endpoints to fitted factor laws, take a supported
+district-wise interpolation, and realize its actual native model. -/
+def ConditionalBounds.pointBetween
+    (sharp : ConditionalBounds (graph := graph) observed intervention evidence event)
+    (value : QProb)
+    (lowerBound : QProb.LE (sharp.lower.conditionalValue event) value)
+    (upperBound : QProb.LE value (sharp.upper.conditionalValue event)) :
+    {point : SupportedModel (graph := graph) observed intervention evidence //
+      QProb.Equiv (point.conditionalValue event) value} := by
+  let lower := districts.toProductPoint observed intervention evidence sharp.lower
+  let upper := districts.toProductPoint observed intervention evidence sharp.upper
+  have lowerFit := districts.nativeLaws_fit observed sharp.lower.model sharp.lower.fits
+  have upperFit := districts.nativeLaws_fit observed sharp.upper.model sharp.upper.fits
+  have preserved (native : SupportedModel (graph := graph) observed intervention evidence) :
+      QProb.Equiv ((districts.toProductPoint observed intervention evidence native).conditionalValue
+        (districts.eventIndicator intervention event)) (native.conditionalValue event) :=
+    districts.productValue_eq_native observed intervention evidence event _ native
+      (fun test => QProb.equiv_trans (districts.eventIndicator_probVal _ intervention test)
+        (districts.lawsOfNative_interventionalValue native.model intervention test))
+  let attained := (districts.independentProblem observed).pointBetween
+    (districts.eventIndicator intervention evidence) lower upper lowerFit upperFit
+    (districts.eventIndicator intervention event) value
+    (QProb.le_congr (QProb.equiv_symm (preserved sharp.lower)) (QProb.equiv_refl _) lowerBound)
+    (QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm (preserved sharp.upper)) upperBound)
+  let point := districts.ofProductPoint observed intervention evidence attained.val attained.property.1
+  exact ⟨point, QProb.equiv_trans
+    (QProb.equiv_symm (districts.productValue_eq_native observed intervention evidence event attained.val point
+      (districts.eventIndicator_probVal _ intervention))) attained.property.2⟩
+
+include districts in
+/-- The attained set at a fixed observed law consists of every rational
+probability in the closed interval, with the original support condition. -/
+theorem ConditionalBounds.attainable_iff_bounds
+    (sharp : ConditionalBounds (graph := graph) observed intervention evidence event) (value : QProb) :
+    (∃ point : SupportedModel (graph := graph) observed intervention evidence,
+      QProb.Equiv (point.conditionalValue event) value) ↔
+      QProb.LE (sharp.lower.conditionalValue event) value ∧
+        QProb.LE value (sharp.upper.conditionalValue event) := by
+  constructor
+  · rintro ⟨point, same⟩
+    exact ⟨QProb.le_congr (QProb.equiv_refl _) same (sharp.bounds point).1,
+      QProb.le_congr same (QProb.equiv_refl _) (sharp.bounds point).2⟩
+  · rintro ⟨lowerBound, upperBound⟩
+    let attained := ConditionalBounds.pointBetween observed intervention evidence event districts sharp value lowerBound upperBound
+    exact ⟨attained.val, attained.property⟩
 
 end Thesis.Causality.CliqueDistrictPartition
