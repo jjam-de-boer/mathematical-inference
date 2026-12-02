@@ -127,6 +127,7 @@ import Thesis.Probability.Distros.RationalLinearObjective
 import Thesis.Probability.Distros.RationalLinearHomogenization
 import Thesis.Probability.Distros.RationalLinearPaths
 import Thesis.Probability.Distros.RationalToleranceBoundary
+import Thesis.Probability.Distros.RationalSafetyFace
 import Thesis.Probability.Distros.RationalLinearStrict
 import Thesis.Probability.Distros.RationalToleranceBoundarySearch
 import Thesis.Probability.Distros.RationalConditionalNormalization

@@ -75,13 +75,13 @@ private theorem firstStep_holds (rows : List (Inequality n)) (origin direction :
   · exact le_trans (row.dot_advance_nonincreasing origin direction _ (firstStep_nonnegative _ _ _ fits)
       (by omega)) (fits row listed)
 
-/-- A relative-interior point admits positive movement in every direction
-annihilating the universally tight baseline rows. The finite minimum of
-the actual increasing-row endpoints gives an executable step. -/
-def interiorStep (baseline : List (Inequality n)) (origin direction : Assignment n)
-    (interior : RelativeInterior baseline origin) (along : AffineDirection baseline direction) :
+/-- Positive movement is possible whenever every increasing row has slack.
+Rows tight at the starting point may become slack in the chosen direction. -/
+def feasibleStep (baseline : List (Inequality n)) (origin direction : Assignment n)
+    (fits : Satisfies baseline origin)
+    (slack : ∀ row ∈ baseline, 0 < (dot n row.coefficients direction).num → row.Strict origin) :
     {step : SignedRatio // ¬ LE step zero ∧ Satisfies baseline (advance origin direction step)} := by
-  refine ⟨firstStep baseline origin direction, ?_, firstStep_holds _ _ _ interior.1⟩
+  refine ⟨firstStep baseline origin direction, ?_, firstStep_holds _ _ _ fits⟩
   rcases List.mem_cons.mp (selectMin_mem one (exitSteps baseline origin direction)) with equal | listed
   · unfold firstStep
     rw [equal]
@@ -89,7 +89,14 @@ def interiorStep (baseline : List (Inequality n)) (origin direction : Assignment
   · obtain ⟨row, member, increasing, equal⟩ := (mem_exitSteps _ _ _ _).mp listed
     unfold firstStep
     rw [← equal]
-    apply row.exitStep_positive origin direction _ increasing
+    exact row.exitStep_positive origin direction (slack row member increasing) increasing
+
+/-- A relative-interior point admits positive movement in every direction
+annihilating the universally tight baseline rows. -/
+def interiorStep (baseline : List (Inequality n)) (origin direction : Assignment n)
+    (interior : RelativeInterior baseline origin) (along : AffineDirection baseline direction) :
+    {step : SignedRatio // ¬ LE step zero ∧ Satisfies baseline (advance origin direction step)} :=
+  feasibleStep baseline origin direction interior.1 fun row member increasing => by
     rcases interior.2 row member with strict | tight
     · exact strict
     · have flat := (equiv_zero_iff _).mp (along row member tight)
@@ -129,17 +136,17 @@ theorem relativeInterior_segment (baseline : List (Inequality n)) (origin target
         (le_trans reverse (row.dot_advance_nonincreasing origin _ step forward (by omega))))
   · exact Or.inr universal
 
-private theorem exists_violated (rows : List (Inequality n)) (values : Assignment n)
-    (fails : ¬ Satisfies rows values) : ∃ row ∈ rows, ¬ row.Holds values := by
-  induction rows with
-  | nil => exact False.elim (fails (fun _ member => False.elim (List.not_mem_nil member)))
-  | cons head tail ih =>
-    by_cases holds : head.Holds values
-    · have tailFails : ¬ Satisfies tail values := fun remaining => fails (fun row member =>
+/-- Recover the violating row as finite data instead of a bare existential. -/
+def violatedRow (values : Assignment n) : (rows : List (Inequality n)) →
+    (¬ Satisfies rows values) → {row // row ∈ rows ∧ ¬ row.Holds values}
+  | [], fails => False.elim (fails (fun _ member => False.elim (List.not_mem_nil member)))
+  | head :: tail, fails =>
+    if holds : head.Holds values then
+      have tailFails : ¬ Satisfies tail values := fun remaining => fails (fun row member =>
         (List.mem_cons.mp member).elim (fun equal => equal ▸ holds) (remaining row))
-      obtain ⟨row, member, fails⟩ := ih tailFails
-      exact ⟨row, List.mem_cons_of_mem _ member, fails⟩
-    · exact ⟨head, List.mem_cons_self .., holds⟩
+      let violation := violatedRow values tail tailFails
+      ⟨violation.val, List.mem_cons_of_mem _ violation.property.1, violation.property.2⟩
+    else ⟨head, List.mem_cons_self .., holds⟩
 
 def ActiveBoundary (baseline safety : List (Inequality n)) (row : Inequality n) : Prop :=
   ∃ values, RelativeInterior baseline values ∧ Satisfies safety values ∧ row.Tight values
@@ -157,7 +164,7 @@ theorem unsafe_violates_active (baseline safety : List (Inequality n)) (origin t
       row.Holds (advance origin direction one) ↔ row.Holds target :=
     le_congr (dot_congr n row.coefficients _ _ (advance_between_one origin target)) (equiv_refl _)
   have before : ¬ LE one step := by
-    obtain ⟨row, member, violation⟩ := exists_violated safety target fails
+    obtain ⟨row, member, violation⟩ := violatedRow target safety fails
     have increasing : 0 < (dot n row.coefficients direction).num := by
       by_cases upwards : 0 < (dot n row.coefficients direction).num
       · exact upwards

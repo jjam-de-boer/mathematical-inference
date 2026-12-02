@@ -19,6 +19,7 @@ import Thesis.Examples.ReplacementExperimentDesign
 import Thesis.Examples.ReplacementToleranceBoundary
 import Thesis.Examples.ReplacementBoundaryFace
 import Thesis.Examples.RationalToleranceBoundary
+import Thesis.Examples.RationalSafetyFace
 import Thesis.Examples.CatalogueIIDSymmetry
 import Thesis.Examples.ModelDescriptionCost
 import Thesis.Examples.InferenceWorkflow
