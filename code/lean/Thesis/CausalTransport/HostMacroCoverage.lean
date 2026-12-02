@@ -160,6 +160,15 @@ theorem covers_iff_containment (install : Installation base coarse) :
     let lifted := install.liftProjected original (included _ (masses_valid base.ledger original fits))
     exact ⟨lifted.val, lifted.property⟩
 
+/-- Reconstruct an extension at a supplied original law from an existing
+coverage proof, using the constructive projection lift. -/
+def liftOfCovers (install : Installation base coarse) (covers : install.Covers)
+    (original : Host base.setup) (fits : base.ledger.Fits original) :
+    {joint : Host install.setup // install.ledger.Fits joint ∧
+      (install.project joint).responseLaw.SameLaw original.responseLaw} :=
+  install.liftProjected original
+    (install.covers_iff_containment.mp covers _ (masses_valid base.ledger original fits))
+
 end Installation
 
 structure CoverageCertificate (install : Installation base coarse) : Type where

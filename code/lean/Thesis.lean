@@ -17,6 +17,8 @@ import Thesis.Examples.SerialPartialAccessReplacement
 import Thesis.Examples.CoupledReplacement
 import Thesis.Examples.HostSafeMacroSelection
 import Thesis.Examples.HostMacroCoverage
+import Thesis.Examples.LedgerLinkedCoverage
+import Thesis.Examples.LedgerLinkedConstraint
 import Thesis.Examples.ReplacementExperimentDesign
 import Thesis.Examples.ReplacementToleranceBoundary
 import Thesis.Examples.ReplacementBoundaryFace

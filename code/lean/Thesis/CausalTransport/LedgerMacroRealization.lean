@@ -41,10 +41,11 @@ theorem Plan.MacroRealization.agrees {plan : Plan ledger} (witness : plan.MacroR
     (QProb.equiv_symm (plan.admissible_preserves_source admissible source fits (action, measurement)
       ((plan.specification.comparison_iff _ _).mpr ⟨listed, mapped⟩) event))
 
-private def Plan.Retains (plan : Plan ledger) (target : HardIntervention plan.coarse) : Prop :=
+/-- The plan supplies an experimental law at this exact macro setting. -/
+def Plan.Retains (plan : Plan ledger) (target : HardIntervention plan.coarse) : Prop :=
   ∃ measured ∈ plan.specification.measurements, measured.action = target
 
-private instance (plan : Plan ledger) (target : HardIntervention plan.coarse) :
+instance (plan : Plan ledger) (target : HardIntervention plan.coarse) :
     Decidable (plan.Retains target) := by
   unfold Plan.Retains
   infer_instance

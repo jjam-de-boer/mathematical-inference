@@ -77,7 +77,9 @@ inductive Failure (choice : Choice ledger base) (workload : Workload fine) (tole
       (host : Host choice.install.setup) (fits : choice.install.ledger.Fits host)
       (violates : ¬ Within tolerance (host.change test))
 
-private inductive Check (choice : Choice ledger base) (workload : Workload fine) (tolerance : QProb)
+/-- A single candidate's qualification, including a proof of exclusion
+and a native diagnostic when it fails. -/
+inductive QualificationCheck (choice : Choice ledger base) (workload : Workload fine) (tolerance : QProb)
     (tests : Suite I O V J P W E firstWorlds nextWorlds) (automatic : Bool) where
   | pass (certificate : Qualified choice workload tolerance tests automatic)
   | fail (reason : Failure choice workload tolerance tests)
@@ -106,15 +108,18 @@ private theorem macroCells_iff (choice : Choice ledger base) :
   · intro fits measurement listed state _
     exact fits measurement listed (FiniteProbRecord.singletonEvent state)
 
-private def check (choice : Choice ledger base) (workload : Workload fine) (tolerance : QProb)
+/-- Share the candidate check with callers that already certified the
+common evidence and constructed a compatible original population. -/
+def checkChoice (choice : Choice ledger base) (workload : Workload fine) (tolerance : QProb)
     (tests : Suite I O V J P W E firstWorlds nextWorlds) (source : ExactModel fine)
     (sourceFits : ledger.Fits source) (baseFits : ∃ host, base.ledger.Fits host)
-    (automatic : Bool) : Check choice workload tolerance tests automatic :=
+    (automatic : Bool) : QualificationCheck choice workload tolerance tests automatic :=
   match choice.plan.check workload with
   | .fail reason excluded => .fail (.evidence reason) (fun accepted => excluded accepted.workloadOK)
   | .pass workloadOK =>
     if matchesCells : MacroCells choice then
-      let verified (coverage : CoverageAccepted choice automatic) : Check choice workload tolerance tests automatic :=
+      let verified (coverage : CoverageAccepted choice automatic) :
+          QualificationCheck choice workload tolerance tests automatic :=
         match choice.install.ledger.checkReplacement tolerance tests with
         | .infeasible excluded => .fail (.jointInfeasible excluded) (fun accepted => excluded accepted.jointFeasible)
         | .safe host fits _ safe =>
@@ -147,9 +152,9 @@ private def check (choice : Choice ledger base) (workload : Workload fine) (tole
       | .infeasible excluded => .fail (.macroInfeasible excluded) (fun accepted =>
           excluded ⟨accepted.macroModel⟩)
 
-private def Check.failure {choice : Choice ledger base} {workload : Workload fine}
+private def QualificationCheck.failure {choice : Choice ledger base} {workload : Workload fine}
     {tolerance : QProb} {tests : Suite I O V J P W E firstWorlds nextWorlds} {automatic : Bool}
-    (result : Check choice workload tolerance tests automatic)
+    (result : QualificationCheck choice workload tolerance tests automatic)
     (excluded : ¬ Qualified choice workload tolerance tests automatic) : Failure choice workload tolerance tests :=
   match result with
   | .pass proved => False.elim (excluded proved)
@@ -186,7 +191,7 @@ def select (ledger : ExactExperimentLedger.Ledger fine)
       | .infeasible excluded => .incompatibleBaseline excluded
       | .counterexample _ listed .. => False.elim (List.not_mem_nil listed)
       | .safe original originalFits _ _ =>
-        let run choice := check choice workload tolerance tests source fits ⟨original, originalFits⟩ automatic
+        let run choice := checkChoice choice workload tolerance tests source fits ⟨original, originalFits⟩ automatic
         let decideChoice choice :=
           match run choice with
           | .pass certificate => isTrue certificate
