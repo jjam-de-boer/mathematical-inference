@@ -28,6 +28,7 @@ import Thesis.CausalTransport.LedgerLinkedHostSelection
 import Thesis.CausalTransport.ReplacementExperimentDesign
 import Thesis.CausalTransport.ReplacementExperimentPairs
 import Thesis.CausalTransport.ReplacementExperimentBoundaries
+import Thesis.CausalTransport.IntervalReplacementVerdict
 import Thesis.CausalTransport.ReplacementExperimentSearch
 import Thesis.CausalTransport.ReplacementExperimentSelection
 import Thesis.CausalTransport.CatalogueSampling

@@ -104,7 +104,8 @@ theorem settles_of_rows (pair : PairProblem ledger)
   exact (pair.encodeSafety left).symm.trans
     ((proof x y (encodeFits left leftFits) (encodeFits right rightFits) equal).trans (pair.encodeSafety right))
 
-private def findViolation (tolerance : QProb) (host : Host setup) :
+/-- Recover a listed native test from a refutation of safety. -/
+def findViolation (tolerance : QProb) (host : Host setup) :
     (tests : Tests I O V J P W E firstWorlds nextWorlds) → ¬ Safe tolerance tests host →
       {test // test ∈ tests ∧ ¬ Within tolerance (host.change test)}
   | [], impossible => False.elim (impossible (fun _ member => False.elim (List.not_mem_nil member)))

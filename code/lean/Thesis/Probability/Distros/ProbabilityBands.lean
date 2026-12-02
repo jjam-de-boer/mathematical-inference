@@ -31,7 +31,9 @@ def exact (p : QProb) : ProbabilityBand := ⟨p, p, QProb.le_refl p⟩
 theorem exact_contains (p q : QProb) : (exact q).Contains p ↔ QProb.Equiv p q := by
   constructor
   · intro bounds
-    exact QProb.equiv_of_le_of_le bounds.2 bounds.1
+    exact (QProb.toSignedRatio_equiv_iff _ _).mp (SignedRatio.equiv_of_le_of_le
+      ((SignedRatio.toSignedRatio_le_iff _ _).mpr bounds.2)
+      ((SignedRatio.toSignedRatio_le_iff _ _).mpr bounds.1))
   · intro same
     exact ⟨QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm same) (QProb.le_refl _),
       QProb.le_congr (QProb.equiv_symm same) (QProb.equiv_refl _) (QProb.le_refl _)⟩
