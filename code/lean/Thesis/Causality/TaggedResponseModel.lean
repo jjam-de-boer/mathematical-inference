@@ -46,7 +46,10 @@ theorem unpack_packTagged (tags : FiniteWitness V) (unit : TaggedUnit S V) :
 theorem pack_unpackTagged (tags : FiniteWitness V) (unit : (taggedLatent S tags).Assignment) :
     packTagged S tags (unpackTagged S tags unit) = unit := by
   funext i
-  have only : i = taggedRoot S tags := Fin.ext (by have bound := i.isLt; change i.val < 1 at bound; omega)
+  have only : i = taggedRoot S tags := Fin.ext (by
+    change i.val = 0
+    have bound : i.val < 1 := i.isLt
+    omega)
   subst i
   rfl
 

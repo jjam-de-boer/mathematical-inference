@@ -50,7 +50,8 @@ private def rows (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds ne
 
 private theorem rows_iff_safe (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds nextWorlds)
     (values : Point ledger.problem.cells.length) (host : Host setup)
-    (rates : ∀ test, Equiv (dot _ (ledger.problem.objectiveCoefficients (setup.changeResponse test)) values)
+    (rates : ∀ test : Test I O V J U W E firstWorlds nextWorlds,
+      Equiv (dot _ (ledger.problem.objectiveCoefficients (setup.changeResponse test)) values)
       (host.change test)) :
     Satisfies (ledger.rows tolerance tests) values ↔ Safe tolerance tests host := by
   have rowIff (test : Test I O V J U W E firstWorlds nextWorlds) :

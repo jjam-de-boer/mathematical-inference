@@ -23,28 +23,28 @@ private theorem equivalent_reading {p q target : QProb} (same : QProb.Equiv p q)
     QProb.Equiv p target ↔ QProb.Equiv q target :=
   ⟨fun holds => QProb.equiv_trans (QProb.equiv_symm same) holds, QProb.equiv_trans same⟩
 
-def Base.tagCell {source : ExactModel fine} {signal : source.latent.Assignment → V}
+def Base.tagCell (source : ExactModel fine) (signal : source.latent.Assignment → V)
     (cell : (base.nativeBaseline source signal).setup.Cell) : base.Cell :=
   (cell.1, tagOf fine source signal cell.2.1, cell.2.2)
 
 def Base.push {source : ExactModel fine} {signal : source.latent.Assignment → V}
     (host : Host (base.nativeBaseline source signal).setup) : Distro base.Cell :=
-  host.law.map (base.tagCell ∘ host.response)
+  host.law.map (base.tagCell source signal ∘ host.response)
 
 /-- All original per-unit verdicts, including signal-dependent downstream
 routing, are preserved by the same map of original response cells. -/
 theorem Base.verdict_tagCell {source : ExactModel fine} {signal : source.latent.Assignment → V}
     (run : Run I O V J U W E firstWorlds nextWorlds) (cell : (base.nativeBaseline source signal).setup.Cell) :
-    base.verdict run.2 (base.tagCell cell) = (base.nativeBaseline source signal).setup.verdict run cell := by
+    base.verdict run.2 (base.tagCell source signal cell) = (base.nativeBaseline source signal).setup.verdict run cell := by
   rcases run with ⟨phase, test⟩
   cases phase <;> exact base.upstream.verdict_tagOf _ source signal base.downstream test cell.1 cell.2.1 cell.2.2
 
 private theorem Base.unit_verdict {source : ExactModel fine} {signal : source.latent.Assignment → V}
     (host : Host (base.nativeBaseline source signal).setup)
     (test : Test I O V J U W E firstWorlds nextWorlds) (unit : host.UnitState) :
-    host.unitVerdict (.before, test) unit = base.verdict test (base.tagCell (host.response unit)) :=
+    host.unitVerdict (.before, test) unit = base.verdict test (base.tagCell source signal (host.response unit)) :=
   (host.read_eq_response (.single (.before, test)) unit).trans
-    (base.verdict_tagCell (.before, test) (host.response unit)).symm
+    (base.verdict_tagCell (source := source) (signal := signal) (.before, test) (host.response unit)).symm
 
 theorem Base.beforeFits_iff {source : ExactModel fine} {signal : source.latent.Assignment → V}
     (host : Host (base.nativeBaseline source signal).setup)
@@ -57,7 +57,7 @@ theorem Base.beforeFits_iff {source : ExactModel fine} {signal : source.latent.A
     intro outcome
     apply (bands outcome).contains_congr
     refine QProb.equiv_trans (host.law.record.probVal_congr _ _ ?_)
-      (QProb.equiv_symm (host.law.map_probVal (base.tagCell ∘ host.response) _))
+      (QProb.equiv_symm (host.law.map_probVal (base.tagCell source signal ∘ host.response) _))
     intro unit
     exact congrArg (FiniteProbRecord.singletonEvent outcome) (base.unit_verdict host test unit)
   | paired first second =>
@@ -65,7 +65,7 @@ theorem Base.beforeFits_iff {source : ExactModel fine} {signal : source.latent.A
     intro outcome
     apply (bands outcome).contains_congr
     refine QProb.equiv_trans (host.law.record.probVal_congr _ _ ?_)
-      (QProb.equiv_symm (host.law.map_probVal (base.tagCell ∘ host.response) _))
+      (QProb.equiv_symm (host.law.map_probVal (base.tagCell source signal ∘ host.response) _))
     intro unit
     exact congrArg (FiniteProbRecord.singletonEvent outcome)
       (Prod.ext (base.unit_verdict host first unit) (base.unit_verdict host second unit))
@@ -76,7 +76,7 @@ private theorem Base.fineEvent {source : ExactModel fine} {signal : source.laten
     (action : HardIntervention fine) (event : Event fine.Assignment) :
     QProb.Equiv ((base.push host).record.probVal (event ∘ base.readFine action))
       (source.interventionalValue action.value event) := by
-  refine QProb.equiv_trans (host.law.map_probVal (base.tagCell ∘ host.response) _) ?_
+  refine QProb.equiv_trans (host.law.map_probVal (base.tagCell source signal ∘ host.response) _) ?_
   refine QProb.equiv_trans (host.law.record.probVal_congr _ _ ?_) ?_
   · intro unit
     exact congrArg event (eval_responseOf fine source (host.response unit).2.1 action.value)
@@ -95,13 +95,13 @@ theorem Base.push_iff {source : ExactModel fine} {signal : source.latent.Assignm
     apply forall_congr'
     intro event
     exact equivalent_reading (QProb.equiv_trans ((base.push host).map_probVal Prod.fst event)
-      (host.law.map_probVal (base.tagCell ∘ host.response) (event ∘ Prod.fst)))
+      (host.law.map_probVal (base.tagCell source signal ∘ host.response) (event ∘ Prod.fst)))
   have downstream : ((base.push host).map (fun cell => cell.2.2)).SameLaw base.downstream.law ↔
       host.ReadsLaw (fun unit => (host.response unit).2.2) base.downstream.law.record := by
     apply forall_congr'
     intro event
     exact equivalent_reading (QProb.equiv_trans ((base.push host).map_probVal (fun cell => cell.2.2) event)
-      (host.law.map_probVal (base.tagCell ∘ host.response) (event ∘ fun cell => cell.2.2)))
+      (host.law.map_probVal (base.tagCell source signal ∘ host.response) (event ∘ fun cell => cell.2.2)))
   have exactFine : (∀ entry ∈ base.ledger.experiments,
       ((base.push host).map (base.readFine entry.action)).SameLaw ⟨entry.law⟩) ↔ base.ledger.Fits source := by
     refine forall_congr' (fun entry => imp_congr_right (fun _ => ?_))
@@ -154,7 +154,7 @@ def Base.replay (law : Distro base.Cell) :
 
 theorem Base.push_replay (law : Distro base.Cell) : base.push (base.replay law) = law := by
   unfold Base.push
-  rw [show base.tagCell ∘ (base.replay law).response = id from funext (fun cell => by
+  rw [show base.tagCell (base.model law) (base.replaySignal law) ∘ (base.replay law).response = id from funext (fun cell => by
     rcases cell with ⟨outside, unit, downstream⟩
     change (outside, (responseOf fine (base.model law) (packTagged fine base.upstream.tags.labels unit),
       (unpackTagged fine base.upstream.tags.labels (packTagged fine base.upstream.tags.labels unit)).2), downstream) =
