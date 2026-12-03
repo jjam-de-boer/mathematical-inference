@@ -120,7 +120,7 @@ theorem observational_conditioner_matches : observationalConditioner.ValueEquiva
     (fun _node => FiniteProbRecord.biasedFlip 1 1 (by decide)) outcomeNode root_in_outcome queried_root_unused
     observationalConditioner (by decide +kernel)
 
-private def failed (result : IdentificationOutcome signature) : Bool :=
+private def failed {S : ObservedSignature} (result : IdentificationOutcome S) : Bool :=
   match result with
   | .failed _ => true
   | _ => false
@@ -129,7 +129,22 @@ theorem no_exchange : (conditionalExchangeStep? graph query).isNone = true := by
 
 theorem joint_program_failed : failed (identifyJointKernel graph query.jointNumerator) = true := by decide +kernel
 
-theorem conditional_program_failed : failed (identifyConditionalKernel graph query) = true := by decide +kernel
+/-- When the exchange search is exhausted, IDC retains the failure of its
+terminal joint call. Proving this for a generic query lets the regression
+reuse the two checked engine results. -/
+private theorem conditionalFailureOfJoint (graph : ObservedGraph S)
+    (query : ConditionalKernelQuery S)
+    (noExchange : (conditionalExchangeStep? graph query).isNone = true)
+    (jointFailed : failed (identifyJointKernel graph query.jointNumerator) = true) :
+    failed (identifyConditionalKernel graph query) = true := by
+  have exhausted := Option.isNone_iff_eq_none.mp noExchange
+  unfold identifyConditionalKernel
+  rw [identifyConditionalKernelFuel, exhausted]
+  cases result : identifyJointKernel graph query.jointNumerator <;>
+    simpa only [result, failed] using jointFailed
+
+theorem conditional_program_failed : failed (identifyConditionalKernel graph query) = true :=
+  conditionalFailureOfJoint graph query no_exchange joint_program_failed
 
 end HedgeConditionalInstalledReentry
 end Examples

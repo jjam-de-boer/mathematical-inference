@@ -71,6 +71,20 @@ theorem ofSelector_event (source : FiniteProbRecord B) (install : B → FinitePr
     simp only [scale, SignedRatio.Equiv, SignedRatio.mul, SignedRatio.divideNat, Int.natCast_mul,
       Int.one_mul, Nat.mul_comm]
 
+/-- Feasibility of a finite mixture follows from feasibility of its
+leaves. The weights can be any exact rational selector law; feasibility
+uses only the local moment equalities and the declared support. -/
+theorem admissible_of_leaves [DecidableEq A] (problem : PartialMomentProblem A) (tree : RecordMixture A)
+    (leavesFit : ∀ record ∈ tree.leaves, problem.Admissible ⟨record⟩) :
+    problem.Admissible ⟨tree.law⟩ := by
+  induction tree with
+  | leaf record => exact leavesFit record (by simp [leaves])
+  | mix first second left right positive ihFirst ihSecond =>
+    exact problem.admissible_mixture ⟨first.law⟩ ⟨second.law⟩
+      (ihFirst (fun record listed => leavesFit record (List.mem_append_left _ listed)))
+      (ihSecond (fun record listed => leavesFit record (List.mem_append_right _ listed)))
+      left right positive
+
 end RecordMixture
 
 namespace PartialMomentProblem
@@ -104,6 +118,59 @@ private theorem dot_catalogue_mixture (coefficients : Fin n → Int) (values : F
     exact SignedRatio.equiv_trans (SignedRatio.equiv_symm distributed)
       (SignedRatio.mul_congr (SignedRatio.equiv_refl _) (SignedRatio.equiv_symm (dot_sum n coefficients (values j))))
 
+private theorem catalogue_weighted_event [DecidableEq A] (problem : PartialMomentProblem A)
+    (law : Distro A) (supported : law.AlmostSurely (fun value => value ∈ problem.cells))
+    (weights : Fin problem.supportPoints.length → SignedRatio)
+    (decomposes : ∀ i, SignedRatio.Equiv (gridMasses law problem.cells problem.default i)
+      (rationalObjective (fun j => (problem.supportPoints.get j).2.values i) weights))
+    (event : Event A) :
+    SignedRatio.Equiv (SignedRatio.listSum ((List.finRange problem.supportPoints.length).map (fun j =>
+      SignedRatio.mul (weights j)
+        ((problem.lawOfSupportPoint (problem.supportPoints.get j)).distro.record.probVal event).toSignedRatio)))
+      (law.record.probVal event).toSignedRatio := by
+  let cells := problem.supportPoints
+  let install := fun j : Fin cells.length => (problem.lawOfSupportPoint (cells.get j)).distro.record
+  let response := problem.eventCoefficients event
+  let sample := fun j : Fin cells.length => (cells.get j).2.values
+  have terms : SignedRatio.Equiv
+      (SignedRatio.listSum ((List.finRange cells.length).map (fun j =>
+        SignedRatio.mul (weights j) ((install j).probVal event).toSignedRatio)))
+      (SignedRatio.listSum ((List.finRange cells.length).map (fun j =>
+        SignedRatio.mul (weights j) (dot problem.cells.length response (sample j))))) := by
+    apply SignedRatio.listSum_map_congr
+    intro j
+    exact SignedRatio.mul_congr (SignedRatio.equiv_refl _)
+      (SignedRatio.equiv_symm (problem.lawOfVector_event (sample j) (cells.get j).2.feasible event))
+  have same := dot_congr problem.cells.length response _ _ decomposes
+  exact SignedRatio.equiv_trans terms
+    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (dot_catalogue_mixture response sample weights))
+      (SignedRatio.equiv_trans (SignedRatio.equiv_symm same) (problem.gridMasses_event law supported event)))
+
+/-- Sample an index into the exact catalogue. With indices as labels,
+different catalogue entries retain separate weights even when their
+laws happen to coincide. This is the selector used by independent
+products to compute the evidence mass of each catalogue tuple. -/
+def catalogueSelector [DecidableEq A] (problem : PartialMomentProblem A) (exactMoments : problem.HasExactMoments)
+    (law : Distro A) (fit : problem.Admissible law) :
+    {selector : FiniteProbRecord (Fin problem.supportPoints.length) //
+      (⟨(RecordMixture.ofSelector selector (fun j =>
+        (problem.lawOfSupportPoint (problem.supportPoints.get j)).distro.record)).law⟩ : Distro A).SameLaw law} := by
+  let cells := problem.supportPoints
+  let point := gridMasses law problem.cells problem.default
+  have valid := problem.vectorOfLaw law fit.1 fit.2
+  have nonempty : 0 < cells.length := by
+    obtain ⟨entry, listed⟩ := problem.supportPoints_at_values point valid
+    exact List.length_pos_of_mem listed
+  let decomposition := problem.convexDecompose exactMoments point valid
+  let selector := simplexIndexGrid cells.length nonempty decomposition.val decomposition.property.1
+  let install := fun j : Fin cells.length => (problem.lawOfSupportPoint (cells.get j)).distro.record
+  refine ⟨selector.record, fun event => ?_⟩
+  apply (QProb.toSignedRatio_equiv_iff _ _).mp
+  refine SignedRatio.equiv_trans (RecordMixture.ofSelector_event selector.record install event) ?_
+  refine SignedRatio.equiv_trans (simplexIndexGrid_expectation cells.length nonempty
+    decomposition.val decomposition.property.1 (fun j => ((install j).probVal event).toSignedRatio)) ?_
+  exact problem.catalogue_weighted_event law fit.1 decomposition.val decomposition.property.2 event
+
 /-- A feasible rational law shares its whole law with a finite mixture
 of the problem's catalogue records. All leaves are feasible laws on
 the original moment grid. -/
@@ -132,22 +199,10 @@ def catalogueMixture [DecidableEq A] (problem : PartialMomentProblem A) (exactMo
     refine SignedRatio.equiv_trans expected ?_
     have entries (j : Fin cells.length) : cells.getD j.val default = cells.get j :=
       (List.getElem_eq_getD (h := j.isLt) default).symm
-    let response := problem.eventCoefficients event
-    let sample := fun j : Fin cells.length => (cells.get j).2.values
-    have terms : SignedRatio.Equiv
-        (SignedRatio.listSum ((List.finRange cells.length).map (fun j =>
-          SignedRatio.mul (decomposition.val j) ((install (cells.getD j.val default)).probVal event).toSignedRatio)))
-        (SignedRatio.listSum ((List.finRange cells.length).map (fun j =>
-          SignedRatio.mul (decomposition.val j) (dot problem.cells.length response (sample j))))) := by
-      apply SignedRatio.listSum_map_congr
-      intro j
-      rw [entries]
-      exact SignedRatio.mul_congr (SignedRatio.equiv_refl _)
-        (SignedRatio.equiv_symm (problem.lawOfVector_event (sample j) (cells.get j).2.feasible event))
-    have same := dot_congr problem.cells.length response _ _ decomposition.property.2
-    exact SignedRatio.equiv_trans terms
-      (SignedRatio.equiv_trans (SignedRatio.equiv_symm (dot_catalogue_mixture response sample decomposition.val))
-        (SignedRatio.equiv_trans (SignedRatio.equiv_symm same) (problem.gridMasses_event law fit.1 event)))
+    refine SignedRatio.equiv_trans (SignedRatio.listSum_map_congr _ _ _ (fun j => ?_))
+      (problem.catalogue_weighted_event law fit.1 decomposition.val decomposition.property.2 event)
+    rw [entries]
+    exact SignedRatio.equiv_refl _
   · intro record listed
     obtain ⟨choice, member, same⟩ := RecordMixture.ofSelector_leaf selector.record install record listed
     -- Either indexing the catalogue or using its first element keeps
