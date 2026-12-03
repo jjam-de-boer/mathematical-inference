@@ -166,6 +166,7 @@ import Thesis.Probability.Distros.RationalPolya
 import Thesis.Probability.Distros.RationalBetaBinomial
 import Thesis.Probability.Distros.RationalUpdates
 import Thesis.Probability.Distros.PairedCountSampling
+import Thesis.Probability.Distros.IIDCountBands
 import Thesis.Probability.Distros.JointFactorialMoments
 import Thesis.Probability.Distros.ReinforcedAggregation
 import Thesis.Probability.Distros.ReinforcedMoments

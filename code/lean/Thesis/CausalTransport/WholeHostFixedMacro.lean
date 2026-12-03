@@ -92,6 +92,19 @@ theorem FixedCertificate.feasible {install : Installation base coarse}
     (certificate : FixedCertificate install coarseLaw tolerance tests) : install.FixedFits coarseLaw certificate.reference :=
   (certificate.lift certificate.original certificate.originalFits).property.1
 
+/-- Safety can be used directly on the native replay of a lift at its
+requested original law. Every replay uses the same pointwise tests. -/
+theorem FixedCertificate.safe_replay {install : Installation base coarse}
+    {coarseLaw : Distro (TaggedUnit coarse V)} {tolerance : QProb}
+    {tests : Tests I O V J U W E firstWorlds nextWorlds}
+    (certificate : FixedCertificate install coarseLaw tolerance tests)
+    (old : Distro base.Cell) (law : Distro install.Cell) (fits : install.FixedFits coarseLaw law) :
+    Safe tolerance tests (install.replay old coarseLaw law) := by
+  intro test listed
+  exact (install.safety_iff_native old coarseLaw law tolerance test).mp
+    ((install.safety_iff_native (install.project law) coarseLaw law tolerance test).mpr
+      (certificate.safe law fits test listed))
+
 inductive FixedCheck (install : Installation base coarse) (coarseLaw : Distro (TaggedUnit coarse V))
     (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds nextWorlds) where
   | inconsistent (excluded : ¬ ∃ old : Distro base.Cell, base.Fits old)

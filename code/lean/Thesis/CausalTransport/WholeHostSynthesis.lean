@@ -145,10 +145,12 @@ structure HostSafeMacro (install : Installation base coarse) (protocol : Protoco
   agrees : retained.MacroFits (install.macroModel law)
   certificate : FixedCertificate install law tolerance tests
 
+variable {install tolerance tests} in
 /-- One target distribution underlies the returned SCM for all lifts. -/
 def HostSafeMacro.model (result : HostSafeMacro install protocol tolerance tests) : ExactModel coarse :=
   install.macroModel result.law
 
+variable {install tolerance tests} in
 /-- The retained-law guarantee applies to the actual macro and to every
 compatible native fine model and host on the connected setting. -/
 theorem HostSafeMacro.settingLaw (result : HostSafeMacro install protocol tolerance tests)
@@ -165,17 +167,19 @@ theorem HostSafeMacro.settingLaw (result : HostSafeMacro install protocol tolera
     (QProb.equiv_trans ((base.push host).map_probVal (base.coarseRead protocol (base.upstream.setting input)) event)
       (base.fineEvent host old (base.upstream.setting input) (event ∘ protocol.aggregation.assignmentMap))))
 
+variable {install tolerance tests} in
 /-- Materialize a native installed population at the supplied original
 law, with the original joint law preserved after canonical encoding. -/
 def HostSafeMacro.liftNative (result : HostSafeMacro install protocol tolerance tests)
     (old : Distro base.Cell) (fits : base.Fits old) :
     {host : Host (install.native old result.law).setup //
       (install.nativeLedger old result.law).Fits host ∧
-        (base.push ((install.native old result.law).project host)).SameLaw old} :=
+        (base.push ((install.native old result.law).project host)).SameLaw old ∧ Safe tolerance tests host} :=
   let lifted := result.certificate.lift old fits
   ⟨install.replay old result.law lifted.val,
     install.replay_fits old result.law lifted.val lifted.property.1 lifted.property.2,
-    (install.replay_project old result.law lifted.val).trans lifted.property.2⟩
+    (install.replay_project old result.law lifted.val).trans lifted.property.2,
+    result.certificate.safe_replay old lifted.val lifted.property.1⟩
 
 set_option maxHeartbeats 1200000 in
 private def certified (valid : protocol.Valid) (ports : install.PortsAgree protocol)
