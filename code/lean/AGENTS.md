@@ -212,6 +212,17 @@ The main implemented results are:
   of a supplied nonempty family of fine SCMs fitting one ledger. It checks
   the host settings and readouts against the abstraction maps and certifies
   coverage and safety for the same macro across that family.
+  Whole-class selection ranges over rational joint laws of tagged fine
+  response tables, outside environments and downstream units. Exact
+  synthesis finds a single shared-response macro on a supplied signature,
+  with an executable full-law lift for each compatible original and safety
+  for every allowed installation, or refutes existence in that class.
+  Single and same-unit paired interval observations constrain a common
+  population law. Retained agreement requires exact entailment. For a
+  fixed installation the checker distinguishes inconsistent, safe,
+  universally violating and unresolved evidence. A fixed IID categorical
+  cohort yields simultaneous rational confidence bands. The host
+  certificate is conditional on the resulting bands.
   For a fixed installation, minimum-cost experiment design separates
   compatible populations with opposite tolerance decisions. A failed
   design returns two such populations with identical proposed readings.

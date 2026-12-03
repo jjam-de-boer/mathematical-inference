@@ -118,6 +118,14 @@ def robustAtHalf : Bool :=
       (fun state => state firstCoarse)) ⟨1, 2, by decide⟩)
   | _ => false
 
+def nativeLiftPasses : Bool :=
+  let tolerance : QProb := ⟨1, 2, by decide⟩
+  match result tolerance with
+  | .synthesized found =>
+    let lifted := found.liftNative found.retained.reference found.retained.compatible
+    decide (Within tolerance (lifted.val.change agreement))
+  | _ => false
+
 def impossibleAtZero : Bool :=
   match result .zero with
   | .impossible .. => true
@@ -147,6 +155,7 @@ def degenerateRetained : Bool :=
   | some gap => decide (¬ Within ⟨1, 2, by decide⟩ gap)
   | none => false
 #guard robustAtHalf
+#guard nativeLiftPasses
 #guard impossibleAtZero
 #guard intervalRetainedUndetermined
 #guard degenerateRetained

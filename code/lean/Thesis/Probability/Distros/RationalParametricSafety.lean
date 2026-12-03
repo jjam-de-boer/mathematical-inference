@@ -112,25 +112,89 @@ theorem jointImage_iff (original : Fin old → SignedRatio) (target : Fin coarse
       (fun i => by simpa only [Fin.addCases_left] using sameOld i)
       (fun i => by simpa only [Fin.addCases_right] using sameNew i)⟩
 
-/-- Reconstruct a joint vector from a feasible pair of prescribed margins. -/
+/-- Grid decoding can multiply presentation denominators. Cancel integer
+factors before forming equality rows for an individual lift. -/
+private def reducedBound (value : SignedRatio) : {ratio : SignedRatio // Equiv value ratio} := by
+  let factor := Nat.gcd value.num.natAbs value.den
+  have positive : 0 < factor := Nat.gcd_pos_of_pos_right _ value.den_pos
+  have denFactor : factor ∣ value.den := Nat.gcd_dvd_right _ _
+  have numFactor : (factor : Int) ∣ value.num := Int.ofNat_dvd_left.mpr (Nat.gcd_dvd_left _ _)
+  let smaller : SignedRatio := ⟨value.num / (factor : Int), value.den / factor,
+    Nat.div_pos (Nat.le_of_dvd value.den_pos denFactor) positive⟩
+  refine ⟨smaller, ?_⟩
+  have den := congrArg (fun x : Nat => (x : Int)) (Nat.div_mul_cancel denFactor)
+  simp only [Int.natCast_mul] at den
+  have num := Int.ediv_mul_cancel numFactor
+  apply Int.eq_of_mul_eq_mul_right (a := (factor : Int)) (by omega)
+  change value.num * (↑(value.den / factor) : Int) * (factor : Int) =
+    (value.num / (factor : Int)) * (value.den : Int) * (factor : Int)
+  rw [Int.mul_assoc, den, Int.mul_right_comm, num]
+
+private def marginRows (coefficients : Fin n → Int) (value : SignedRatio) : List (Inequality n) :=
+  let reduced := (reducedBound value).val
+  [⟨coefficients, reduced⟩, ⟨fun i => -coefficients i, neg reduced⟩]
+
+private theorem marginRows_iff (coefficients : Fin n → Int) (value : SignedRatio) (law : Fin n → SignedRatio) :
+    Satisfies (marginRows coefficients value) law ↔ Equiv value (dot n coefficients law) := by
+  let bound := (reducedBound value).val
+  have same := (reducedBound value).property
+  have reflected : LE (dot n (fun i => -coefficients i) law) (neg bound) ↔ LE bound (dot n coefficients law) :=
+    (le_congr (dot_neg_coefficients n coefficients law) (equiv_refl _)).trans (neg_le_neg_iff _ _)
+  constructor
+  · intro rows
+    exact equiv_trans same (equiv_of_le_of_le
+      (reflected.mp (rows ⟨fun i => -coefficients i, neg bound⟩ (by simp [marginRows, bound])))
+      (rows ⟨coefficients, bound⟩ (List.mem_cons_self ..)))
+  · intro agrees row listed
+    have equal := equiv_trans (equiv_symm same) agrees
+    have order := (le_congr equal (equiv_refl _)).mpr (le_refl _)
+    have reverse := (le_congr (equiv_refl _) equal).mpr (le_refl _)
+    change row ∈ [⟨coefficients, bound⟩, ⟨fun i => -coefficients i, neg bound⟩] at listed
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at listed
+    rcases listed with rfl | rfl
+    · exact reverse
+    · exact reflected.mpr order
+
+private theorem margins_iff (coefficients : Fin m → Fin n → Int) (values : Fin m → SignedRatio)
+    (law : Fin n → SignedRatio) :
+    Satisfies ((List.finRange m).flatMap (fun i => marginRows (coefficients i) (values i))) law ↔
+      ∀ i, Equiv (values i) (dot n (coefficients i) law) := by
+  constructor
+  · intro all i
+    exact (marginRows_iff _ _ _).mp (fun row mem => all row (List.mem_flatMap.mpr ⟨i, List.mem_finRange i, mem⟩))
+  · intro exactMargins row listed
+    obtain ⟨i, _, generated⟩ := List.mem_flatMap.mp listed
+    exact (marginRows_iff _ _ _).mpr (exactMargins i) row generated
+
+/-- Reconstruct a joint vector from a feasible pair of prescribed margins.
+With both margins fixed, solve only in the joint coordinates. This
+avoids rebuilding the symbolic image to lift an individual population. -/
 def lift (original : Fin old → SignedRatio) (target : Fin coarse → SignedRatio)
     (existsJoint : ∃ law, Satisfies contract.installed law ∧ contract.OldMargin original law ∧
       contract.NewMargin target law) :
     {law : Fin joint → SignedRatio // Satisfies contract.installed law ∧ contract.OldMargin original law ∧
       contract.NewMargin target law} := by
-  let map : Fin (old + coarse) → Fin joint → Int := Fin.addCases contract.oldMap contract.newMap
-  let point : Fin (old + coarse) → SignedRatio := Fin.addCases original target
-  have allowed : Satisfies (imageRows contract.installed map) point :=
-    (contract.jointImage_iff original target).mpr existsJoint
-  let lifted := liftImage contract.installed map point allowed
-  have fits : Satisfies contract.installed lifted.val := lifted.property.1
-  have image : ∀ i : Fin (old + coarse), Equiv (Fin.addCases original target i)
-      (dot _ (Fin.addCases contract.oldMap contract.newMap i) lifted.val) := lifted.property.2
-  refine ⟨lifted.val, fits, ?_, ?_⟩
-  · intro i
-    simpa only [Fin.addCases_left] using image (i.castAdd coarse)
-  · intro i
-    simpa only [Fin.addCases_right] using image (i.natAdd old)
+  let oldRows := (List.finRange old).flatMap (fun i => marginRows (contract.oldMap i) (original i))
+  let newRows := (List.finRange coarse).flatMap (fun i => marginRows (contract.newMap i) (target i))
+  let rows := oldRows ++ (newRows ++ contract.installed)
+  have equivalent (law : Fin joint → SignedRatio) : Satisfies rows law ↔
+      Satisfies contract.installed law ∧ contract.OldMargin original law ∧ contract.NewMargin target law := by
+    constructor
+    · intro fits
+      exact ⟨fun row mem => fits row (List.mem_append_right _ (List.mem_append_right _ mem)),
+        (margins_iff _ _ _).mp (fun row mem => fits row (List.mem_append_left _ mem)),
+        (margins_iff _ _ _).mp (fun row mem => fits row (List.mem_append_right _ (List.mem_append_left _ mem)))⟩
+    · rintro ⟨fits, before, after⟩ row listed
+      rcases List.mem_append.mp listed with oldMargin | later
+      · exact (margins_iff _ _ _).mpr before row oldMargin
+      · exact (List.mem_append.mp later).elim ((margins_iff _ _ _).mpr after row) (fits row)
+  let noCoordinates : Fin 0 → Fin joint → Int := Fin.elim0
+  let emptyPoint : Fin 0 → SignedRatio := Fin.elim0
+  have inImage : Satisfies (imageRows rows noCoordinates) emptyPoint := by
+    obtain ⟨law, admitted⟩ := existsJoint
+    exact imageRows_sound rows noCoordinates emptyPoint law ((equivalent law).mpr admitted) (fun i => Fin.elim0 i)
+  let answer := liftImage rows noCoordinates emptyPoint inImage
+  exact ⟨answer.val, ((equivalent answer.val).mp answer.property.1)⟩
 
 private def objectiveImage (row : Inequality joint) : List (Inequality (coarse + 1)) :=
   imageRows contract.installed (Fin.addCases contract.newMap (fun _ : Fin 1 => row.coefficients))
