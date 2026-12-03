@@ -122,6 +122,7 @@ import Thesis.Probability.Distros.RationalLinearPrefixProjection
 import Thesis.Probability.Distros.RationalLinearImage
 import Thesis.Probability.Distros.RationalLinearVerdict
 import Thesis.Probability.Distros.RationalUniformImage
+import Thesis.Probability.Distros.RationalParametricSafety
 import Thesis.Probability.Distros.RationalRowSpan
 import Thesis.Probability.Distros.RationalLinearBounds
 import Thesis.Probability.Distros.TwoCopyLinearRows
