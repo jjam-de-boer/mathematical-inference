@@ -203,15 +203,18 @@ The main implemented results are:
   retained laws agree with every compatible fine model at the covered
   intervention representatives.
   Host-safe selection ranks supplied executable installations by cost.
-  Every admissible original joint law must extend to an installed law,
-  and all admitted installed laws must pass the declared host tests.
-  Exact projection of the installed response-law constraints decides
-  coverage. It either lifts every compatible original law or returns
-  an original population whose full joint law has no extension.
-  The ledger-linked selector compiles the original host from each member
-  of a supplied nonempty family of fine SCMs fitting one ledger. It checks
-  the host settings and readouts against the abstraction maps and certifies
-  coverage and safety for the same macro across that family.
+  The ledger-linked selector checks host settings and readouts against
+  the abstraction maps and certifies coverage and safety for one macro
+  across a supplied nonempty family of fine SCMs fitting one ledger.
+  For a fixed macro, exact projection checks coverage across the whole
+  declared evidence class. Certification lifts every compatible original
+  joint law to an installed law and guarantees that every admitted
+  installed law passes the declared host tests. Inconsistent evidence,
+  an original law with no extension, and an installed law with a
+  violating test have separate outcomes.
+  The interval-evidence checker reports inconsistency, guaranteed safety,
+  guaranteed violation, or an unresolved verdict with both a safe and
+  a violating compatible host.
   For a fixed installation, minimum-cost experiment design separates
   compatible populations with opposite tolerance decisions. A failed
   design returns two such populations with identical proposed readings.
@@ -349,11 +352,12 @@ The main implemented results are:
   attains both extrema of every rational linear objective on its weights.
   At compatible data, combining these catalogues yields exact attained
   bounds for unconditional hard-intervention events throughout the
-  supplied projection. The same catalogues give exact attained bounds
-  for conditional intervention queries among fitted models with positive
-  evidence. Equal endpoints characterize point identification in each
-  case. At compatible data, conditional evidence support is reported
-  separately as always null, mixed or always positive.
+  supplied projection. The conditional bounds are also attained. Every
+  rational probability in the closed conditional interval has a fitted
+  witness at the same observed law with positive evidence. Equal
+  endpoints characterize point identification in each case. At
+  compatible data, conditional evidence support is reported separately
+  as always null, mixed or always positive.
 - Auxiliary constructive analytic values, including real arithmetic,
   logarithms, exponentials and differentiation with explicit error control.
   Probability weights remain finite and rational.
@@ -366,8 +370,10 @@ The main implemented results are:
   Shannon inequalities are sound exclusion tests.
   In the exact clique-district product class, a finite catalogue attains
   the supported conditional entropy minimum for a declared intervention,
-  evidence event and finite readout. The solver retains evidence support
-  status. Rational power paths toward a specified leading face have
+  evidence event and finite readout. The solver distinguishes incompatible
+  data, a compatible class with always-null evidence, and an attained
+  minimum. It reports mixed or always-positive evidence support with the
+  minimum. Rational power paths toward a specified leading face have
   certified readout and entropy error. Two independent switches exhibit
   an unattained upper endpoint as evidence vanishes.
 - Finite Bayesian inference updates a declared catalogue prior. Exact laws
