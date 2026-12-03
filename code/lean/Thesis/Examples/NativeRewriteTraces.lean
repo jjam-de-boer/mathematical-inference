@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.NativeRewriteChildren
+import Thesis.CausalTransport.NativeStrictProductReduction
 import Thesis.Examples.NativeRewriteOccurrences
 import Thesis.Examples.NativeDemandPaths
 
@@ -132,5 +133,28 @@ theorem rejected_vertex_stays_rejected_after_splitting :
     (RewriteTrace.nil nullTree).phases.check requested = false := by
   rw [RewriteTrace.phases_check]
   exact empty_source_and_mask_checks.2.1
+
+
+/-- The empty productive list has an actual representative. Replaying a
+zero-move run still produces a checked path from the intervention kernel
+to the different, observational literal kernel. -/
+theorem all_empty_phase_has_literal_exit :
+    ∃ trace : RewriteTrace family
+      (.kernel requested ⟨NodeSet.empty, NodeSet.full, NodeSet.empty⟩)
+      (.kernel requested ⟨NodeSet.empty, NodeSet.empty, NodeSet.empty⟩),
+      trace.check requested = true := by
+  let first : Kernel signature := ⟨NodeSet.empty, NodeSet.full, NodeSet.empty⟩
+  let last : Kernel signature := ⟨NodeSet.empty, NodeSet.empty, NodeSet.empty⟩
+  have emptyFirst : kernelFactors requested first = [] := by
+    simp only [kernelFactors, List.filter_cons, List.filter_nil, Term.productive_kernel, first,
+      NodeSet.isEmpty_empty, Bool.not_true, Bool.false_eq_true, if_false]
+  have emptyLast : kernelFactors requested last = [] := by
+    simp only [kernelFactors, List.filter_cons, List.filter_nil, Term.productive_kernel, last,
+      NodeSet.isEmpty_empty, Bool.not_true, Bool.false_eq_true, if_false]
+  apply (kernelTrace_iff_boundedRun (profiles := family) (demand := requested) first last
+    (NodeSet.disjoint_empty_right _) (NodeSet.disjoint_empty_right _)
+    (unconditional_kernel_checked _ _) (unconditional_kernel_checked _ _)).mpr
+  rw [emptyFirst, emptyLast]
+  exact .nil (Nat.zero_le _) (fun _ member => False.elim (List.not_mem_nil member))
 
 end Thesis.Causality.Examples.NativeRewriteTraces
