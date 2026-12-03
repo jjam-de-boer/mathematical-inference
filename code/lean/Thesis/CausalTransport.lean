@@ -217,6 +217,10 @@ import Thesis.CausalTransport.NativeRewriteOccurrences
 import Thesis.CausalTransport.NativeStepEncoding
 import Thesis.CausalTransport.NativeDemandPaths
 import Thesis.CausalTransport.NativeRewriteTraces
+import Thesis.CausalTransport.NativeRewritePhases
+import Thesis.CausalTransport.NativeRewriteBoundaries
+import Thesis.CausalTransport.NativeRewriteChildren
+import Thesis.CausalTransport.NativeStrictProductOccurrences
 import Thesis.CausalTransport.NativeTargetStates
 import Thesis.CausalTransport.NativeTargetRecognition
 import Thesis.CausalTransport.NativePathEncoding

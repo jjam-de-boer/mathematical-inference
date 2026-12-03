@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.NativeRewriteTraces
+import Thesis.CausalTransport.NativeRewriteChildren
 import Thesis.Examples.NativeRewriteOccurrences
 import Thesis.Examples.NativeDemandPaths
 
@@ -107,5 +107,30 @@ theorem null_target_has_no_trace_from_supported_source :
   have target := (trace.target_checks_of_check requested accepted).2
   have missing : check family nullTree.erase requested = false := by decide +kernel
   exact Bool.noConfusion (missing.symm.trans target)
+
+private def unusedRule : CheckedPrimitiveRule family :=
+  NativeRewriteOccurrences.unusedCarrier.check.get (by decide +kernel)
+
+private def unusedOccurrence : RewriteOccurrence family :=
+  ⟨.primitive unusedRule, false, []⟩
+
+private def zeroWeightFrame : Frame family := .weightedRight requested (.zero requested)
+
+private def zeroWeightPhase :=
+  InternalRewriteTrace.cons zeroWeightFrame unusedOccurrence
+    (.nil (zeroWeightFrame.fill unusedOccurrence.right))
+
+/-- The factor path retains its one occurrence at the empty demand.
+Checking that same occurrence at the nonempty outer demand rejects it. -/
+theorem projects_unused_factor_at_its_own_demand :
+    zeroWeightPhase.projectChildren.check = true ∧
+      zeroWeightPhase.projectChildren.length = 1 ∧ unusedOccurrence.check requested = false := by
+  refine ⟨zeroWeightPhase.check_projectChildren requested (by decide +kernel), rfl, ?_⟩
+  decide +kernel
+
+theorem rejected_vertex_stays_rejected_after_splitting :
+    (RewriteTrace.nil nullTree).phases.check requested = false := by
+  rw [RewriteTrace.phases_check]
+  exact empty_source_and_mask_checks.2.1
 
 end Thesis.Causality.Examples.NativeRewriteTraces
