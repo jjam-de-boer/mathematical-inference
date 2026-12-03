@@ -71,12 +71,26 @@ theorem UnsafeInstallation.nativeFits {coarseLaw : Distro (TaggedUnit coarse V)}
 checked lift at each original law, and safety for every installed law. -/
 structure FixedCertificate (install : Installation base coarse) (coarseLaw : Distro (TaggedUnit coarse V))
     (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds nextWorlds) where
-  reference : Distro install.Cell
-  feasible : install.FixedFits coarseLaw reference
+  original : Distro base.Cell
+  originalFits : base.Fits original
   lift : ∀ old : Distro base.Cell, base.Fits old →
     {law : Distro install.Cell // install.FixedFits coarseLaw law ∧ (install.project law).SameLaw old}
   safe : ∀ law : Distro install.Cell, install.FixedFits coarseLaw law →
     Safe tolerance tests (install.replay (install.project law) coarseLaw law)
+
+/-- Materialize feasibility by lifting the stored original witness.
+Checking a macro need not construct an unused installed population. -/
+def FixedCertificate.reference {install : Installation base coarse}
+    {coarseLaw : Distro (TaggedUnit coarse V)} {tolerance : QProb}
+    {tests : Tests I O V J U W E firstWorlds nextWorlds}
+    (certificate : FixedCertificate install coarseLaw tolerance tests) : Distro install.Cell :=
+  (certificate.lift certificate.original certificate.originalFits).val
+
+theorem FixedCertificate.feasible {install : Installation base coarse}
+    {coarseLaw : Distro (TaggedUnit coarse V)} {tolerance : QProb}
+    {tests : Tests I O V J U W E firstWorlds nextWorlds}
+    (certificate : FixedCertificate install coarseLaw tolerance tests) : install.FixedFits coarseLaw certificate.reference :=
+  (certificate.lift certificate.original certificate.originalFits).property.1
 
 inductive FixedCheck (install : Installation base coarse) (coarseLaw : Distro (TaggedUnit coarse V))
     (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds nextWorlds) where
@@ -94,8 +108,7 @@ def Installation.checkFixed (coarseLaw : Distro (TaggedUnit coarse V)) (toleranc
     let problem := install.fixedProblem coarseLaw
     match checkContainment problem.rows (install.safetyRows tolerance tests) with
     | .included proof =>
-      let reference := lift old oldFits
-      .certified ⟨reference.val, reference.property.1, lift, fun law fits => by
+      .certified ⟨old, oldFits, lift, fun law fits => by
         letI := install.cells.labels.decidableEq
         apply (install.safetyRows_iff (install.project law) coarseLaw law tolerance tests
           (install.fixedMasses coarseLaw law) (fun test =>

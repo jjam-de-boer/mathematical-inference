@@ -133,19 +133,26 @@ def lift (original : Fin old → SignedRatio) (target : Fin coarse → SignedRat
     simpa only [Fin.addCases_right] using image (i.natAdd old)
 
 private def objectiveImage (row : Inequality joint) : List (Inequality (coarse + 1)) :=
-  imageRows contract.installed (Fin.lastCases row.coefficients contract.newMap)
+  imageRows contract.installed (Fin.addCases contract.newMap (fun _ : Fin 1 => row.coefficients))
 
 private theorem objectiveImage_iff (row : Inequality joint) (target : Fin coarse → SignedRatio) (value : SignedRatio) :
     Satisfies (contract.objectiveImage row) (extend target value) ↔
       ∃ law, Satisfies contract.installed law ∧ contract.NewMargin target law ∧ Equiv value (dot _ row.coefficients law) := by
   refine (imageRows_iff _ _ _).trans ?_
+  have left (i : Fin coarse) : extend target value (i.castAdd 1) = target i := extend_castSucc _ _ i
+  have right (i : Fin 1) : extend target value (i.natAdd coarse) = value := by
+    have last : i.natAdd coarse = Fin.last coarse := Fin.ext (by
+      have bound := i.isLt
+      change coarse + i.val = coarse
+      omega)
+    rw [last, extend_last]
   constructor
   · intro ⟨law, fits, image⟩
-    exact ⟨law, fits, (fun i => by simpa [extend_castSucc] using image i.castSucc),
-      (by simpa [extend_last] using image (Fin.last coarse))⟩
+    exact ⟨law, fits, (fun i => by simpa only [left, Fin.addCases_left] using image (i.castAdd 1)),
+      (by simpa only [right, Fin.addCases_right] using image ((0 : Fin 1).natAdd coarse))⟩
   · intro ⟨law, fits, keep, score⟩
-    exact ⟨law, fits, Fin.lastCases (by simpa [extend_last] using score)
-      (fun i => by simpa [extend_castSucc] using keep i)⟩
+    exact ⟨law, fits, Fin.addCases (fun i => by simpa only [left, Fin.addCases_left] using keep i)
+      (fun i => by simpa only [right, Fin.addCases_right] using score)⟩
 
 private def clauses : List (List (Inequality coarse)) :=
   contract.safety.map (fun row => upperGuards (contract.objectiveImage row) row.bound)

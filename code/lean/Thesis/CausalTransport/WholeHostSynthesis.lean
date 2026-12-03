@@ -203,9 +203,8 @@ private def certified (valid : protocol.Valid) (ports : install.PortsAgree proto
       intro i
       exact equiv_trans (decoded_old install retained tolerance tests lifted.val lifted.property.1 i)
         (equiv_symm (lifted.property.2.1 i))
-  let reference := lift retained.reference retained.compatible
   refine ⟨valid, ports, retained, coarseLaw, (retained.macroMoments_iff _ _).mp
-    (problem.decode target qualified.1).moments, ⟨reference.val, reference.property.1, lift, ?_⟩⟩
+    (problem.decode target qualified.1).moments, ⟨retained.reference, retained.compatible, lift, ?_⟩⟩
   intro law fits
   apply (install.safetyRows_iff (install.project law) coarseLaw law tolerance tests (jointMasses install law)
     (fun test => equiv_symm (gridMasses_integer_expectation law _ _ install.problem.distinct
