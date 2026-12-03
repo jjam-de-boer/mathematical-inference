@@ -119,6 +119,62 @@ theorem simplexGrid_expectation (cells : List A) (default : A) (values : Fin cel
     simp only [indexedMassProbability, dif_pos i.isLt]
     exact SignedRatio.mul_congr (massProbability_spec (values i) (simplex.1 i)) (SignedRatio.equiv_refl _)
 
+private theorem simplex_indexCast {m k : Nat} (size : m = k)
+    (values : Fin k → SignedRatio) (valid : RationalLinear.Simplex values) :
+    RationalLinear.Simplex (fun j => values (Fin.cast size j)) := by
+  cases size
+  exact valid
+
+private theorem indexRange_cast {m k : Nat} (size : m = k) (f : Fin k → A) :
+    (List.finRange m).map (fun j => f (Fin.cast size j)) = (List.finRange k).map f := by
+  cases size
+  rfl
+
+/-- Turn a simplex into a probability record indexed by its own finite
+coordinate type. This is the ordinary grid construction on `finRange`.
+Keeping the index rather than the stored label distinguishes repeated
+catalogue entries and gives a decidable domain for enumeration. -/
+def simplexIndexGrid (size : Nat) (positive : 0 < size) (values : Fin size → SignedRatio)
+    (valid : RationalLinear.Simplex values) : Distro (Fin size) :=
+  simplexGrid (List.finRange size) ⟨0, positive⟩ (fun j => values (Fin.cast List.length_finRange j))
+    (simplex_indexCast List.length_finRange values valid) (List.length_finRange.symm ▸ positive)
+
+theorem simplexIndexGrid_expectation (size : Nat) (positive : 0 < size) (values : Fin size → SignedRatio)
+    (valid : RationalLinear.Simplex values) (f : Fin size → SignedRatio) :
+    SignedRatio.Equiv ((simplexIndexGrid size positive values valid).rationalExpectation f)
+      (SignedRatio.listSum ((List.finRange size).map fun i => SignedRatio.mul (values i) (f i))) := by
+  let cells := List.finRange size
+  let default : Fin size := ⟨0, positive⟩
+  let weights := fun j : Fin cells.length => values (Fin.cast List.length_finRange j)
+  have read (j : Fin cells.length) : cells.getD j.val default = Fin.cast List.length_finRange j := by
+    change (List.finRange size).getD j.val default = _
+    rw [← List.getElem_eq_getD (h := j.isLt), List.getElem_finRange]
+  refine SignedRatio.equiv_trans (simplexGrid_expectation cells default weights _ _ f) ?_
+  simp only [read, weights]
+  rw [indexRange_cast List.length_finRange (fun i => SignedRatio.mul (values i) (f i))]
+  exact SignedRatio.equiv_refl _
+
+/-- Every singleton probability agrees with the nominated coordinate,
+including exact zero weights. -/
+theorem simplexIndexGrid_pmf (size : Nat) (positive : 0 < size) (values : Fin size → SignedRatio)
+    (valid : RationalLinear.Simplex values) (i : Fin size) :
+    SignedRatio.Equiv ((simplexIndexGrid size positive values valid).pmf i).toSignedRatio (values i) := by
+  let law := simplexIndexGrid size positive values valid
+  let event := FiniteProbRecord.singletonEvent i
+  refine SignedRatio.equiv_trans (SignedRatio.equiv_symm (law.rationalExpectation_indicator event)) ?_
+  refine SignedRatio.equiv_trans (simplexIndexGrid_expectation size positive values valid
+    (fun j => if event j then SignedRatio.one else SignedRatio.zero)) ?_
+  refine SignedRatio.equiv_trans (SignedRatio.listSum_map_congr (List.finRange size) _
+    (fun j => if j = i then values i else SignedRatio.zero) ?_) ?_
+  · intro j
+    by_cases same : j = i
+    · subst j
+      simp only [event, FiniteProbRecord.singletonEvent, decide_true, if_true]
+      exact SignedRatio.mul_one _
+    · simp only [event, FiniteProbRecord.singletonEvent, same, decide_false, Bool.false_eq_true, if_false]
+      exact SignedRatio.mul_zero _
+  · exact SignedRatio.listSum_list_select _ i values (finRange_nodup size) (List.mem_finRange i)
+
 theorem simplexGrid_integer_expectation (cells : List A) (default : A) (values : Fin cells.length → SignedRatio)
     (simplex : RationalLinear.Simplex values) (nonempty : 0 < cells.length) (response : A → Int) :
     SignedRatio.Equiv ((simplexGrid cells default values simplex nonempty).rationalExpectation (fun x => ⟨response x, 1, Nat.zero_lt_one⟩))
