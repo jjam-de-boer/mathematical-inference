@@ -84,13 +84,11 @@ theorem wrong_false (population : Host setup) (fits : study.prior.Fits populatio
     (report : study.plan.CountReport) (covered : report.entry.Fits population.unitVerdict population.law) :
     study.wrong tolerance tests population report = false := by
   have admitted := (study.prior.fits_addBand report.entry study.fresh population).mpr ⟨fits, covered⟩
-  unfold wrong
-  split
-  · rename_i reference refFits safe
-    simp [safe population admitted]
-  · rename_i counterexample fails
-    simp [fails population admitted]
-  · rfl
+  cases result : study.decideReport tolerance tests report with
+  | safe reference refFits safe => simp [wrong, result, safe population admitted]
+  | violation counterexample fails => simp [wrong, result, fails population admitted]
+  | inconsistent _ => simp [wrong, result]
+  | unresolved .. => simp [wrong, result]
 
 /-- Under IID draws from a population satisfying the earlier evidence,
 the probability of either erroneous decisive claim is bounded by the
