@@ -68,9 +68,10 @@ The main implemented results are:
   in bits gives certified rational bounds on every event change.
   Action-stable rational moment problems reduce to orbit masses, with
   mean log orbit size added to the reduced entropy. The exchangeable-bit
-  fit uses `n+1` count cells and binomial weights. The external checker
-  verifies exact feasibility and multiplier signs and returns a certified
-  rational objective-gap bound.
+  fit uses `n+1` count cells and binomial weights. Its checker certifies
+  an exact feasible rational law on full bit strings, including forced
+  zeros. The objective gap covers every full law satisfying the declared
+  count moments, including asymmetric laws.
 - Finite microcanonical, canonical and grand-canonical ensembles, physical
   degeneracy corrections and heat/work variation.
 - Under explicit equilibrium, temperature calibration and a uniform Clausius
@@ -363,6 +364,12 @@ The main implemented results are:
   the range solver reports infeasibility or encloses both endpoints and
   returns compatible rational witnesses within the requested tolerance.
   Shannon inequalities are sound exclusion tests.
+  In the exact clique-district product class, a finite catalogue attains
+  the supported conditional entropy minimum for a declared intervention,
+  evidence event and finite readout. The solver retains evidence support
+  status. Rational power paths toward a specified leading face have
+  certified readout and entropy error. Two independent switches exhibit
+  an unattained upper endpoint as evidence vanishes.
 - Finite Bayesian inference updates a declared catalogue prior. Exact laws
   use compatibility, while sampled counts use a declared fixed-SCM IID
   law or an integrated parameter prior. Competing priors score the same
