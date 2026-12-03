@@ -53,4 +53,26 @@ private def checkMixedEndpoints : Bool :=
 theorem identifies_supported_value_with_null_models : checkMixedEndpoints = true := by
   decide +kernel
 
+private def outcomeGrid : Distros.EntropyGrid Bool := ⟨[false, true], by decide⟩
+
+private theorem outcomeComplete (outcome : Bool) : outcome ∈ outcomeGrid.cells := by
+  cases outcome <;> decide
+
+private def checkMixedEntropyMinimum : Bool :=
+  match districts.solveConditionalEntropyMinimum observed forceFirst evidence evidence outcomeGrid outcomeComplete with
+  | .minimum sharp (.mixed ..) =>
+      decide (ExactLog.Equiv (sharp.minimizer.readoutEntropy evidence outcomeGrid outcomeComplete) ExactLog.zero)
+  | _ => false
+
+private def checkUnsupportedEntropyMinimum : Bool :=
+  match districts.solveConditionalEntropyMinimum observed (HardIntervention.empty signature)
+      evidence evidence outcomeGrid outcomeComplete with
+  | .unsupported .. => true
+  | _ => false
+
+-- The supported models make the evidence bit constant. The same
+-- recorded data have no entropy conditional on this bit at observation.
+#guard checkMixedEntropyMinimum
+#guard checkUnsupportedEntropyMinimum
+
 end Thesis.Causality.Examples.CliqueDistrictConditionalBounds

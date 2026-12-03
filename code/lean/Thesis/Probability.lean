@@ -11,6 +11,7 @@ import Thesis.Probability.ConstructiveRealFittedGibbsCertificates
 import Thesis.Probability.ConstructiveRealExternalEntropyCertificate
 import Thesis.Probability.ExchangeableCountBinomial
 import Thesis.Probability.ExchangeableCountCertificate
+import Thesis.Probability.RationalExposedFace
 import Thesis.Probability.ConstructiveRealFaceKKT
 import Thesis.Probability.ConstructiveRealFarkas
 import Thesis.Probability.ConstructiveRealEntropyVariational

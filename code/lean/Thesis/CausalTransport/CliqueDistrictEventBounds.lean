@@ -77,11 +77,18 @@ private theorem evalNode_independent_of_laws (first second : districts.ResponseL
 termination_by child.val
 decreasing_by exact S.directed_earlier edge
 
+/-- The assignment read from a tuple of district response tables.
+Evaluation uses the intervention and the fixed mechanism, independently
+of which fitted law supplies those tables. -/
+def interventionAssignment (intervention : HardIntervention S)
+    (unit : districts.responseLatent.Assignment) : S.Assignment :=
+  (districts.responseModel districts.evaluatorLaws).evalUnder intervention.value unit
+
 /-- Pull an observed event back to the district response tables under
 the requested intervention. The pullback does not use any factor law. -/
 def eventIndicator (intervention : HardIntervention S) (event : Event S.Assignment)
     (unit : districts.responseLatent.Assignment) : Bool :=
-  event ((districts.responseModel districts.evaluatorLaws).evalUnder intervention.value unit)
+  event (districts.interventionAssignment intervention unit)
 
 private def eventReadout (intervention : HardIntervention S) (event : Event S.Assignment)
     (unit : districts.responseLatent.Assignment) : SignedRatio :=

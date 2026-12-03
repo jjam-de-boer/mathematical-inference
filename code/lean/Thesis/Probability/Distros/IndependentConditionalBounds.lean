@@ -33,11 +33,13 @@ def SupportedFactors.conditionalValue {evidence : Event (Assignment n Value)}
 
 variable (evidence : Event (Assignment n Value))
 
-private def supportedCatalogue : List (SupportedFactors evidence) :=
+/-- Retain only the catalogue products whose evidence is supported.
+Null products remain available through the original catalogue. -/
+def supportedCatalogue : List (SupportedFactors evidence) :=
   problem.catalogue.filterMap (fun laws =>
     if positive : (record n Value laws).EventPositive evidence then some ⟨laws, positive⟩ else none)
 
-private theorem mem_supportedCatalogue_iff (point : SupportedFactors evidence) :
+theorem mem_supportedCatalogue_iff (point : SupportedFactors evidence) :
     point ∈ problem.supportedCatalogue evidence ↔ point.val ∈ problem.catalogue := by
   rw [supportedCatalogue, List.mem_filterMap]
   constructor
