@@ -179,18 +179,26 @@ theorem Installation.native_verdict (old : Distro base.Cell) (coarseLaw : Distro
 def Installation.replay (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
     (law : Distro install.Cell) : Host (install.native old coarseLaw).setup := Host.ofLaw law
 
-theorem Installation.replay_change (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
-    (law : Distro install.Cell) (test : Test I O V J U W E firstWorlds nextWorlds) :
-    SignedRatio.Equiv ((install.replay old coarseLaw law).change test)
-      (law.rationalExpectation (integerResponse (install.changeResponse test))) := by
-  refine SignedRatio.equiv_trans ((install.replay old coarseLaw law).change_eq_expectation test) ?_
-  simp only [Installation.replay, Host.ofLaw, Host.responseLaw, Distro.map_id]
-  apply law.rationalExpectation_congr
+/-- The native risk change depends on the full declared response law.
+The host may have its own exogenous unit space. -/
+theorem Installation.native_change (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (host : Host (install.native old coarseLaw).setup) (test : Test I O V J U W E firstWorlds nextWorlds) :
+    SignedRatio.Equiv (host.change test)
+      (host.responseLaw.rationalExpectation (integerResponse (install.changeResponse test))) := by
+  refine SignedRatio.equiv_trans (host.change_eq_expectation test) ?_
+  apply host.responseLaw.rationalExpectation_congr
   intro cell
   unfold Setup.changeResponse Installation.changeResponse eventResponse integerResponse
   simp only [install.native_verdict old coarseLaw (.before, test) cell,
     install.native_verdict old coarseLaw (.after, test) cell]
   exact SignedRatio.equiv_refl _
+
+theorem Installation.replay_change (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (law : Distro install.Cell) (test : Test I O V J U W E firstWorlds nextWorlds) :
+    SignedRatio.Equiv ((install.replay old coarseLaw law).change test)
+      (law.rationalExpectation (integerResponse (install.changeResponse test))) := by
+  simpa only [Installation.replay, Host.ofLaw, Host.responseLaw, Distro.map_id] using
+    install.native_change old coarseLaw (install.replay old coarseLaw law) test
 
 def Installation.nativeLedger (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V)) :
     IntervalLedger (install.native old coarseLaw).setup firstWorlds nextWorlds :=
@@ -258,22 +266,67 @@ theorem Installation.replay_fits (old : Distro base.Cell) (coarseLaw : Distro (T
       exact (before_reads install law original).mpr (admitted.1.1.2.2.2.2 original member)
     · exact admitted.1.2 entry extra
 
-/-- Executable projection of an installed native host gives back the full
-old joint law after converting its original unit to the same tagged cell. -/
-theorem Installation.replay_project (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
-    (law : Distro install.Cell) :
-    (base.push ((install.native old coarseLaw).project (install.replay old coarseLaw law))).SameLaw
-      (install.project law) := by
+/-- Forgetting the new unit commutes with the conversion from any native
+host on the declared link to its joint response law. -/
+theorem Installation.native_project (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (host : Host (install.native old coarseLaw).setup) :
+    (base.push ((install.native old coarseLaw).project host)).SameLaw
+      (install.project host.responseLaw) := by
   intro event
-  refine QProb.equiv_trans (law.map_probVal _ event) ?_
-  refine QProb.equiv_trans (law.record.probVal_congr _ _ ?_)
-    (QProb.equiv_symm (law.map_probVal install.forget event))
-  intro cell
+  refine QProb.equiv_trans (host.law.map_probVal _ event) ?_
+  refine QProb.equiv_trans (host.law.record.probVal_congr _ _ ?_)
+    (QProb.equiv_symm (QProb.equiv_trans (host.responseLaw.map_probVal install.forget event)
+      (host.law.map_probVal host.response (event ∘ install.forget))))
+  intro unit
   apply congrArg event
+  let cell := host.response unit
   change (cell.1, tagOf fine (base.model old) (base.replaySignal old)
     (packTagged fine base.upstream.tags.labels (install.old cell.2.1)), cell.2.2) = install.forget cell
   unfold tagOf Base.replaySignal Base.model
   rw [taggedModel_responseOf, unpack_packTagged]
   rfl
+
+theorem Installation.replay_project (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (law : Distro install.Cell) :
+    (base.push ((install.native old coarseLaw).project (install.replay old coarseLaw law))).SameLaw
+      (install.project law) := by
+  simpa only [Installation.replay, Host.ofLaw, Host.responseLaw, Distro.map_id] using
+    install.native_project old coarseLaw (install.replay old coarseLaw law)
+
+/-- A caller's native installation enters the solver class when its
+original projection fits the original ledger and its native installation
+ledger fits. The carrier contains the actual link label, retaining
+structural zeros and tags on both ends. Only distinctions within an
+exogenous unit that induce the same declared cell are forgotten. -/
+theorem Installation.native_fits (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (host : Host (install.native old coarseLaw).setup)
+    (original : base.Fits (install.project host.responseLaw))
+    (admitted : (install.nativeLedger old coarseLaw).Fits host) :
+    install.FixedFits coarseLaw host.responseLaw := by
+  refine ⟨⟨original, ?_⟩, ?_⟩
+  · intro entry listed
+    have reads := admitted.2 entry (List.mem_append_right _ listed)
+    apply (entry.fits_congr_reading (install.native old coarseLaw).setup.verdict install.verdict
+      host.responseLaw ?_).mp ((entry.fits_host_iff host).mp reads)
+    intro cell
+    rcases entry with ⟨id, experiment, bands⟩
+    cases experiment with
+    | single run => exact install.native_verdict old coarseLaw run cell
+    | paired first second =>
+      simp only [Experiment.read, install.native_verdict old coarseLaw first cell,
+        install.native_verdict old coarseLaw second cell]
+  · intro event
+    let encode := packTagged coarse install.port.tags.labels
+    let decode := unpackTagged coarse install.port.tags.labels
+    have native := (((install.nativeLedger old coarseLaw).exactPart.fits_iff_reads host).mp admitted.1).2.2.1
+    refine QProb.equiv_trans (host.responseLaw.map_probVal install.macroUnit event) ?_
+    refine QProb.equiv_trans (host.law.map_probVal host.response (event ∘ install.macroUnit)) ?_
+    refine QProb.equiv_trans (host.law.record.probVal_congr _
+      (fun unit => event (decode (encode (install.macroUnit (host.response unit))))) ?_) ?_
+    · intro unit
+      exact congrArg event (unpack_packTagged coarse install.port.tags.labels _).symm
+    · exact QProb.equiv_trans (native (event ∘ decode)) (QProb.equiv_trans
+        (coarseLaw.map_probVal encode (event ∘ decode)) (coarseLaw.record.probVal_congr _ _
+          (fun unit => congrArg event (unpack_packTagged coarse install.port.tags.labels unit))))
 
 end Thesis.Causality.WholeHost

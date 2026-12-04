@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.WholeHostSynthesis
+import Thesis.CausalTransport.WholeHostFixedVerdict
 import Thesis.Examples.CoupledReplacement
 
 /-!
@@ -159,5 +160,28 @@ def degenerateRetained : Bool :=
 #guard impossibleAtZero
 #guard intervalRetainedUndetermined
 #guard degenerateRetained
+
+/-- Restrict replacement to two actual links. They admit the original
+population with agreement one and exclude the original population with
+agreement zero. The surviving installations still pass the test. -/
+def uncoveredInstall : Installation (original none) coarse where
+  port := (install none).port
+  Link := Bool
+  links := Alphabet.bool
+  old bit := (originalTable bit, bit)
+  new bit := (targetTable bit, bit)
+  evidence := []
+  uniqueIds := List.nodup_nil
+
+def uncoveredButSafe : Bool :=
+  let assessment := uncoveredInstall.assessFixed alwaysAgrees .zero [agreement]
+  match assessment.coverage, assessment.verdict with
+  | .uncovered old, .safe admitted _ =>
+    let host := uncoveredInstall.replay (uncoveredInstall.project admitted.law) alwaysAgrees admitted.law
+    decide (Within .zero (host.change agreement)) &&
+      decide (¬ QProb.Equiv (old.old.record.probVal ((original none).verdict agreement)) .one)
+  | _, _ => false
+
+#guard uncoveredButSafe
 
 end Thesis.Examples.WholeHostSynthesis

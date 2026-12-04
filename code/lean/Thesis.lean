@@ -22,6 +22,7 @@ import Thesis.Examples.IntervalReplacementVerdict
 import Thesis.Examples.SampledReplacementVerdict
 import Thesis.Examples.CheckedSampledReplacement
 import Thesis.Examples.WholeHostSynthesis
+import Thesis.Examples.WholeHostInterventionPair
 import Thesis.Examples.HostSafeMacroSelection
 import Thesis.Examples.HostMacroCoverage
 import Thesis.Examples.LedgerLinkedCoverage
