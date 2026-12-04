@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.CliqueDistrictEventBounds
+import Thesis.Probability.Distros.IndependentConditionalEntropyUpper
 import Thesis.Probability.Distros.IndependentConditionalRanges
 import Thesis.Probability.Distros.IndependentConditionalEntropy
 import Thesis.Probability.AffineInterval
@@ -301,5 +302,150 @@ def solveConditionalEntropyMinimum :
         (fun original fits supported => positive (QProb.num_pos_of_le (support.bounds original fits).2 supported))
 
 end EntropyMinimum
+
+section EntropyUpper
+
+variable {B : Type v} [DecidableEq B] (readout : S.Assignment → B) (grid : EntropyGrid B)
+variable (complete : ∀ value, value ∈ grid.cells) (tolerance : QProb)
+
+/-- Certified upper endpoint in bits for the whole fitted native
+clique-district class. Both transfer directions preserve the complete
+interventional law, hence also the evidence and every conditional
+readout event. The witness is a fitted native model with support. -/
+structure ConditionalEntropyUpper where
+  witness : SupportedModel (graph := graph) observed intervention evidence
+  lower : SignedRatio
+  upper : SignedRatio
+  lower_bound : ExactLog.LE (ExactLog.ofSignedRatio lower) (witness.readoutEntropy readout grid complete)
+  upper_bound : ∀ point : SupportedModel (graph := graph) observed intervention evidence,
+    ExactLog.LE (point.readoutEntropy readout grid complete) (ExactLog.ofSignedRatio upper)
+  width : SignedRatio.LE (SignedRatio.sub upper lower) tolerance.toSignedRatio
+
+inductive ConditionalEntropyUpperResult where
+  | incompatible (excluded : ∀ model : ProjectedHiddenDAGModel graph, ¬ NativeFits observed model)
+  | unsupported (model : ProjectedHiddenDAGModel graph) (fits : NativeFits observed model)
+      (excluded : ∀ model : ProjectedHiddenDAGModel graph, NativeFits observed model →
+        ¬ (model.model.interventionalDist intervention).EventPositive evidence)
+  | bounded (sharp : ConditionalEntropyUpper (graph := graph) observed intervention evidence readout grid complete tolerance)
+      (support : PositiveEvidenceSupport (graph := graph) observed intervention evidence)
+
+private def entropyUpperOfProduct
+    (sharp : (districts.independentProblem observed).SharpConditionalEntropyUpper
+      (districts.eventIndicator intervention evidence)
+      (fun unit => readout (districts.interventionAssignment intervention unit)) grid complete tolerance) :
+    ConditionalEntropyUpper (graph := graph) observed intervention evidence readout grid complete tolerance where
+  witness := districts.ofProductPoint observed intervention evidence sharp.witness sharp.fits
+  lower := sharp.lower
+  upper := sharp.upper
+  lower_bound := by
+    have same := districts.productEntropy_eq_native observed intervention evidence readout grid complete sharp.witness
+      (districts.ofProductPoint observed intervention evidence sharp.witness sharp.fits)
+      (districts.eventIndicator_probVal _ intervention)
+    exact (ExactLog.le_congr (ExactLog.equiv_refl _) same).mp sharp.lower_bound
+  upper_bound := by
+    intro native
+    let point := districts.toProductPoint observed intervention evidence native
+    have fit := districts.nativeLaws_fit observed native.model native.fits
+    have same := districts.productEntropy_eq_native observed intervention evidence readout grid complete point native
+      (fun event => QProb.equiv_trans (districts.eventIndicator_probVal _ intervention event)
+        (districts.lawsOfNative_interventionalValue native.model intervention event))
+    exact (ExactLog.le_congr same (ExactLog.equiv_refl _)).mp (sharp.upper_bound point fit)
+  width := sharp.width
+
+/-- A readout may be fixed by the evidence itself. Check all observed
+assignments, including those absent from the sample. This avoids chart
+search for a conditional law that is already known to be a point mass. -/
+private def constantEvidenceReadout :
+    Option {value : B // ∀ state, evidence state = true → readout state = value} :=
+  match S.assignmentEnumeration.find? evidence with
+  | none => none
+  | some first =>
+    if checked : S.assignmentEnumeration.all
+        (fun state => !evidence state || decide (readout state = readout first)) = true then
+      some ⟨readout first, fun state selected => by
+        have same := List.all_eq_true.mp checked state (S.assignmentEnumeration_complete state)
+        simpa only [selected, Bool.not_true, Bool.false_or, decide_eq_true_eq] using same⟩
+    else none
+
+private theorem conditionalEntropy_constant (point : SupportedModel (graph := graph) observed intervention evidence)
+    (value : B) (constant : ∀ state, evidence state = true → readout state = value) :
+    ExactLog.Equiv (point.readoutEntropy readout grid complete) ExactLog.zero := by
+  let law := point.model.model.interventionalDist intervention
+  change ExactLog.Equiv (ExactLog.listSum (grid.cells.map fun cell =>
+    entropyTerm ((conditionalReadout law evidence point.positive readout).pmf cell))) ExactLog.zero
+  rw [← ExactLog.listSum_map_zero grid.cells]
+  apply ExactLog.listSum_map_congr
+  intro cell _
+  let query := FiniteProbRecord.singletonEvent cell
+  have mass := QProb.equiv_trans ((law.conditionOn evidence point.positive).map_probVal readout query)
+    (law.conditionOn_probVal evidence (fun state => query (readout state)) point.positive)
+  refine ExactLog.equiv_trans (entropyTerm_congr mass) ?_
+  cases holds : query value with
+  | false =>
+    have same : (fun state => evidence state && query (readout state)) = (fun _ => false) := by
+      funext state
+      cases selected : evidence state
+      · rfl
+      · rw [constant state selected, holds]
+        rfl
+    rw [same]
+    have zero := QProb.div_congr law.probVal_false (QProb.equiv_refl (law.probVal evidence)) point.positive point.positive
+    refine ExactLog.equiv_trans (entropyTerm_congr zero) ?_
+    have zeroDiv : QProb.Equiv (QProb.div QProb.zero (law.probVal evidence) point.positive) QProb.zero := by
+      simp only [QProb.Equiv, QProb.div, QProb.zero, Nat.zero_mul]
+    exact entropyTerm_congr zeroDiv
+  | true =>
+    have same : (fun state => evidence state && query (readout state)) = evidence := by
+      funext state
+      cases selected : evidence state
+      · rfl
+      · rw [constant state selected, holds]
+        rfl
+    rw [same]
+    exact ExactLog.equiv_trans (entropyTerm_congr (QProb.div_self (law.probVal evidence) point.positive)) (ExactLog.equiv_refl _)
+
+/-- Certified approximation to the supremum, which can be unattained
+when admissible laws approach zero evidence. District representation
+is used twice: it covers every fitted native law by admissible
+independent factors and realizes the returned fitted factors as a
+native model. Support classification remains the exact event result. -/
+def solveConditionalEntropyUpper (positiveTolerance : 0 < tolerance.num) :
+    ConditionalEntropyUpperResult (graph := graph) observed intervention evidence readout grid complete tolerance :=
+  match districts.solveEventBounds observed intervention evidence with
+  | .incompatible excluded => .incompatible excluded
+  | .bounded support =>
+    if positive : (support.upperModel.model.interventionalDist intervention).EventPositive evidence then
+      let witness : SupportedModel (graph := graph) observed intervention evidence :=
+        ⟨support.upperModel, support.upperFits, positive⟩
+      let classification : PositiveEvidenceSupport (graph := graph) observed intervention evidence :=
+        if lowerPositive : (support.lowerModel.model.interventionalDist intervention).EventPositive evidence then
+          .allSupported (fun original fits => QProb.num_pos_of_le (support.bounds original fits).1 lowerPositive)
+        else .mixed support.lowerModel support.lowerFits lowerPositive
+      match constantEvidenceReadout evidence readout with
+      | some constant =>
+        .bounded {
+          witness := witness
+          lower := SignedRatio.zero
+          upper := SignedRatio.zero
+          lower_bound := ((ExactLog.equiv_iff_le _ _).mp (conditionalEntropy_constant observed intervention evidence readout grid complete witness
+            constant.val constant.property)).2
+          upper_bound := fun point => ((ExactLog.equiv_iff_le _ _).mp (conditionalEntropy_constant observed intervention evidence readout grid complete point
+            constant.val constant.property)).1
+          width := (SignedRatio.zero_le_iff_nonnegative _).mpr (QProb.toSignedRatio_nonnegative tolerance)
+        } classification
+      | none =>
+        match (districts.independentProblem observed).solveConditionalEntropyUpper
+            (districts.eventIndicator intervention evidence)
+            (fun unit => readout (districts.interventionAssignment intervention unit)) grid complete tolerance positiveTolerance with
+        | .unsupported excluded =>
+          False.elim (excluded (districts.toProductPoint observed intervention evidence witness)
+            (districts.nativeLaws_fit observed witness.model witness.fits))
+        | .bounded sharp =>
+          .bounded (districts.entropyUpperOfProduct observed intervention evidence readout grid complete tolerance sharp) classification
+    else
+      .unsupported support.upperModel support.upperFits
+        (fun original fits supported => positive (QProb.num_pos_of_le (support.bounds original fits).2 supported))
+
+end EntropyUpper
 
 end Thesis.Causality.CliqueDistrictPartition

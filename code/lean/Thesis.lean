@@ -6,6 +6,8 @@ import Thesis.Examples.ExchangeableCountEntropy
 import Thesis.Examples.ExchangeableCountCertificate
 import Thesis.Examples.TwoSwitchConditionalEntropy
 import Thesis.Examples.TwoSwitchFacePath
+import Thesis.Examples.ConditionalEntropyLogBins
+import Thesis.Examples.TwoSwitchEntropyUpper
 import Thesis.Examples.CausalAbstractionSynthesis
 import Thesis.Examples.CausalAbstractionInverse
 import Thesis.Examples.CausalAbstractionRowSpan
