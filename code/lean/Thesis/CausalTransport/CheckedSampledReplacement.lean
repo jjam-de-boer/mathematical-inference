@@ -88,7 +88,7 @@ theorem wrong_false (population : Host setup) (fits : study.prior.Fits populatio
   | safe reference refFits safe => simp [wrong, result, safe population admitted]
   | violation counterexample fails => simp [wrong, result, fails population admitted]
   | inconsistent _ => simp [wrong, result]
-  | unresolved .. => simp [wrong, result]
+  | unresolved safeHost refFits safe witness => simp only [wrong, result]
 
 /-- Under IID draws from a population satisfying the earlier evidence,
 the probability of either erroneous decisive claim is bounded by the
