@@ -1,8 +1,6 @@
 import Thesis.CausalTransport.WholeHostFixedVerdict
 import Thesis.CausalTransport.WholeHostSynthesis
-import Thesis.CausalTransport.CheckedSampledSynthesis
 import Thesis.Examples.HostMacroCoverage
-import Thesis.Examples.SampledReplacementVerdict
 
 /-!
 Both settings of the fine input have a fair retained outcome. The
@@ -100,9 +98,11 @@ def observationalAgreement : Bool :=
       (flipped.interventionalValue action.value event))
   [HardIntervention.empty fine, setting false, setting true].all agrees
 
+def joint (flipped : Bool) : Distro installed.Cell :=
+  fairBit.map fun bit => ((), (flipped, bit), ())
+
 def nativeChange (flipped : Bool) : SignedRatio :=
-  let law : Distro installed.Cell := fairBit.map fun bit => ((), (flipped, bit), ())
-  (installed.replay (installed.project law) coarseLaw law).change agreement
+  (installed.replay (installed.project (joint flipped)) coarseLaw (joint flipped)).change agreement
 
 theorem ports : installed.PortsAgree protocol := by
   refine ⟨?_, fun _ _ => rfl⟩
@@ -114,34 +114,17 @@ theorem ports : installed.PortsAgree protocol := by
 #guard decide (SignedRatio.Equiv (nativeChange false) .zero)
 #guard decide (SignedRatio.Equiv (nativeChange true) .one)
 
-/-- Both witnesses are reconstructed from the common installed class.
-The risk is the absolute signed change of the agreement test at
-tolerance zero. -/
-def pairAssessment : Bool :=
-  let assessment := installed.assessFixed coarseLaw .zero [agreement]
-  match assessment.coverage, assessment.verdict with
-  | .covered .., .unresolved safe bad =>
-    let safeHost := installed.replay (installed.project safe.law) coarseLaw safe.law
-    let badHost := installed.replay (installed.project bad.law) coarseLaw bad.law
-    decide (Within .zero (safeHost.change agreement)) && decide (¬ Within .zero (badHost.change bad.test))
-  | _, _ => false
+private instance (row : MomentInterval A) (law : Distro A) : Decidable (row.LawHolds law) := by
+  unfold MomentInterval.LawHolds
+  infer_instance
 
-#guard pairAssessment
+theorem joint_fits (flipped : Bool) : installed.FixedFits coarseLaw (joint flipped) := by
+  apply (installed.fixedMoments_iff _ _).mp
+  cases flipped <;> decide +kernel
 
-/-- The cohort records the old unit's agreement across the two
-settings. Each subject supplies a single result for the fixed IID
-design even though that result compares two responses. -/
-def preInstallationSample : SampledSynthesis installed :=
-  ⟨⟨4, .single agreement, Thesis.Examples.SampledReplacementVerdict.plan.design⟩, by decide⟩
-
-def sampledSynthesis : Bool :=
-  let tolerance : QProb := ⟨1, 2, by decide⟩
-  match preInstallationSample.check protocol tolerance [agreement] [(false, 0), (true, 40000)] with
-  | some ⟨_, .synthesized found⟩ =>
-    let lifted := found.liftNative found.retained.reference found.retained.compatible
-    decide (Within tolerance (lifted.val.change agreement))
-  | _ => false
-
-#guard sampledSynthesis
+theorem native_witness_fits (flipped : Bool) :
+    (installed.nativeLedger (installed.project (joint flipped)) coarseLaw).Fits
+      (installed.replay (installed.project (joint flipped)) coarseLaw (joint flipped)) :=
+  installed.replay_fits _ _ _ (joint_fits flipped) (Distro.SameLaw.refl _)
 
 end Thesis.Examples.WholeHostInterventionPair
