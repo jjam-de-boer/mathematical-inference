@@ -27,6 +27,7 @@ import Thesis.Examples.WholeHostSynthesis
 import Thesis.Examples.WholeHostInterventionPair
 import Thesis.Examples.CheckedSampledSynthesis
 import Thesis.Examples.RationalHostDesign
+import Thesis.Examples.WholeHostDesign
 import Thesis.Examples.HostSafeMacroSelection
 import Thesis.Examples.HostMacroCoverage
 import Thesis.Examples.LedgerLinkedCoverage
