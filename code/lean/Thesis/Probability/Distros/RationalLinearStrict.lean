@@ -22,10 +22,12 @@ private theorem Inequality.margin_iff (row : Inequality n) (values : Fin (n + 1)
   (le_congr (equiv_trans (dot_prepend 1 row.coefficients values)
     (add_congr (one_scaleInt _) (equiv_refl _))) (equiv_refl _)).trans (add_le_iff_le_sub _ _ _)
 
-private def marginSystem (closed strict : List (Inequality n)) : List (Inequality (n + 1)) :=
+/-- Put one shared slack at coordinate zero, keeping all original
+coordinates in order. A positive slack enforces every strict row. -/
+def marginSystem (closed strict : List (Inequality n)) : List (Inequality (n + 1)) :=
   (closed.map Inequality.weaken ++ strict.map Inequality.withMargin) ++ [headRow n (-1) zero, headRow n 1 one]
 
-private theorem marginSystem_iff (closed strict : List (Inequality n)) (values : Fin (n + 1) → SignedRatio) :
+theorem marginSystem_iff (closed strict : List (Inequality n)) (values : Fin (n + 1) → SignedRatio) :
     Satisfies (marginSystem closed strict) values ↔
       Satisfies closed (fun i => values i.succ) ∧
       (∀ row ∈ strict, LE (values 0) (row.slack (fun i => values i.succ))) ∧
@@ -59,9 +61,9 @@ private theorem marginSystem_iff (closed strict : List (Inequality n)) (values :
         subst row
         exact above.mpr upper
 
-private theorem encodeMargin (closed strict : List (Inequality n)) (point : Fin n → SignedRatio)
+theorem encodeMarginAt (closed strict : List (Inequality n)) (point : Fin n → SignedRatio)
     (fits : Satisfies closed point) (positive : ∀ row ∈ strict, row.Strict point) :
-    ∃ values, Satisfies (marginSystem closed strict) values ∧ ¬ LE (values 0) zero := by
+    ∃ margin, Satisfies (marginSystem closed strict) (prepend margin point) ∧ ¬ LE margin zero := by
   let slacks := strict.map (fun row => row.slack point)
   let margin := selectMin one slacks
   have nonzero : ¬ LE margin zero := by
@@ -73,12 +75,17 @@ private theorem encodeMargin (closed strict : List (Inequality n)) (point : Fin 
       have pos : 0 < (row.slack point).num := positive row member
       have notPos := (le_zero_iff_nonpositive _).mp small
       omega
-  refine ⟨prepend margin point, (marginSystem_iff _ _ _).mpr ?_, ?_⟩
+  refine ⟨margin, (marginSystem_iff _ _ _).mpr ?_, nonzero⟩
   · simp only [prepend_zero, prepend_succ]
     exact ⟨fits, fun row listed => selectMin_bounds one slacks _
       (List.mem_cons_of_mem _ (List.mem_map_of_mem listed)), (le_total zero margin).resolve_right nonzero,
       selectMin_bounds one slacks one (List.mem_cons_self ..)⟩
-  · simpa only [prepend_zero] using nonzero
+
+private theorem encodeMargin (closed strict : List (Inequality n)) (point : Fin n → SignedRatio)
+    (fits : Satisfies closed point) (positive : ∀ row ∈ strict, row.Strict point) :
+    ∃ values, Satisfies (marginSystem closed strict) values ∧ ¬ LE (values 0) zero := by
+  obtain ⟨margin, admitted, nonzero⟩ := encodeMarginAt closed strict point fits positive
+  exact ⟨prepend margin point, admitted, by simpa only [prepend_zero] using nonzero⟩
 
 inductive StrictCheck (closed strict : List (Inequality n)) where
   | feasible (point : Fin n → SignedRatio) (fits : Satisfies closed point)
