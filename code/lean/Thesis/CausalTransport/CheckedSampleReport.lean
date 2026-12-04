@@ -36,11 +36,13 @@ def checkCounts (counts : plan.experiment.Outcome → Nat) : Option plan.CountRe
     some ⟨counts, total⟩
   else none
 
-/-- Read a labelled report in any order. The permutation check prevents
-an omitted zero category or a duplicate label from reaching the solver. -/
+/-- Read a labelled report in any order. Require exactly one count for
+every category, including categories with count zero. The outcome type
+itself excludes labels outside the declared alphabet. -/
 def checkReport (histogram : List (plan.experiment.Outcome × Nat)) : Option plan.CountReport :=
   letI := plan.experiment.labels.decidableEq
-  if (histogram.map Prod.fst).Perm plan.categories then
+  let labels := histogram.map Prod.fst
+  if plan.categories.all (fun label => decide (labels.count label = 1)) then
     plan.checkCounts (fun label => ((histogram.find? (fun row => decide (row.1 = label))).map Prod.snd).getD 0)
   else none
 
@@ -65,7 +67,10 @@ theorem checkReport_labelled (counts : plan.experiment.Outcome → Nat) :
   letI := plan.experiment.labels.decidableEq
   unfold checkReport labelledCounts
   simp only [List.map_map, Function.comp_def, List.map_id']
-  rw [if_pos (List.Perm.refl _)]
+  have unique : plan.categories.Nodup := deduplicate_nodup _
+  have present : (plan.categories.all fun label => decide (plan.categories.count label = 1)) = true :=
+    List.all_eq_true.mpr (fun label inCategories => decide_eq_true (by rw [unique.count, if_pos inCategories]))
+  rw [if_pos present]
   apply congrArg plan.checkCounts
   exact funext (fun label => find_labelled _ counts label (plan.mem_categories label))
 
