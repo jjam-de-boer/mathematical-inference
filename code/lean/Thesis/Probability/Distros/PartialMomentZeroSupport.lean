@@ -79,7 +79,7 @@ private theorem survives (problem : PartialMomentProblem A) (law : Distro A)
 
 /-- If all cells are ruled out, fall back to the original grid to let the
 same exact solver produce the refutation. -/
-private def reduced (problem : PartialMomentProblem A) : PartialMomentProblem A :=
+def reduced (problem : PartialMomentProblem A) : PartialMomentProblem A :=
   if nonempty : 0 < (problem.cells.filter problem.keep).length then
     { problem with
       cells := problem.cells.filter problem.keep
@@ -87,7 +87,7 @@ private def reduced (problem : PartialMomentProblem A) : PartialMomentProblem A 
       distinct := problem.distinct.filter _ }
   else problem
 
-private theorem reduced_intervals (problem : PartialMomentProblem A) :
+theorem reduced_intervals (problem : PartialMomentProblem A) :
     problem.reduced.intervals = problem.intervals := by
   unfold reduced
   split <;> rfl
@@ -100,7 +100,7 @@ private theorem reduced_subset (problem : PartialMomentProblem A) :
   · exact (List.mem_filter.mp listed).1
   · exact listed
 
-private theorem reduced_support (problem : PartialMomentProblem A) (law : Distro A)
+theorem reduced_support (problem : PartialMomentProblem A) (law : Distro A)
     (support : law.AlmostSurely (fun cell => cell ∈ problem.cells))
     (moments : ∀ row ∈ problem.intervals, row.LawHolds law) :
     law.AlmostSurely (fun cell => cell ∈ problem.reduced.cells) := by

@@ -184,4 +184,10 @@ def uncoveredButSafe : Bool :=
 
 #guard uncoveredButSafe
 
+/-- Two links assign the new true output an impossible tag under this
+fixed macro. The reduced verdict retains the other four link cells. -/
+def retainedLinkCells : Nat := ((install none).fixedProblem alwaysAgrees).reduced.cells.length
+
+#guard retainedLinkCells == 4
+
 end Thesis.Examples.WholeHostSynthesis

@@ -19,9 +19,12 @@ variable {fine coarse : ObservedSignature.{0}}
 variable {base : Base fine I O V J U W E firstWorlds nextWorlds}
 variable (install : Installation base coarse)
 
+def Installation.safetyRowsOn (problem : PartialMomentProblem install.Cell)
+    (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds nextWorlds) : List (Inequality problem.cells.length) :=
+  tests.flatMap (fun test => (install.safetyMoment tolerance test).rows problem.cells problem.default)
+
 def Installation.safetyRows (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds nextWorlds) :
-    List (Inequality install.problem.cells.length) :=
-  tests.flatMap (fun test => (install.safetyMoment tolerance test).rows install.problem.cells install.problem.default)
+    List (Inequality install.problem.cells.length) := install.safetyRowsOn install.problem tolerance tests
 
 theorem Installation.safety_iff_native (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
     (law : Distro install.Cell) (tolerance : QProb) (test : Test I O V J U W E firstWorlds nextWorlds) :
@@ -29,17 +32,18 @@ theorem Installation.safety_iff_native (old : Distro base.Cell) (coarseLaw : Dis
   have eq := equiv_symm (install.replay_change old coarseLaw law test)
   exact and_congr (le_congr (equiv_refl _) eq) (le_congr eq (equiv_refl _))
 
-theorem Installation.safetyRows_iff (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+theorem Installation.safetyRowsOn_iff (problem : PartialMomentProblem install.Cell)
+    (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
     (law : Distro install.Cell) (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds nextWorlds)
-    (vector : Fin install.problem.cells.length → SignedRatio)
+    (vector : Fin problem.cells.length → SignedRatio)
     (expectations : ∀ test : Test I O V J U W E firstWorlds nextWorlds,
-      Equiv (dot _ (install.problem.objectiveCoefficients (install.changeResponse test)) vector)
+      Equiv (dot _ (problem.objectiveCoefficients (install.changeResponse test)) vector)
         (law.rationalExpectation (integerResponse (install.changeResponse test)))) :
-    Satisfies (install.safetyRows tolerance tests) vector ↔ Safe tolerance tests (install.replay old coarseLaw law) := by
+    Satisfies (install.safetyRowsOn problem tolerance tests) vector ↔ Safe tolerance tests (install.replay old coarseLaw law) := by
   have rowIff (test : Test I O V J U W E firstWorlds nextWorlds) :
-      Satisfies ((install.safetyMoment tolerance test).rows install.problem.cells install.problem.default) vector ↔
+      Satisfies ((install.safetyMoment tolerance test).rows problem.cells problem.default) vector ↔
         Within tolerance ((install.replay old coarseLaw law).change test) :=
-    ((install.safetyMoment tolerance test).rows_iff install.problem.cells install.problem.default vector).trans
+    ((install.safetyMoment tolerance test).rows_iff problem.cells problem.default vector).trans
       ((and_congr (le_congr (equiv_refl _) (expectations test))
         (le_congr (expectations test) (equiv_refl _))).trans
         (install.safety_iff_native old coarseLaw law tolerance test))
@@ -49,6 +53,15 @@ theorem Installation.safetyRows_iff (old : Distro base.Cell) (coarseLaw : Distro
   · intro safe row listed
     obtain ⟨test, member, generated⟩ := List.mem_flatMap.mp listed
     exact (rowIff test).mpr (safe test member) row generated
+
+theorem Installation.safetyRows_iff (old : Distro base.Cell) (coarseLaw : Distro (TaggedUnit coarse V))
+    (law : Distro install.Cell) (tolerance : QProb) (tests : Tests I O V J U W E firstWorlds nextWorlds)
+    (vector : Fin install.problem.cells.length → SignedRatio)
+    (expectations : ∀ test : Test I O V J U W E firstWorlds nextWorlds,
+      Equiv (dot _ (install.problem.objectiveCoefficients (install.changeResponse test)) vector)
+        (law.rationalExpectation (integerResponse (install.changeResponse test)))) :
+    Satisfies (install.safetyRows tolerance tests) vector ↔ Safe tolerance tests (install.replay old coarseLaw law) :=
+  install.safetyRowsOn_iff install.problem old coarseLaw law tolerance tests vector expectations
 
 /-- A feasible law and a concrete test whose native risk change exceeds
 the tolerance. Its old prior is the one induced by the violating law. -/
