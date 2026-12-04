@@ -75,4 +75,26 @@ private def checkUnsupportedEntropyMinimum : Bool :=
 #guard checkMixedEntropyMinimum
 #guard checkUnsupportedEntropyMinimum
 
+private def upperTolerance : QProb := ⟨1, 4, by decide⟩
+
+private def checkMixedEntropyUpper : Bool :=
+  match districts.solveConditionalEntropyUpper observed forceFirst evidence evidence outcomeGrid outcomeComplete
+      upperTolerance (by decide) with
+  | .bounded sharp (.mixed ..) =>
+      decide (ExactLog.Equiv (sharp.witness.readoutEntropy evidence outcomeGrid outcomeComplete) ExactLog.zero) &&
+      decide (SignedRatio.LE (SignedRatio.sub sharp.upper sharp.lower) upperTolerance.toSignedRatio)
+  | _ => false
+
+private def checkUnsupportedEntropyUpper : Bool :=
+  match districts.solveConditionalEntropyUpper observed (HardIntervention.empty signature)
+      evidence evidence outcomeGrid outcomeComplete upperTolerance (by decide) with
+  | .unsupported .. => true
+  | _ => false
+
+-- These cases run the native entry point, including reconstruction
+-- of a supported mixed-class witness and the always-null branch.
+#guard checkMixedEntropyUpper
+#guard checkUnsupportedEntropyUpper
+
+
 end Thesis.Causality.Examples.CliqueDistrictConditionalBounds
