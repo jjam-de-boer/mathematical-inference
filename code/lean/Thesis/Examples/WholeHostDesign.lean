@@ -335,4 +335,38 @@ def sampleBased := paired.synthesizeFromReports protocol .zero [agreement] poole
 
 #guard (paired.checkedEvidence pooledReport).isSome
 
+private def pairedStudy := paired.sampleTrial pairTrial (by simp [paired])
+  Thesis.Examples.SampledReplacementVerdict.plan.design
+
+private def balancedCounts : pairedStudy.plan.CountReport := ⟨fun _ => 10000, by decide⟩
+
+def balancedEvidence : BeforeEvidence installed := pairedStudy.evidence balancedCounts
+
+/-- Both fair marginals survive the paired confidence bands. The two
+laws assign agreement mass 22/40 and 18/40 respectively. -/
+def shiftedPopulation (diagonalHigh : Bool) : Distro original.Cell :=
+  let diagonal := if diagonalHigh then 11 else 9
+  let cross := if diagonalHigh then 9 else 11
+  ⟨⟨[(decodeOld (false, false), diagonal), (decodeOld (false, true), cross),
+      (decodeOld (true, false), cross), (decodeOld (true, true), diagonal)],
+    40, by decide, by cases diagonalHigh <;> decide⟩⟩
+
+theorem shifted_fits (diagonalHigh : Bool) : balancedEvidence.original.Fits (shiftedPopulation diagonalHigh) := by
+  apply (balancedEvidence.original.moments_iff _).mp
+  cases diagonalHigh <;> decide +kernel
+
+/-- The two compatible populations impose different exact macro
+margins. Coverage alone is impossible at these bands. -/
+theorem balanced_bands_no_cover (target : Distro (TaggedUnit coarse Bool)) :
+    ¬ balancedEvidence.condition.Covers target := by
+  intro covers
+  have transfers (diagonalHigh : Bool) : QProb.Equiv (target.record.probVal macroAgreement)
+      ((shiftedPopulation diagonalHigh).record.probVal (original.verdict agreement)) := by
+    obtain ⟨q, fits, keeps⟩ := covers (shiftedPopulation diagonalHigh) (shifted_fits diagonalHigh)
+    exact QProb.equiv_trans (QProb.equiv_symm (fits.2 macroAgreement))
+      (QProb.equiv_trans (agreement_preserved q) (keeps _))
+  exact (by decide +kernel : ¬ QProb.Equiv ((shiftedPopulation true).record.probVal (original.verdict agreement))
+      ((shiftedPopulation false).record.probVal (original.verdict agreement)))
+      (QProb.equiv_trans (QProb.equiv_symm (transfers true)) (transfers false))
+
 end Thesis.Examples.WholeHostDesign

@@ -91,8 +91,16 @@ theorem qualifies_iff (answer : Fin read → SignedRatio) (candidate : Fin targe
     · exact missing ((existsSuffix_addCases _ _ _ _).mpr extension)
     · exact violates (safe coupling fits)
 
-private def obstructions : LinearFormula read :=
+def obstructions : LinearFormula read :=
   problem.attainable.intersection (existsSuffix _ targetCount problem.qualifiesFormula).prunedComplement
+
+theorem obstructions_iff (answer : Fin read → SignedRatio) :
+    problem.obstructions.Holds answer ↔
+      problem.attainable.Holds answer ∧ ∀ candidate, ¬ problem.Qualifies answer candidate := by
+  rw [obstructions, intersection_iff, LinearFormula.prunedComplement_iff, existsSuffix_addCases]
+  exact and_congr Iff.rfl
+    ⟨fun no target fits => no ⟨target, (problem.qualifies_iff _ _).mpr fits⟩,
+      fun no ⟨target, fits⟩ => no target ((problem.qualifies_iff _ _).mp fits)⟩
 
 inductive Check (problem : ExperimentDesignProblem read targetCount old joint) where
   | empty (proof : ∀ answer, ¬ problem.attainable.Holds answer)
@@ -106,15 +114,15 @@ def check : Check problem :=
   | .feasible .. =>
     match problem.obstructions.check with
     | .feasible answer obstruction => by
-      obtain ⟨attained, refutes⟩ := (intersection_iff _ _ _).mp obstruction
-      exact .obstructed answer attained (fun candidate works => (LinearFormula.prunedComplement_iff _ _).mp refutes
-        ((existsSuffix_addCases _ _ _ _).mpr ⟨candidate, (problem.qualifies_iff _ _).mpr works⟩))
+      obtain ⟨attained, refutes⟩ := (problem.obstructions_iff _).mp obstruction
+      exact .obstructed answer attained refutes
     | .excluded clear => .succeeds (fun answer attained => by
         have possible : (existsSuffix _ targetCount problem.qualifiesFormula).Holds answer := by
           by_cases h : (existsSuffix _ targetCount problem.qualifiesFormula).Holds answer
           · exact h
-          · exact False.elim (clear answer ((intersection_iff _ _ _).mpr
-              ⟨attained, (LinearFormula.prunedComplement_iff _ _).mpr h⟩))
+          · exact False.elim (clear answer ((problem.obstructions_iff _).mpr
+              ⟨attained, fun candidate fits => h ((existsSuffix_addCases _ _ _ _).mpr
+                ⟨candidate, (problem.qualifies_iff _ _).mpr fits⟩)⟩))
         obtain ⟨candidate, fits⟩ := (existsSuffix_addCases _ _ _ _).mp possible
         exact ⟨candidate, (problem.qualifies_iff _ _).mp fits⟩)
 

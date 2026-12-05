@@ -53,13 +53,19 @@ private def couplingRows : List (Inequality (((read + targetCount) + old) + join
   let oldEqualities := equalities (List.finRange old) (fun i => unit (i.natAdd (read + targetCount))) host.oldMap
   (host.installed.map (Inequality.rightBlock ((read + targetCount) + old)) ++ newEqualities) ++ oldEqualities
 
-def compiled : ExperimentDesignProblem read targetCount old joint where
-  attainable := ofClosed (imageRows host.original host.readings)
+/-- Reuse the same retention, extension and safety constraints when a
+design changes its admissible observations. -/
+def compileWith (attainable : LinearFormula read) (observations : List (Inequality ((read + targetCount) + old))) :
+    ExperimentDesignProblem read targetCount old joint where
+  attainable := attainable
   candidates := ofClosed (host.candidates.map (Inequality.rightBlock read))
-  original := ofClosed host.observationRows
+  original := ofClosed observations
   retained := ofClosed host.agreementRows
   installed := ofClosed host.couplingRows
   safety := ofClosed (host.safety.map (Inequality.rightBlock ((read + targetCount) + old)))
+
+def compiled : ExperimentDesignProblem read targetCount old joint :=
+  host.compileWith (ofClosed (imageRows host.original host.readings)) host.observationRows
 
 def Sees (answer : Fin read → SignedRatio) (population : Fin old → SignedRatio) : Prop :=
   ∀ i, Equiv (answer i) (dot old (host.readings i) population)
@@ -67,13 +73,16 @@ def Sees (answer : Fin read → SignedRatio) (population : Fin old → SignedRat
 def Retains (target : Fin targetCount → SignedRatio) (population : Fin old → SignedRatio) : Prop :=
   ∀ pair ∈ host.retainedRows, Equiv (dot targetCount pair.1 target) (dot old pair.2 population)
 
-def Serves (answer : Fin read → SignedRatio) (target : Fin targetCount → SignedRatio) : Prop :=
+def ServesOn (observes : (Fin old → SignedRatio) → Prop) (target : Fin targetCount → SignedRatio) : Prop :=
   Satisfies host.candidates target ∧
-    ∀ population, Satisfies host.original population → host.Sees answer population →
+    ∀ population, Satisfies host.original population → observes population →
       host.Retains target population ∧
         (∃ coupling, Satisfies host.installed coupling ∧ host.OldMargin population coupling ∧ host.NewMargin target coupling) ∧
         ∀ coupling, Satisfies host.installed coupling → host.OldMargin population coupling →
           host.NewMargin target coupling → Satisfies host.safety coupling
+
+def Serves (answer : Fin read → SignedRatio) (target : Fin targetCount → SignedRatio) : Prop :=
+  host.ServesOn (host.Sees answer) target
 
 theorem attainable_iff (answer : Fin read → SignedRatio) :
     host.compiled.attainable.Holds answer ↔ ∃ population, Satisfies host.original population ∧ host.Sees answer population :=
@@ -138,8 +147,13 @@ private theorem installed_iff (answer : Fin read → SignedRatio) (target : Fin 
     exact ⟨⟨fits, fun i _ => equiv_trans (new i) (targetFits i)⟩,
       fun i _ => equiv_trans (old i) (original i)⟩
 
-theorem qualifies_iff (answer : Fin read → SignedRatio) (target : Fin targetCount → SignedRatio) :
-    host.compiled.Qualifies answer target ↔ host.Serves answer target := by
+theorem qualifiesWith_iff (attainable : LinearFormula read)
+    (observations : List (Inequality ((read + targetCount) + old)))
+    (answer : Fin read → SignedRatio) (observes : (Fin old → SignedRatio) → Prop)
+    (observation : ∀ target population, Satisfies observations (Fin.addCases (Fin.addCases answer target) population) ↔
+      Satisfies host.original population ∧ observes population)
+    (target : Fin targetCount → SignedRatio) :
+    (host.compileWith attainable observations).Qualifies answer target ↔ host.ServesOn observes target := by
   have candidates : host.compiled.candidates.Holds (Fin.addCases answer target) ↔ Satisfies host.candidates target :=
     (ofClosed_iff _ _).trans (rightRows_iff _ _ _)
   have safety (population coupling) :
@@ -148,18 +162,24 @@ theorem qualifies_iff (answer : Fin read → SignedRatio) (target : Fin targetCo
   constructor
   · rintro ⟨fits, all⟩
     refine ⟨candidates.mp fits, fun pop prior reads => ?_⟩
-    obtain ⟨same, ⟨coupling, extension⟩, safe⟩ := all pop ((observation_iff host answer target pop).mpr ⟨prior, reads⟩)
+    obtain ⟨same, ⟨coupling, extension⟩, safe⟩ := all pop
+      ((ofClosed_iff _ _).mpr ((observation target pop).mpr ⟨prior, reads⟩))
     exact ⟨(retained_iff host answer target pop).mp same, ⟨coupling, (installed_iff host answer target pop coupling).mp extension⟩,
       fun joint admitted left right => (safety pop joint).mp (safe joint
         ((installed_iff host answer target pop joint).mpr ⟨admitted, left, right⟩))⟩
   · rintro ⟨fits, all⟩
     refine ⟨candidates.mpr fits, fun pop obs => ?_⟩
-    obtain ⟨prior, reads⟩ := (observation_iff host answer target pop).mp obs
+    obtain ⟨prior, reads⟩ := (observation target pop).mp ((ofClosed_iff _ _).mp obs)
     obtain ⟨same, ⟨coupling, extension⟩, safe⟩ := all pop prior reads
     refine ⟨(retained_iff host answer target pop).mpr same,
       ⟨coupling, (installed_iff host answer target pop coupling).mpr extension⟩, fun joint valid => ?_⟩
     obtain ⟨admitted, left, right⟩ := (installed_iff host answer target pop joint).mp valid
     exact (safety pop joint).mpr (safe joint admitted left right)
+
+theorem qualifies_iff (answer : Fin read → SignedRatio) (target : Fin targetCount → SignedRatio) :
+    host.compiled.Qualifies answer target ↔ host.Serves answer target :=
+  host.qualifiesWith_iff _ _ answer (host.Sees answer) (fun m p =>
+    (ofClosed_iff _ _).symm.trans (observation_iff host answer m p)) target
 
 end HostDesignProblem
 
