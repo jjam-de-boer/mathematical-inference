@@ -398,12 +398,15 @@ The main implemented results are:
   Shannon inequalities are sound exclusion tests.
   In the exact clique-district product class, a finite catalogue attains
   the supported conditional entropy minimum for a declared intervention,
-  evidence event and finite readout. The solver distinguishes incompatible
-  data, a compatible class with always-null evidence, and an attained
-  minimum. It reports mixed or always-positive evidence support with the
-  minimum. Rational power paths toward a specified leading face have
-  certified readout and entropy error. Two independent switches exhibit
-  an unattained upper endpoint as evidence vanishes.
+  evidence event and finite readout. A search over positive weight
+  patterns and logarithmic bins returns rational endpoints for the
+  supported supremum and a fitted witness within the requested positive
+  rational tolerance. Coverage allows evidence probabilities to approach
+  zero. Both solvers distinguish incompatible data, always-null evidence,
+  mixed support and universal support. Rational power paths toward a
+  specified leading face have certified readout and entropy error.
+  Two independent switches exhibit an unattained supremum as evidence
+  vanishes.
 - Finite Bayesian inference updates a declared catalogue prior. Exact laws
   use compatibility, while sampled counts use a declared fixed-SCM IID
   law or an integrated parameter prior. Competing priors score the same
