@@ -1,5 +1,5 @@
 import Thesis.CausalTransport.HedgeOutcomeNormalization
-import Thesis.Examples.KernelFailureExtraction
+import Thesis.Examples.Fixtures.OrderedGraph
 
 namespace Thesis
 namespace Causality

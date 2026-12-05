@@ -1,5 +1,6 @@
 import Thesis.CausalTransport.HedgeReadout
-import Thesis.Examples.KernelFailureExtraction
+import Thesis.CausalTransport.KernelFailureExtraction
+import Thesis.Examples.Fixtures.OrderedGraph
 
 namespace Thesis
 namespace Causality
@@ -7,7 +8,7 @@ namespace Examples
 namespace HedgePrivateReadout
 
 open Probability
-open CurrentKernelFailureExtraction
+open CurrentKernelFailureExtraction (chainSignature partitionGraph)
 
 /-!
 # A positive original-outcome countermodel realized by private readout noise

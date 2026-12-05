@@ -1,5 +1,5 @@
 import Thesis.CausalTransport.HedgeConditionalCompensatedReadout
-import Thesis.Examples.KernelFailureExtraction
+import Thesis.Examples.Fixtures.OrderedGraph
 import Thesis.Examples.HedgeConditionalClosedReadout.PrimaryEngine
 import Thesis.Examples.HedgeConditionalClosedReadout.EarlierEngine
 
