@@ -65,7 +65,7 @@ termination_by structural left
 
 /-- Expose a contiguous nonempty block in a product of the supplied
 factors. The input block trace uses the precise right-associated syntax. -/
-private def replayBlock (demand : Demand profiles) (before after : List (Term profiles))
+def replayBlock (demand : Demand profiles) (before after : List (Term profiles))
     {source target : List (Term profiles)} (sourceNonempty : source ≠ []) (targetNonempty : target ≠ [])
     (trace : RewriteTrace profiles (strictProduct demand source) (strictProduct demand target)) :
     RewriteTrace profiles (strictProduct demand (before ++ source ++ after))
