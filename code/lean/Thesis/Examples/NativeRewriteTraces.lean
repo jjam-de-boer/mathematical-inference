@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.NativeRewriteChildren
+import Thesis.CausalTransport.NativeKernelReachability
 import Thesis.CausalTransport.NativeStrictProductReduction
 import Thesis.Examples.NativeRewriteOccurrences
 import Thesis.Examples.NativeDemandPaths
@@ -156,5 +157,48 @@ theorem all_empty_phase_has_literal_exit :
     (unconditional_kernel_checked _ _) (unconditional_kernel_checked _ _)).mpr
   rw [emptyFirst, emptyLast]
   exact .nil (Nat.zero_le _) (fun _ member => False.elim (List.not_mem_nil member))
+
+
+private def intervenedUnit : Kernel signature := ⟨NodeSet.empty, NodeSet.full, NodeSet.empty⟩
+private def observedUnit : Kernel signature := ⟨NodeSet.empty, NodeSet.empty, NodeSet.empty⟩
+private def observedOutcome : Kernel signature := ⟨NodeSet.full, NodeSet.empty, NodeSet.empty⟩
+
+/-- The solver returns an original checked trace between the two distinct
+literal unit kernels. The independently supplied path rules out rejection
+without reducing the entire finite table in the kernel. -/
+theorem literal_solver_returns_checked_trace :
+    match solveKernelReachability requested intervenedUnit observedUnit with
+    | .reachable witness => witness.trace.check requested = true
+    | .unreachable _ => False := by
+  cases solveKernelReachability requested intervenedUnit observedUnit with
+  | reachable witness => exact witness.checked
+  | unreachable refute =>
+    obtain ⟨trace, checked⟩ := all_empty_phase_has_literal_exit
+    exact refute trace checked
+
+/-- Both endpoints are supported at the null outcome value. A change of
+outcome mask is nevertheless impossible in the checked rewrite language. -/
+theorem literal_solver_rejects_different_outcomes :
+    match solveKernelReachability requested observedUnit observedOutcome with
+    | .reachable _ => False
+    | .unreachable _ => True := by
+  cases solveKernelReachability requested observedUnit observedOutcome with
+  | reachable witness =>
+    have same := congrFun witness.trace.kernel_outcome_eq node
+    exact Bool.noConfusion (show false = true from same)
+  | unreachable => trivial
+
+/-- Even the reflexive path needs actual native support at the request.
+The observational conditioner's null value therefore rejects itself. -/
+theorem literal_solver_rejects_unsupported_reflexivity :
+    match solveKernelReachability requested carrier carrier with
+    | .reachable _ => False
+    | .unreachable _ => True := by
+  cases solveKernelReachability requested carrier carrier with
+  | reachable witness =>
+    have supported := ((witness.trace.check_iff_first _).mp witness.checked).2
+    have rejected : check family (.kernel carrier) requested = false := by decide +kernel
+    exact Bool.noConfusion (rejected.symm.trans supported)
+  | unreachable => trivial
 
 end Thesis.Causality.Examples.NativeRewriteTraces
