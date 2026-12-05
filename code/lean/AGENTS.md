@@ -222,8 +222,19 @@ The main implemented results are:
   fixed installation the checker distinguishes inconsistent evidence,
   guaranteed safety, guaranteed violation, and an unresolved verdict with
   both a safe and a violating compatible host. A fixed IID categorical
-  cohort yields simultaneous rational confidence bands. The host
-  certificate is conditional on the resulting bands.
+  cohort yields simultaneous rational confidence bands. The checked
+  report requires exactly one count per outcome and the declared cohort
+  total. Malformed counts and inconsistent evidence have distinct
+  outcomes. Paired outcomes are recorded as joint categories for each
+  unit. Under the declared IID law, the confidence budget bounds false
+  safety and false universal-violation verdicts. For selection from
+  sampled original evidence, simultaneous coverage ensures that a
+  selected macro covers the true original law and is safe across all
+  its admitted installations.
+  The fixed-macro assessment uses one installed class for coverage and
+  the four-way safety verdict, including when some original laws have
+  no extension. Compatible native hosts enter the same class through
+  their response law, preserving the old joint law and signed tests.
   For a fixed installation, minimum-cost experiment design separates
   compatible populations with opposite tolerance decisions. A failed
   design returns two such populations with identical proposed readings.
@@ -234,6 +245,14 @@ The main implemented results are:
   face, the checker constructs the smallest face containing the safe laws.
   The readings must determine membership in that face and settle safety
   within it. The complete two-population check remains available.
+  For whole-class macro synthesis, exact projection checks every
+  attainable rational pre-installation reading. At each reading one macro
+  must retain the declared laws, lift every surviving original law and
+  pass the host tests for every admitted coupling. A failed design returns
+  an attainable reading that excludes every common macro. A finite menu
+  gives a least-cost successful design, or an obstruction for each option.
+  Checked finite-sample reports restrict the original class by bands and
+  can leave the synthesis decision unresolved.
   These results do not establish a general renormalization-group flow or
   a physical length scale.
 - Three nested support-aware relations on finite SCMs. Observational
