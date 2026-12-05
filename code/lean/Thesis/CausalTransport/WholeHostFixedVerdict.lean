@@ -107,12 +107,53 @@ private def badWitness (bad : ViolatingPoint (verdictProblem install coarseLaw).
     bad.notSafe ((decodedSafety install coarseLaw tolerance tests bad.point bad.compatible).mpr safe))
   ⟨law, decodedFits install coarseLaw bad.point bad.compatible, failed.val, failed.property.1, failed.property.2⟩
 
+/-- For the existence of a safe witness, the risk bounds are additional
+moment constraints. Their zeros may reduce this grid further. -/
+def Installation.safeWitnessProblem : PartialMomentProblem install.Cell :=
+  let problem := verdictProblem install coarseLaw
+  { problem with intervals := problem.intervals ++ tests.map (install.safetyMoment tolerance) }
+
+private theorem safeMoments_iff (law : Distro install.Cell) :
+    (∀ row ∈ (install.safeWitnessProblem coarseLaw tolerance tests).intervals, row.LawHolds law) ↔
+      install.FixedFits coarseLaw law ∧ Safe tolerance tests (install.replay (install.project law) coarseLaw law) := by
+  change (∀ row ∈ ((verdictProblem install coarseLaw).intervals ++ tests.map (install.safetyMoment tolerance)),
+    row.LawHolds law) ↔ _
+  unfold verdictProblem
+  rw [PartialMomentProblem.reduced_intervals]
+  constructor
+  · intro rows
+    refine ⟨(install.fixedMoments_iff coarseLaw law).mp (fun row mem => rows row (List.mem_append_left _ mem)), ?_⟩
+    intro test mem
+    exact (install.safety_iff_native _ _ _ _ _).mp (rows _ (List.mem_append_right _ (List.mem_map_of_mem mem)))
+  · rintro ⟨fits, safe⟩ row mem
+    rcases List.mem_append.mp mem with old | testRow
+    · exact (install.fixedMoments_iff coarseLaw law).mpr fits row old
+    · obtain ⟨test, listed, rfl⟩ := List.mem_map.mp testRow
+      exact (install.safety_iff_native _ _ _ _ _).mpr (safe test listed)
+
+private def findSafe : SafeFeasibility (verdictProblem install coarseLaw).rows
+    (install.safetyRowsOn (verdictProblem install coarseLaw) tolerance tests) :=
+  letI := install.cells.labels.decidableEq
+  match (install.safeWitnessProblem coarseLaw tolerance tests).solveZeroSupport with
+  | .ok fitted =>
+    let law := fitted.distro
+    let valid := (safeMoments_iff install coarseLaw tolerance tests law).mp fitted.moments
+    .feasible (verdictMasses install coarseLaw law) (verdictMasses_fit install coarseLaw law valid.1)
+      ((encodedSafety install coarseLaw tolerance tests law valid.1).mpr valid.2)
+  | .error excludes => .infeasible (fun point fits safe =>
+    let fitted := (verdictProblem install coarseLaw).decode point fits
+    let law := fitted.distro
+    let moments := (safeMoments_iff install coarseLaw tolerance tests law).mpr
+      ⟨decodedFits install coarseLaw point fits, (decodedSafety install coarseLaw tolerance tests point fits).mp safe⟩
+    excludes ⟨(install.safeWitnessProblem coarseLaw tolerance tests).completeLaw law fitted.support moments⟩)
+
 /-- Remove cells whose mass is forced to zero in the fixed class. The
 same full-law predicate governs all decoded safety witnesses, including
 when a removed link's native probability is queried. -/
 def Installation.checkInstalled : InstallationVerdict install coarseLaw tolerance tests :=
   let problem := verdictProblem install coarseLaw
-  match checkVerdict problem.rows (install.safetyRowsOn problem tolerance tests) with
+  match checkVerdictWith problem.rows (install.safetyRowsOn problem tolerance tests)
+      (fun _ => findSafe install coarseLaw tolerance tests) with
   | .inconsistent refutes => .inconsistent (fun law fits =>
       refutes _ (verdictMasses_fit install coarseLaw law fits))
   | .safe point fits universal =>

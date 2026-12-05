@@ -281,9 +281,11 @@ certificates, avoiding a large symbolic expansion during compilation. -/
 theorem paired_least : leastCost = some 3 := by
   unfold leastCost
   cases selection with
+  | invalid excludes => exact False.elim (excludes (by decide))
+  | incompatiblePorts excludes => exact False.elim (excludes (by decide))
   | empty excludes => exact False.elim (excludes ⟨population true, population_fits true⟩)
   | noDesign excludes => exact False.elim ((excludes paired (by simp)).excludes paired_decides)
-  | leastCost chosen listed qualifies _ =>
+  | leastCost chosen listed qualifies _ _ _ =>
     rcases List.mem_cons.mp listed with first | latter
     · subst chosen
       exact False.elim (marginalFailure.excludes qualifies)
@@ -294,11 +296,34 @@ theorem paired_least : leastCost = some 3 := by
 theorem marginals_insufficient : obstruction = true := by
   unfold obstruction
   cases marginalOnly with
+  | invalid excludes => exact False.elim (excludes (by decide))
+  | incompatiblePorts excludes => exact False.elim (excludes (by decide))
   | empty excludes => exact False.elim (excludes ⟨population true, population_fits true⟩)
   | noDesign _ => rfl
-  | leastCost chosen listed qualifies _ =>
+  | leastCost chosen listed qualifies _ _ _ =>
     cases List.mem_singleton.mp listed
     exact False.elim (marginalFailure.excludes qualifies)
+
+private def missingAction : Protocol fine coarse :=
+  { protocol with required := [.empty coarse, (HardIntervention.empty coarse).set ⟨0, by decide⟩ false] }
+
+private def mismatched : Installation original coarse :=
+  { installed with port := { installed.port with readout := fun state => !(installed.port.readout state) } }
+
+private def mismatchedDesign : ObservationDesign mismatched := ⟨paired.trials, paired.unique, paired.cost⟩
+
+#guard match paired.check missingAction .zero [agreement] with
+  | .invalid _ => true
+  | _ => false
+#guard match ObservationDesign.select missingAction .zero [agreement] [paired] with
+  | .invalid _ => true
+  | _ => false
+#guard match mismatchedDesign.check protocol .zero [agreement] with
+  | .incompatiblePorts _ => true
+  | _ => false
+#guard match ObservationDesign.select protocol .zero [agreement] [mismatchedDesign] with
+  | .incompatiblePorts _ => true
+  | _ => false
 
 /-- The successful exact design uses one paired cohort. The four counts
 produce four intervals, with no collapse to separate marginal reports. -/

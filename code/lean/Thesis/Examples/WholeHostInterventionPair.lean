@@ -127,4 +127,20 @@ theorem native_witness_fits (flipped : Bool) :
       (installed.replay (installed.project (joint flipped)) coarseLaw (joint flipped)) :=
   installed.replay_fits _ _ _ (joint_fits flipped) (Distro.SameLaw.refl _)
 
+/-- Zero tolerance forces the flipped links to zero in the safe
+subproblem. The full evidence class still contains their violations. -/
+def safeLinkCount : Nat := (installed.safeWitnessProblem coarseLaw .zero [agreement]).reduced.cells.length
+
+def unresolvedBySearch : Bool :=
+  match installed.checkInstalled coarseLaw .zero [agreement] with
+  | .unresolved safe bad =>
+    let safeHost := installed.replay (installed.project safe.law) coarseLaw safe.law
+    let badHost := installed.replay (installed.project bad.law) coarseLaw bad.law
+    decide (SignedRatio.Equiv (safeHost.change agreement) .zero) &&
+      decide (¬ Within .zero (badHost.change bad.test))
+  | _ => false
+
+#guard safeLinkCount == 2
+#guard unresolvedBySearch
+
 end Thesis.Examples.WholeHostInterventionPair

@@ -267,20 +267,31 @@ def Obstruction.population (failure : Obstruction protocol tolerance tests desig
   design.realizes protocol tolerance tests failure.answer failure.attained
 
 inductive Check (design : ObservationDesign install) where
+  | invalid (refutes : ¬ protocol.Valid)
+  | incompatiblePorts (refutes : ¬ install.PortsAgree protocol)
   | empty (excludes : ¬ ∃ old : Distro base.Cell, base.Fits old)
-  | succeeds (proof : design.Deciding protocol tolerance tests)
+  | succeeds (valid : protocol.Valid) (ports : install.PortsAgree protocol)
+      (proof : design.Deciding protocol tolerance tests)
   | obstructed (failure : Obstruction protocol tolerance tests design)
 
-def check : Check protocol tolerance tests design :=
+private def checkValid (valid : protocol.Valid) (ports : install.PortsAgree protocol) :
+    Check protocol tolerance tests design :=
   let solver := design.linear protocol tolerance tests
   match solver.compiled.check with
   | .empty excludes => .empty (fun ⟨old, fits⟩ => excludes (design.exactReading old)
       ((solver.attainable_iff _).mpr ⟨base.masses old, base.masses_fit old fits, design.readingRows_exact old⟩))
-  | .succeeds uniform => .succeeds (fun answer attained => by
+  | .succeeds uniform => .succeeds valid ports (fun answer attained => by
       obtain ⟨target, works⟩ := uniform answer attained
       exact ⟨target, (solver.qualifies_iff _ _).mp works⟩)
   | .obstructed answer attained excludes => .obstructed ⟨answer, attained,
       fun target works => excludes target ((solver.qualifies_iff _ _).mpr works)⟩
+
+/-- Validate the structural contract before testing attainable readings. -/
+def check : Check protocol tolerance tests design :=
+  if valid : protocol.Valid then
+    if ports : install.PortsAgree protocol then design.checkValid protocol tolerance tests valid ports
+    else .incompatiblePorts ports
+  else .invalid valid
 
 variable {design protocol tolerance tests} in
 theorem Obstruction.excludes (failure : Obstruction protocol tolerance tests design) :
@@ -290,33 +301,47 @@ theorem Obstruction.excludes (failure : Obstruction protocol tolerance tests des
   exact failure.noMacro target works
 
 inductive Selection (options : List (ObservationDesign install)) where
+  | invalid (refutes : ¬ protocol.Valid)
+  | incompatiblePorts (refutes : ¬ install.PortsAgree protocol)
   | empty (excludes : ¬ ∃ old : Distro base.Cell, base.Fits old)
   | leastCost (chosen : ObservationDesign install) (listed : chosen ∈ options)
       (works : chosen.Deciding protocol tolerance tests)
       (least : ∀ other ∈ options, other.Deciding protocol tolerance tests → chosen.cost ≤ other.cost)
+      (valid : protocol.Valid) (ports : install.PortsAgree protocol)
   | noDesign (obstruct : ∀ option ∈ options, Obstruction protocol tolerance tests option)
 
-/-- Compare only the declared finite set of designs. Empty compatibility
-is checked even when the menu itself is empty. -/
-def select (options : List (ObservationDesign install)) : Selection protocol tolerance tests options :=
+private def selectValid (options : List (ObservationDesign install))
+    (valid : protocol.Valid) (ports : install.PortsAgree protocol) : Selection protocol tolerance tests options :=
   match solvePruned _ base.problem.rows with
   | .infeasible excludes => .empty (fun ⟨old, valid⟩ => excludes.not_exists ⟨_, base.masses_fit old valid⟩)
-  | .feasible point valid =>
+  | .feasible point fitted =>
     let compatible : ∃ old : Distro base.Cell, base.Fits old :=
-      ⟨(base.problem.decode point valid).distro, base.decoded_fits point valid⟩
+      ⟨(base.problem.decode point fitted).distro, base.decoded_fits point fitted⟩
     let accepts (option : ObservationDesign install) := option.Deciding protocol tolerance tests
     let decideOption (option : ObservationDesign install) : Decidable (accepts option) :=
-      match option.check protocol tolerance tests with
+      match option.checkValid protocol tolerance tests valid ports with
+      | .invalid excludes => False.elim (excludes valid)
+      | .incompatiblePorts excludes => False.elim (excludes ports)
       | .empty excludes => False.elim (excludes compatible)
-      | .succeeds uniform => isTrue uniform
+      | .succeeds _ _ uniform => isTrue uniform
       | .obstructed failure => isFalse (failure.excludes)
     match CausalScaleSelection.selectBy ObservationDesign.cost accepts decideOption options with
-    | .best option listed works least => .leastCost option listed works least
+    | .best option listed works least => .leastCost option listed works least valid ports
     | .none rejected => .noDesign (fun option listed =>
-      match option.check protocol tolerance tests with
+      match option.checkValid protocol tolerance tests valid ports with
+      | .invalid excludes => False.elim (excludes valid)
+      | .incompatiblePorts excludes => False.elim (excludes ports)
       | .empty excludes => False.elim (excludes compatible)
-      | .succeeds uniform => False.elim (rejected option listed uniform)
+      | .succeeds _ _ uniform => False.elim (rejected option listed uniform)
       | .obstructed failure => failure)
+
+/-- Validate the contract once, then compare the declared finite menu.
+Empty compatibility is checked even when the menu itself is empty. -/
+def select (options : List (ObservationDesign install)) : Selection protocol tolerance tests options :=
+  if valid : protocol.Valid then
+    if ports : install.PortsAgree protocol then selectValid protocol tolerance tests options valid ports
+    else .incompatiblePorts ports
+  else .invalid valid
 
 end ObservationDesign
 
