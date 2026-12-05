@@ -88,12 +88,12 @@ theorem attainable_iff (answer : Fin read → SignedRatio) :
     host.compiled.attainable.Holds answer ↔ ∃ population, Satisfies host.original population ∧ host.Sees answer population :=
   (ofClosed_iff _ _).trans (imageRows_iff _ _ _)
 
-private theorem appendRows_iff (first second : List (Inequality n)) (point : Fin n → SignedRatio) :
+theorem appendRows_iff (first second : List (Inequality n)) (point : Fin n → SignedRatio) :
     Satisfies (first ++ second) point ↔ Satisfies first point ∧ Satisfies second point :=
   ⟨fun holds => ⟨fun r mem => holds r (List.mem_append_left _ mem), fun r mem => holds r (List.mem_append_right _ mem)⟩,
     fun ⟨left, right⟩ row mem => (List.mem_append.mp mem).elim (left row) (right row)⟩
 
-private theorem rightRows_iff (rows : List (Inequality b)) (x : Fin a → SignedRatio) (y : Fin b → SignedRatio) :
+theorem rightRows_iff (rows : List (Inequality b)) (x : Fin a → SignedRatio) (y : Fin b → SignedRatio) :
     Satisfies (rows.map (Inequality.rightBlock a)) (Fin.addCases x y) ↔ Satisfies rows y := by
   have agrees (row : Inequality b) := Inequality.rightBlock_iff a row (Fin.addCases x y)
   simp only [Fin.addCases_right] at agrees

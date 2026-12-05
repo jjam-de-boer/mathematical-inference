@@ -135,6 +135,7 @@ import Thesis.Probability.Distros.RationalSafetyFace
 import Thesis.Probability.Distros.RationalLinearStrict
 import Thesis.Probability.Distros.RationalHostDesign
 import Thesis.Probability.Distros.RationalHostBands
+import Thesis.Probability.Distros.RationalHostThreshold
 import Thesis.Probability.Distros.RationalToleranceBoundarySearch
 import Thesis.Probability.Distros.RationalConditionalNormalization
 import Thesis.Probability.Distros.RationalConditionalBounds
