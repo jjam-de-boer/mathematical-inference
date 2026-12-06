@@ -1,5 +1,4 @@
 import Thesis.CausalTransport.HedgeConditionalReadout
-import Thesis.Examples.KernelFailureExtraction
 import Thesis.Examples.HedgeConditionalReadout.Failure
 
 namespace Thesis
