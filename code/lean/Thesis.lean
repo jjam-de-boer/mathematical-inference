@@ -28,6 +28,8 @@ import Thesis.Examples.WholeHostInterventionPair
 import Thesis.Examples.CheckedSampledSynthesis
 import Thesis.Examples.RationalHostDesign
 import Thesis.Examples.WholeHostDesign
+import Thesis.Examples.WholeHostPrecision
+import Thesis.Examples.RationalHostThreshold
 import Thesis.Examples.HostSafeMacroSelection
 import Thesis.Examples.HostMacroCoverage
 import Thesis.Examples.LedgerLinkedCoverage
