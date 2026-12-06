@@ -1,5 +1,6 @@
 import Thesis.CausalTransport.HedgeReadoutPlan
-import Thesis.Examples.KernelFailureExtraction
+import Thesis.CausalTransport.KernelHedgeTransport
+import Thesis.Examples.Fixtures.OrderedGraph
 
 namespace Thesis
 namespace Causality

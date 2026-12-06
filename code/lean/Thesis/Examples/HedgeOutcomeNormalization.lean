@@ -1,5 +1,5 @@
 import Thesis.CausalTransport.HedgeOutcomeNormalization
-import Thesis.Examples.KernelFailureExtraction
+import Thesis.Examples.Fixtures.OrderedGraph
 
 namespace Thesis
 namespace Causality
@@ -145,7 +145,7 @@ noncomputable def counterexample : CounterexampleIn (GraphModelClass.positive gr
 theorem query_not_identifiable : Not ((GraphModelClass.positive graph).identifiable query) :=
   counterexample.not_identifiable
 
-private def failureTest (result : IdentificationOutcome signature) : Bool :=
+private def failureTest {S : ObservedSignature} (result : IdentificationOutcome S) : Bool :=
   match result with
   | .failed _ => true
   | _ => false
@@ -183,7 +183,24 @@ theorem conditional_not_identifiable : Not ((GraphModelClass.positive graph).con
   conditionalCounterexample.not_identifiable
 
 theorem conditional_no_exchange : conditionalExchangeStep? graph conditionalQuery = none := by decide +kernel
-theorem conditional_program_fails : failureTest (identifyConditionalKernel graph conditionalQuery) = true := by decide +kernel
+
+private theorem conditional_numerator_fails :
+    failureTest (identifyJointKernel graph conditionalQuery.jointNumerator) = true := by
+  decide +kernel
+
+/-- With no exchange, IDC passes through a failure of its terminal joint
+call. The checked joint query includes the conditioner in its outcome. -/
+private theorem conditional_failure_of_joint_failure (graph : ObservedGraph S)
+    (query : ConditionalKernelQuery S) (noExchange : conditionalExchangeStep? graph query = none)
+    (jointFailed : failureTest (identifyJointKernel graph query.jointNumerator) = true) :
+    failureTest (identifyConditionalKernel graph query) = true := by
+  unfold identifyConditionalKernel
+  rw [identifyConditionalKernelFuel, noExchange]
+  cases result : identifyJointKernel graph query.jointNumerator <;>
+    simpa only [result, failureTest] using jointFailed
+
+theorem conditional_program_fails : failureTest (identifyConditionalKernel graph conditionalQuery) = true :=
+  conditional_failure_of_joint_failure graph conditionalQuery conditional_no_exchange conditional_numerator_fails
 
 /-! ## Connectivity is a real remaining obligation -/
 

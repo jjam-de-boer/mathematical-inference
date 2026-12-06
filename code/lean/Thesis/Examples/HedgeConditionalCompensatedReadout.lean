@@ -1,6 +1,6 @@
 import Thesis.CausalTransport.HedgeConditionalCompensatedReadout
 import Thesis.CausalTransport.HedgeCompensatedPreimage
-import Thesis.Examples.KernelFailureExtraction
+import Thesis.Examples.Fixtures.OrderedGraph
 
 namespace Thesis
 namespace Causality

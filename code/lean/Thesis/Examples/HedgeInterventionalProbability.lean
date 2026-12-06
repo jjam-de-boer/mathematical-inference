@@ -1,6 +1,6 @@
 import Thesis.CausalTransport.HedgeInterventionalProbability
 import Thesis.Examples.HedgeInterventionalSupport
-import Thesis.Examples.KernelFailureExtraction
+import Thesis.Examples.Fixtures.OrderedGraph
 
 namespace Thesis
 namespace Causality
@@ -54,7 +54,7 @@ end HedgeWeightedMergedIntervention
 
 namespace HedgeWeightedTernaryIntervention
 
-open CurrentKernelFailureExtraction
+open CurrentKernelFailureExtraction (partitionGraph)
 
 /-- Three observed values at each vertex; the third is a real carrier
 background label and is not silently collapsed to the two-value bit encoding. -/
