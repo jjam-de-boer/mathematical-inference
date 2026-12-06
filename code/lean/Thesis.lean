@@ -1,3 +1,4 @@
+import Thesis.Examples.SharedSeedAcceptance
 import Thesis.Examples.FiniteSymmetry
 import Thesis.Examples.SymmetryEntropy
 import Thesis.Examples.SharedResponseEntropy
