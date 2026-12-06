@@ -1,4 +1,5 @@
 import Thesis.Probability.Distros.SharedSeedTwoBit
+import Thesis.Probability.Distros.SharedSeedZeroCost
 
 /-!
 The endpoint and interior comparisons run on the literal finite mixture
@@ -39,5 +40,15 @@ example : ExactLog.Equiv middleExample.cost (binaryEntropy ⟨2, 3, by decide⟩
 
 example : QProb.Equiv (certainExample.acceptance weightOne) QProb.one := by decide
 example : ExactLog.Equiv certainExample.cost (ExactLog.log (PositiveRatio.ofNat 2 (by decide))) := by decide
+
+-- A non-binary slice: the best one-product proposal draws each
+-- bit with probability 1/3 and accepts exactly one success.
+private def threeBitWitness : Protocol Unit 3 :=
+  iidWitness 3 (sliceFraction 3 1 (by decide)) (by decide)
+
+example : QProb.Equiv (threeBitWitness.acceptance 1) ⟨4, 9, by decide⟩ := by decide
+example : ExactLog.Equiv threeBitWitness.cost ExactLog.zero := by decide
+example : QProb.Equiv ((certainWitness 3 1).acceptance 1) QProb.one := by decide
+example : ExactLog.Equiv (certainWitness 3 1).cost (sliceLog 3 1) := by decide
 
 end Thesis.Examples.SharedSeedAcceptance
