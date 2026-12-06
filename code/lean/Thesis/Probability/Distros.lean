@@ -1,5 +1,6 @@
 import Thesis.Probability.Distros.SharedSeedAcceptance
 import Thesis.Probability.Distros.SharedSeedTwoBit
+import Thesis.Probability.Distros.SharedSeedCertain
 import Thesis.Probability.Distros.ParentIndexedRecipe
 import Thesis.Probability.Distros.NodeLawRecipe
 import Thesis.Probability.Distros.UncertaintyCharacterization
