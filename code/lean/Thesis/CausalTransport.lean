@@ -28,6 +28,7 @@ import Thesis.CausalTransport.WholeHostFixedVerdict
 import Thesis.CausalTransport.WholeHostSynthesis
 import Thesis.CausalTransport.CheckedSampledSynthesis
 import Thesis.CausalTransport.WholeHostDesignSampling
+import Thesis.CausalTransport.WholeHostDesignPrecisionSampling
 import Thesis.CausalTransport.CoupledReplacementBounds
 import Thesis.CausalTransport.HostMacroInstallation
 import Thesis.CausalTransport.HostMacroCoverage
