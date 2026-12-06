@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.NativeKernelProductClosure
+import Thesis.CausalTransport.NativeKernelRuleScan
 
 namespace Thesis.Causality.NativeDemandEncoding
 
@@ -286,7 +287,7 @@ theorem closed_of_trace (closed : Closed (rules profiles) table) (first last : K
 
 def kernelClosure (profiles : List (NativeTemplateInstance P)) :
     {table : Table (Witness (profiles := profiles)) // Closed (rules profiles) table} :=
-  saturate (catalogue profiles) (rules profiles) covered []
+  KernelRuleScan.close profiles
 
 inductive KernelReachabilityResult (demand : Demand profiles) (first last : Kernel S) where
   | reachable (witness : Witness (.literal demand first last))

@@ -21,17 +21,27 @@ private def supportedRefl (demand : Demand profiles) (current : Kernel S) : List
   if supported : NativeDemandTyping.check profiles (.kernel current) demand = true then [reflexive demand current supported]
   else []
 
-private def initialProduct (demand : Demand profiles) (current : Kernel S) : List (ListedKernelRule profiles) :=
+def initialProduct (demand : Demand profiles) (current : Kernel S) : List (ListedKernelRule profiles) :=
   if width : 1 ≤ S.count then [startProduct demand current width] else []
 
-def trivial (profiles : List (NativeTemplateInstance P)) : List (ListedKernelRule profiles) :=
+/-- These rules require no facts from the table. Empty-outcome joins can
+be considered at initialization alongside supported reflexivity. -/
+def seeds (profiles : List (NativeTemplateInstance P)) : List (ListedKernelRule profiles) :=
   (demandCatalogue profiles).flatMap fun demand =>
     (Symbol.kernels S).flatMap fun first =>
-      supportedRefl demand first ++ initialProduct demand first ++
+      supportedRefl demand first ++
+        (Symbol.kernels S).flatMap fun last => (emptyJoin? demand first last).toList
+
+def joins (profiles : List (NativeTemplateInstance P)) : List (ListedKernelRule profiles) :=
+  (demandCatalogue profiles).flatMap fun demand =>
+    (Symbol.kernels S).flatMap fun first =>
+      initialProduct demand first ++
         (Symbol.kernels S).flatMap fun last =>
           finishProduct demand first last ::
-            (emptyJoin? demand first last).toList ++
-              (Symbol.kernels S).map fun middle => concatenate demand first middle last
+            (Symbol.kernels S).map fun middle => concatenate demand first middle last
+
+def trivial (profiles : List (NativeTemplateInstance P)) : List (ListedKernelRule profiles) :=
+  seeds profiles ++ joins profiles
 
 def ground (profiles : List (NativeTemplateInstance P)) : List (ListedKernelRule profiles) :=
   let primitives := CheckedPrimitiveRule.catalogue profiles
@@ -54,13 +64,13 @@ theorem mem_contexts {before after : List (Kernel S)} {block : List (Kernel S)}
   refine List.mem_flatMap.mpr ⟨before, mem_listsUpTo (by omega) (fun k _ => Symbol.mem_kernels _ k), ?_⟩
   exact List.mem_map_of_mem (mem_listsUpTo (by omega) (fun k _ => Symbol.mem_kernels _ k))
 
-private def replace? (demand : Demand profiles) (start : Kernel S) (context : List (Kernel S) × List (Kernel S))
+def replace? (demand : Demand profiles) (start : Kernel S) (context : List (Kernel S) × List (Kernel S))
     (first last : Kernel S) : Option (ListedKernelRule profiles) :=
   if width : (context.1 ++ [last] ++ context.2).length ≤ S.count then
     some (replaceFactor demand start context.1 context.2 first last width)
   else none
 
-private def swap? (demand : Demand profiles) (start : Kernel S) (context : List (Kernel S) × List (Kernel S))
+def swap? (demand : Demand profiles) (start : Kernel S) (context : List (Kernel S) × List (Kernel S))
     (first second : Kernel S) : Option (ListedKernelRule profiles) :=
   if width : (context.1 ++ [second, first] ++ context.2).length ≤ S.count then
     some (swapFactors demand start context.1 context.2 first second width)
@@ -75,7 +85,7 @@ def localProducts (profiles : List (NativeTemplateInstance P)) : List (ListedKer
           (kernels.filterMap (replace? demand start context first)) ++
             (kernels.filterMap (swap? demand start context first))
 
-private def splitRows (rule : CheckedPrimitiveRule profiles) (view : ChainView rule)
+def splitRows (rule : CheckedPrimitiveRule profiles) (view : ChainView rule)
     (start : Kernel S) (context : List (Kernel S) × List (Kernel S)) : List (ListedKernelRule profiles) :=
   let split := if width : (context.1 ++ [view.first, view.second] ++ context.2).length ≤ S.count then
     [splitFactor rule view start context.1 context.2 width] else []
@@ -122,20 +132,23 @@ theorem reflexive_mem (demand : Demand profiles) (current : Kernel S)
     (supported : NativeDemandTyping.check profiles (.kernel current) demand = true) :
     (reflexive demand current supported).val ∈ rules profiles := by
   apply trivial_mem
+  apply List.mem_append_left
   refine List.mem_flatMap.mpr ⟨demand, mem_demandCatalogue profiles _, List.mem_flatMap.mpr
-    ⟨current, Symbol.mem_kernels _ _, List.mem_append_left _ (List.mem_append_left _ ?_)⟩⟩
+    ⟨current, Symbol.mem_kernels _ _, List.mem_append_left _ ?_⟩⟩
   simp only [supportedRefl, dif_pos supported, List.mem_cons, true_or]
 
 theorem startProduct_mem (demand : Demand profiles) (current : Kernel S) (width : 1 ≤ S.count) :
     (startProduct demand current width).val ∈ rules profiles := by
   apply trivial_mem
+  apply List.mem_append_right
   refine List.mem_flatMap.mpr ⟨demand, mem_demandCatalogue profiles _, List.mem_flatMap.mpr
-    ⟨current, Symbol.mem_kernels _ _, List.mem_append_left _ (List.mem_append_right _ ?_)⟩⟩
+    ⟨current, Symbol.mem_kernels _ _, List.mem_append_left _ ?_⟩⟩
   simp only [initialProduct, dif_pos width, List.mem_cons, true_or]
 
 theorem finishProduct_mem (demand : Demand profiles) (first last : Kernel S) :
     (finishProduct demand first last).val ∈ rules profiles := by
   apply trivial_mem
+  apply List.mem_append_right
   exact List.mem_flatMap.mpr ⟨demand, mem_demandCatalogue profiles _, List.mem_flatMap.mpr
     ⟨first, Symbol.mem_kernels _ _, List.mem_append_right _ (List.mem_flatMap.mpr
       ⟨last, Symbol.mem_kernels _ _, List.mem_cons_self⟩)⟩⟩
@@ -143,18 +156,20 @@ theorem finishProduct_mem (demand : Demand profiles) (first last : Kernel S) :
 theorem concatenate_mem (demand : Demand profiles) (first middle last : Kernel S) :
     (concatenate demand first middle last).val ∈ rules profiles := by
   apply trivial_mem
+  apply List.mem_append_right
   exact List.mem_flatMap.mpr ⟨demand, mem_demandCatalogue profiles _, List.mem_flatMap.mpr
     ⟨first, Symbol.mem_kernels _ _, List.mem_append_right _ (List.mem_flatMap.mpr
-      ⟨last, Symbol.mem_kernels _ _, List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_map_of_mem
-        (Symbol.mem_kernels _ middle)))⟩)⟩⟩
+      ⟨last, Symbol.mem_kernels _ _, List.mem_cons_of_mem _ (List.mem_map_of_mem
+        (Symbol.mem_kernels _ middle))⟩)⟩⟩
 
 
 theorem emptyJoin_mem {demand : Demand profiles} {first last : Kernel S} {entry : ListedKernelRule profiles}
     (built : emptyJoin? demand first last = some entry) : entry.val ∈ rules profiles := by
   apply trivial_mem
+  apply List.mem_append_left
   refine List.mem_flatMap.mpr ⟨demand, mem_demandCatalogue profiles _, List.mem_flatMap.mpr
     ⟨first, Symbol.mem_kernels _ _, List.mem_append_right _ (List.mem_flatMap.mpr
-      ⟨last, Symbol.mem_kernels _ _, List.mem_cons_of_mem _ (List.mem_append_left _ ?_)⟩)⟩⟩
+      ⟨last, Symbol.mem_kernels _ _, ?_⟩)⟩⟩
   rw [built]
   exact List.mem_cons_self
 

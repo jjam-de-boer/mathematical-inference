@@ -39,6 +39,19 @@ theorem present_cons {table : Table Witness} (entry : Sigma Witness) (key : Key)
   · next same => simp only [same, decide_true, Option.isSome_some, Bool.true_or]
   · next different => simp only [different, decide_false, Bool.false_or]
 
+/-- Every present key has a stored entry. A rule generator can scan the
+stored entries without enumerating the keys whose witnesses are absent. -/
+theorem entry_of_present {table : Table Witness} {key : Key}
+    (known : present table key = true) : ∃ entry ∈ table, entry.1 = key := by
+  induction table with
+  | nil => cases known
+  | cons entry rest ih =>
+    rw [present_cons, Bool.or_eq_true_iff] at known
+    rcases known with same | tail
+    · exact ⟨entry, List.mem_cons_self, of_decide_eq_true same⟩
+    · obtain ⟨found, member, same⟩ := ih tail
+      exact ⟨found, List.mem_cons_of_mem _ member, same⟩
+
 def premises? (table : Table Witness) : (keys : List Key) → Option (Premises Witness keys)
   | [] => some .nil
   | key :: keys =>
@@ -131,6 +144,91 @@ private theorem missing_decreases {carrier : List Key} {table : Table Witness} (
   · refine ⟨entry.1, listed, ?_, ?_⟩
     · simp only [fresh, Bool.not_false]
     · simp only [present_cons, decide_true, Bool.true_or, Bool.not_true]
+
+/-- A scan either certifies closure under the full specification or adds
+witnessed keys, decreasing the number of missing facts in the finite
+carrier. Its choice of rule order is free. -/
+inductive ScanResult (carrier : List Key) (rules : List (Rule Witness)) (table : Table Witness) where
+  | closed (proof : Closed rules table)
+  | progress (next : Table Witness) (decreased : missing carrier next < missing carrier table)
+
+/-- In one pass, fire a candidate as soon as its premises are present.
+The accumulator retains all witnesses already found in this pass. -/
+private def fireCandidates {carrier : List Key} (table : Table Witness)
+    (candidates : List {rule : Rule Witness // rule.output ∈ carrier}) : Table Witness :=
+  candidates.foldl (fun known row => match fresh? known row.val with
+    | none => known
+    | some witness => ⟨row.val.output, witness⟩ :: known) table
+
+private theorem fireCandidates_spec {carrier : List Key}
+    (candidates : List {rule : Rule Witness // rule.output ∈ carrier}) (table : Table Witness) :
+    let next := fireCandidates table candidates
+    (next = table ∧ Closed (candidates.map Subtype.val) table) ∨
+      (table.length < next.length ∧ missing carrier next < missing carrier table) := by
+  induction candidates generalizing table with
+  | nil =>
+    exact Or.inl ⟨rfl, fun _ member => False.elim (List.not_mem_nil member)⟩
+  | cons row rest ih =>
+    cases fired : fresh? table row.val with
+    | none =>
+      simp only [fireCandidates, List.foldl_cons, fired, List.map_cons]
+      rcases ih table with ⟨same, closed⟩ | grows
+      · refine Or.inl ⟨same, fun rule member ready => ?_⟩
+        rcases List.mem_cons.mp member with sameRule | tail
+        · subst rule
+          have noNext : next? [row.val] table = none := by simp only [next?, List.findSome?_cons, fired,
+            Option.map_none, List.findSome?_nil]
+          exact closed_of_no_next noNext row.val List.mem_cons_self ready
+        · exact closed rule tail ready
+      · exact Or.inr grows
+    | some witness =>
+      let entry : Sigma Witness := ⟨row.val.output, witness⟩
+      have fresh : present table row.val.output = false := by
+        cases seen : present table row.val.output
+        · rfl
+        · simp only [fresh?, seen, if_true, reduceCtorEq] at fired
+      have decreases := missing_decreases entry row.property fresh
+      have grows : table.length < (entry :: table).length := Nat.lt_succ_self _
+      simp only [fireCandidates, List.foldl_cons, fired, List.map_cons]
+      apply Or.inr
+      change table.length < (fireCandidates (entry :: table) rest).length ∧
+        missing carrier (fireCandidates (entry :: table) rest) < missing carrier table
+      rcases ih (entry :: table) with ⟨same, _⟩ | ⟨longer, fewer⟩
+      · rw [same]
+        exact ⟨grows, decreases⟩
+      · exact ⟨Nat.lt_trans grows longer, Nat.lt_trans fewer decreases⟩
+
+/-- Materialize only the given candidates. It suffices that they include
+every specified rule that could add a fresh fact at this table. -/
+def scanCandidates {carrier : List Key} {rules : List (Rule Witness)} (table : Table Witness)
+    (candidates : List {rule : Rule Witness // rule.output ∈ carrier})
+    (includes : ∀ rule ∈ rules, (∀ key ∈ rule.inputs, present table key = true) →
+      present table rule.output = false → rule ∈ candidates.map Subtype.val) :
+    ScanResult carrier rules table :=
+  let next := fireCandidates table candidates
+  if same : next.length = table.length then .closed fun rule member known => by
+    cases seen : present table rule.output with
+    | true => rfl
+    | false =>
+      rcases fireCandidates_spec candidates table with ⟨_, closed⟩ | ⟨grows, _⟩
+      · exact seen.symm.trans (closed rule (includes rule member known seen) known)
+      · exact False.elim (Nat.ne_of_lt grows same.symm)
+  else .progress next (by
+    rcases fireCandidates_spec candidates table with ⟨equal, _⟩ | ⟨_, decreases⟩
+    · exact False.elim (same (congrArg List.length equal))
+    · exact decreases)
+
+/-- Close a table using a supplied scan. The carrier is delayed so that
+the termination measure does not require allocating the carrier to run
+the scan. The full rule list is likewise used only in the specification. -/
+def saturateWith (carrier : Unit → List Key) (rules : Unit → List (Rule Witness))
+    (scan : (table : Table Witness) → ScanResult (carrier ()) (rules ()) table)
+    (table : Table Witness) : {result : Table Witness // Closed (rules ()) result} :=
+  match scan table with
+  | .closed proof => ⟨table, proof⟩
+  | .progress next _decreased => saturateWith carrier rules scan next
+termination_by missing (carrier ()) table
+decreasing_by exact _decreased
 
 /-- Adds one certified fact at a time until none of the rules can add a
 fresh fact. The supplied carrier need only cover rule outputs. -/
