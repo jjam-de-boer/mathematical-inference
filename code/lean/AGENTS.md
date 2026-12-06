@@ -253,6 +253,17 @@ The main implemented results are:
   gives a least-cost successful design, or an obstruction for each option.
   Checked finite-sample reports restrict the original class by bands and
   can leave the synthesis decision unresolved.
+  The design checker and menu validate the protocol and ports before
+  certifying a design. The safe-witness search also prunes cells forced
+  to zero by the safety constraints. Coverage and violation checks
+  continue to use the full admitted class.
+  If a retained or linked quantity must match exactly and varies over
+  the original class, every strictly positive band at an attainable
+  center admits two rational laws with conflicting values. The finite
+  rational precision checker projects over compatible bands in a
+  declared center domain. It returns an exact supremum of passing radii
+  in the unit interval, tests the endpoint, and returns a compatible
+  center and a no-common-macro certificate when a radius fails.
   These results do not establish a general renormalization-group flow or
   a physical length scale.
 - Three nested support-aware relations on finite SCMs. Observational
