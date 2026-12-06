@@ -648,12 +648,14 @@ consolidate overlaps, and request approval before changing this section.
   admissible-domain claim.
 
 - **Unresolved — universal alternative-formula coverage and stopping.**
-  Checked search is complete within its declared expression/proof bounds.
-  Finite support profiles and local proof replacement do not yet supply a
-  universal bound or terminating saturation theorem. Evidence:
-  `Thesis.CausalTransport.NativeBoundedSelection` and
-  `Thesis.CausalTransport.NativeDerivationReplacement`. Revisit with a
-  support-preserving coverage and termination argument.
+  Finite saturation decides checked reachability between literal kernels at
+  a supplied demand. It returns an original checked trace or refutes every
+  such trace, with no length cutoff
+  (`Thesis.CausalTransport.NativeKernelReachability`).
+  Observational formula search is complete within its declared expression
+  and proof bounds (`Thesis.CausalTransport.NativeBoundedSelection`).
+  Revisit unbounded coverage with a finite terminal summary that preserves
+  support and reconstructs witnesses.
 
 - **Unresolved — unrestricted arbitrary-graph fixed-law rational identification.**
   A finite family of integer-polynomial zero tests over the rationals
