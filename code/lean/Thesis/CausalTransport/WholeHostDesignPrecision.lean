@@ -293,4 +293,249 @@ def chooseBand (protocol : Protocol fine coarse) (tolerance : QProb)
     (passes center domain fits)
   exact chooseOn protocol tolerance tests more valid ports evidence found
 
+private theorem value_le_sum (values : List SignedRatio) (nonnegative : ∀ x ∈ values, Nonnegative x)
+    {value : SignedRatio} (listed : value ∈ values) : LE value (listSum values) := by
+  have total : ∀ xs : List SignedRatio, (∀ x ∈ xs, Nonnegative x) → Nonnegative (listSum xs) := by
+    intro xs
+    induction xs with
+    | nil => exact fun _ => by decide
+    | cons x rest ih =>
+      intro supported
+      exact nonnegative_add (supported x (List.mem_cons_self ..))
+        (ih (fun y mem => supported y (List.mem_cons_of_mem _ mem)))
+  induction values with
+  | nil => exact False.elim (List.not_mem_nil listed)
+  | cons x rest ih =>
+    have tail (y : SignedRatio) (mem : y ∈ rest) := nonnegative y (List.mem_cons_of_mem _ mem)
+    rcases List.mem_cons.mp listed with rfl | inTail
+    · exact le_add_of_nonnegative _ _ (total rest tail)
+    · exact le_trans (ih tail inTail)
+        ((le_congr (equiv_refl _) (add_comm _ _)).mp
+          (le_add_of_nonnegative _ _ (nonnegative x (List.mem_cons_self ..))))
+
+private theorem center_bounds (base : Base fine I O V J U W E firstWorlds nextWorlds)
+    (trials : List (Trial base)) (center : Fin (events base trials).length → SignedRatio)
+    (domain : Satisfies (centerRows base trials) center) (i : Fin (events base trials).length) :
+    LE zero (center i) ∧ LE (center i) one := by
+  induction trials with
+  | nil => exact Fin.elim0 i
+  | cons trial rest ih =>
+    let splitCenter := fun j => center (Fin.cast (events_cons_length base trial rest) j)
+    let first := fun j => splitCenter (Fin.castAdd (events base rest).length j)
+    let later := fun j => splitCenter (Fin.natAdd (readout (base := base) trial).length j)
+    have fits := (cast_rows (events_cons_length base trial rest) _ center).mp domain
+    obtain ⟨left, right⟩ := (HostDesignProblem.appendRows_iff _ _ _).mp fits
+    have simplex : Simplex first := (satisfies_simplex_iff _ _).mp (fun row mem =>
+      (row.leftBlock_iff _ splitCenter).mp (left _ (List.mem_map_of_mem mem)))
+    have tailFits : Satisfies (centerRows base rest) later := fun row mem =>
+      (row.rightBlock_iff _ splitCenter).mp (right _ (List.mem_map_of_mem mem))
+    have pair (j : Fin ((readout (base := base) trial).length + (events base rest).length)) :
+        LE zero (splitCenter j) ∧ LE (splitCenter j) one := by
+      refine Fin.addCases (fun k => ?_) (fun k => ih later tailFits k) j
+      refine ⟨(zero_le_iff_nonnegative _).mpr (simplex.1 k), ?_⟩
+      exact (le_congr (equiv_refl _) (simplex_sum first simplex)).mp
+        (value_le_sum _ (fun value mem => by
+          obtain ⟨index, _, rfl⟩ := List.mem_map.mp mem
+          exact simplex.1 index) (List.mem_map_of_mem (List.mem_finRange k)))
+    exact pair (Fin.cast (events_cons_length base trial rest).symm i)
+
+private def categoryIndex (trial : Trial base) (label : trial.experiment.Outcome) :
+    Fin (readout (base := base) trial).length :=
+  Fin.cast (by simp [readout, FiniteWitness.enumeration]) (trial.experiment.labels.encode label)
+
+private theorem categoryIndex_reads (trial : Trial base) (label : trial.experiment.Outcome) :
+    (readout (base := base) trial)[(categoryIndex trial label).val] =
+      letI := trial.experiment.labels.decidableEq
+      FiniteProbRecord.singletonEvent label ∘ trial.experiment.read base.verdict := by
+  simp [readout, categoryIndex, FiniteWitness.enumeration, trial.experiment.labels.decode_encode]
+
+private theorem categoryIndex_surjective (trial : Trial base) (i : Fin (readout (base := base) trial).length) :
+    ∃ label, categoryIndex trial label = i := by
+  let j : Fin trial.experiment.labels.card := Fin.cast (by simp [readout, FiniteWitness.enumeration]) i
+  exact ⟨trial.experiment.labels.decode j, Fin.ext (by
+    simp [categoryIndex, j, trial.experiment.labels.encode_decode])⟩
+
+private def trialBand (trial : Trial base) (radius : SignedRatio) (nonnegative : LE zero radius)
+    (center : Fin (readout (base := base) trial).length → SignedRatio)
+    (bounds : ∀ i, LE zero (center i) ∧ LE (center i) one) :
+    IntervalEntry (BeforeRun I O V J U W E firstWorlds nextWorlds) :=
+  ⟨trial.id, trial.experiment, fun label =>
+    let i := categoryIndex trial label
+    ProbabilityBand.symmetric (center i) radius (bounds i).1 (bounds i).2 nonnegative⟩
+
+private def bandEntries (base : Base fine I O V J U W E firstWorlds nextWorlds)
+    (radius : SignedRatio) (nonnegative : LE zero radius) :
+    (trials : List (Trial base)) → (center : Fin (events base trials).length → SignedRatio) →
+    (∀ i, LE zero (center i) ∧ LE (center i) one) →
+    List (IntervalEntry (BeforeRun I O V J U W E firstWorlds nextWorlds))
+  | [], _, _ => []
+  | trial :: rest, center, bounds =>
+    let index := Fin.cast (events_cons_length base trial rest)
+    let left := fun i => index (i.castAdd (events base rest).length)
+    let right := fun i => index (i.natAdd (readout (base := base) trial).length)
+    trialBand trial radius nonnegative (center ∘ left) (fun i => bounds (left i)) ::
+      bandEntries base radius nonnegative rest (center ∘ right) (fun i => bounds (right i))
+
+private theorem bandEntries_ids (base : Base fine I O V J U W E firstWorlds nextWorlds)
+    (radius : SignedRatio) (nonnegative : LE zero radius) (trials : List (Trial base))
+    (center : Fin (events base trials).length → SignedRatio)
+    (bounds : ∀ i, LE zero (center i) ∧ LE (center i) one) :
+    (bandEntries base radius nonnegative trials center bounds).map IntervalEntry.id = trials.map BeforeTrial.id := by
+  induction trials with
+  | nil => rfl
+  | cons trial rest ih => rw [bandEntries, List.map_cons, ih, List.map_cons]; rfl
+
+private def CategoryBand (radius center value : SignedRatio) : Prop :=
+  LE value (add center radius) ∧ LE (neg value) (add (neg center) radius)
+
+private theorem trialBand_iff (trial : Trial base) (radius : SignedRatio) (nonnegative : LE zero radius)
+    (center : Fin (readout (base := base) trial).length → SignedRatio)
+    (bounds : ∀ i, LE zero (center i) ∧ LE (center i) one) (old : Distro base.Cell) :
+    (trialBand trial radius nonnegative center bounds).Fits base.verdict old ↔
+      ∀ i, CategoryBand radius (center i)
+        (vectorOf (readout (base := base) trial) (fun event => (old.record.probVal event).toSignedRatio) i) := by
+  letI := trial.experiment.labels.decidableEq
+  have category (label : trial.experiment.Outcome) :=
+    ProbabilityBand.symmetric_contains (center (categoryIndex trial label)) radius
+      (bounds _).1 (bounds _).2 nonnegative
+      (old.record.probVal ((readout (base := base) trial)[(categoryIndex trial label).val]))
+      (old.record.probVal_le_one _)
+  constructor
+  · intro admits i
+    obtain ⟨label, rfl⟩ := categoryIndex_surjective trial i
+    apply (category label).mp
+    rw [categoryIndex_reads]
+    exact admits label
+  · intro admits label
+    have fits := (category label).mpr (admits (categoryIndex trial label))
+    rw [categoryIndex_reads] at fits
+    exact fits
+
+private theorem categoryBand_append (radius : SignedRatio) (center : Fin (n + m) → SignedRatio)
+    (first : Fin n → SignedRatio) (later : Fin m → SignedRatio) :
+    (∀ i, CategoryBand radius (center i) (Fin.addCases first later i)) ↔
+      (∀ i, CategoryBand radius (center (i.castAdd m)) (first i)) ∧
+      (∀ i, CategoryBand radius (center (i.natAdd n)) (later i)) := by
+  constructor
+  · intro fits
+    exact ⟨fun i => by simpa only [Fin.addCases_left] using fits (i.castAdd m),
+      fun i => by simpa only [Fin.addCases_right] using fits (i.natAdd n)⟩
+  · rintro ⟨left, right⟩ i
+    have index : (∃ j : Fin n, j.castAdd m = i) ∨ (∃ j : Fin m, j.natAdd n = i) :=
+      Fin.addCases (motive := fun k => (∃ j : Fin n, j.castAdd m = k) ∨ (∃ j : Fin m, j.natAdd n = k))
+        (fun j => Or.inl ⟨j, rfl⟩) (fun j => Or.inr ⟨j, rfl⟩) i
+    rcases index with ⟨j, rfl⟩ | ⟨j, rfl⟩
+    · rw [Fin.addCases_left]
+      exact left j
+    · rw [Fin.addCases_right]
+      exact right j
+
+private theorem bandEntries_iff (base : Base fine I O V J U W E firstWorlds nextWorlds)
+    (radius : SignedRatio) (nonnegative : LE zero radius) (trials : List (Trial base))
+    (center : Fin (events base trials).length → SignedRatio)
+    (bounds : ∀ i, LE zero (center i) ∧ LE (center i) one) (old : Distro base.Cell) :
+    (∀ entry ∈ bandEntries base radius nonnegative trials center bounds, entry.Fits base.verdict old) ↔
+      ∀ i, CategoryBand radius (center i)
+        (vectorOf (events base trials) (fun event => (old.record.probVal event).toSignedRatio) i) := by
+  induction trials with
+  | nil => exact ⟨fun _ i => Fin.elim0 i,
+      fun _ _ mem => False.elim (List.not_mem_nil mem)⟩
+  | cons trial rest ih =>
+    let first := readout (base := base) trial
+    let later := events base rest
+    let width := events_cons_length base trial rest
+    let mass := fun event => (old.record.probVal event).toSignedRatio
+    have joined : (fun i => vectorOf (events base (trial :: rest)) mass (Fin.cast width i)) =
+        Fin.addCases (vectorOf first mass) (vectorOf later mass) :=
+      append_vector first later _ (by simp [events, first, later]) mass width
+    rw [bandEntries, List.forall_mem_cons, trialBand_iff, ih]
+    refine (categoryBand_append radius (fun j => center (Fin.cast width j))
+      (vectorOf first mass) (vectorOf later mass)).symm.trans ?_
+    constructor
+    · intro all i
+      have atIndex := all (Fin.cast width.symm i)
+      rw [← congrFun joined (Fin.cast width.symm i)] at atIndex
+      exact atIndex
+    · intro all i
+      rw [← congrFun joined i]
+      exact all (Fin.cast width i)
+
+/-- Generate one interval ledger entry per trial in native category order.
+A paired trial contributes its joint categories to the same entry. -/
+def bandEvidence (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds) (center : design.Answer) (radius : SignedRatio)
+    (domain : Satisfies (design.precision protocol tolerance tests).centerRows center) (width : LE zero radius) :
+    BeforeEvidence install where
+  entries := bandEntries base radius width design.trials center (center_bounds base design.trials center domain)
+  unique := by
+    rw [List.map_append, bandEntries_ids]
+    exact design.unique
+
+theorem bandEvidence_readings (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds) (center : design.Answer) (radius : SignedRatio)
+    (domain : Satisfies (design.precision protocol tolerance tests).centerRows center) (width : LE zero radius)
+    (old : Distro base.Cell) :
+    (∀ entry ∈ (design.bandEvidence protocol tolerance tests center radius domain width).entries,
+      entry.Fits base.verdict old) ↔
+      (design.linear protocol tolerance tests).InBand center (fun _ => radius) (base.masses old) := by
+  refine (bandEntries_iff base radius width design.trials center _ old).trans ?_
+  apply forall_congr'
+  intro i
+  have reads := design.readingRows_exact old i
+  have within : i.val < design.readings.length := i.isLt
+  rw [exactReading, ← List.getElem_eq_getD (h := within)] at reads
+  exact and_congr (le_congr reads (equiv_refl _)) (le_congr (neg_congr reads) (equiv_refl _))
+
+theorem bandEvidence_original (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds) (center : design.Answer) (radius : SignedRatio)
+    (domain : Satisfies (design.precision protocol tolerance tests).centerRows center) (width : LE zero radius)
+    (old : Distro base.Cell) :
+    (design.bandEvidence protocol tolerance tests center radius domain width).original.Fits old ↔
+      Satisfies base.problem.rows (base.masses old) ∧
+        (design.linear protocol tolerance tests).InBand center (fun _ => radius) (base.masses old) := by
+  refine (BeforeEvidence.original_iff _ _).trans (and_congr ?_ (design.bandEvidence_readings _ _ _ _ _ _ _ _))
+  exact ⟨base.masses_fit old, fun fits =>
+    (design.exactEvidence_iff old old).mp
+      ((design.sees_exact protocol tolerance tests (design.exactReading old) old old (fun _ => equiv_refl _)).mpr
+        ⟨fits, design.readingRows_exact old⟩) |>.1⟩
+
+theorem bandEvidence_installed (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds) (center : design.Answer) (radius : SignedRatio)
+    (domain : Satisfies (design.precision protocol tolerance tests).centerRows center) (width : LE zero radius)
+    (target : Distro (SharedResponse.TaggedUnit coarse V)) (joint : Distro install.Cell) :
+    (design.bandEvidence protocol tolerance tests center radius domain width).condition.FixedFits target joint ↔
+      install.FixedFits target joint ∧ (design.linear protocol tolerance tests).InBand center (fun _ => radius)
+        (base.masses (install.project joint)) :=
+  (BeforeEvidence.installation_iff _ _ _).trans
+    (and_congr Iff.rfl (design.bandEvidence_readings _ _ _ _ _ _ _ _))
+
+inductive BandCheck (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds) (center : design.Answer) (radius : SignedRatio) where
+  | invalidProtocol (refutes : ¬ protocol.Valid)
+  | incompatiblePorts (refutes : ¬ install.PortsAgree protocol)
+  | invalidRadius (refutes : ¬ HostPrecisionProblem.Radius radius)
+  | invalidCenter (refutes : ¬ Satisfies (design.precision protocol tolerance tests).centerRows center)
+  | checked (domain : Satisfies (design.precision protocol tolerance tests).centerRows center)
+      (width : HostPrecisionProblem.Radius radius)
+      (result : MacroCheck (design.bandEvidence protocol tolerance tests center radius domain width.1).condition
+        protocol tolerance tests)
+
+/-- Validate a report, generate its native ledger, and solve the whole
+conditioned class. The native result distinguishes incompatible evidence,
+retained disagreement or impossibility, and a certified macro with its lift. -/
+def synthesizeBand (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds) (center : design.Answer) (radius : SignedRatio) :
+    design.BandCheck protocol tolerance tests center radius :=
+  if valid : protocol.Valid then
+    if ports : install.PortsAgree protocol then
+      if width : LE zero radius ∧ LE radius one then
+        if domain : Satisfies (design.precision protocol tolerance tests).centerRows center then
+          .checked domain width
+            ((design.bandEvidence protocol tolerance tests center radius domain width.1).condition.synthesize
+              protocol tolerance tests)
+        else .invalidCenter domain
+      else .invalidRadius width
+    else .incompatiblePorts ports
+  else .invalidProtocol valid
+
 end Thesis.Causality.WholeHost.ObservationDesign

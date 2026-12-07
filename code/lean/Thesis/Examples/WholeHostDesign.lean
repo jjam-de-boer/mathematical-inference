@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.WholeHostDesignSampling
+import Thesis.CausalTransport.WholeHostDesignPrecision
 import Thesis.Examples.SampledReplacementVerdict
 import Thesis.Examples.WholeHostSynthesis
 
@@ -368,5 +369,15 @@ theorem balanced_bands_no_cover (target : Distro (TaggedUnit coarse Bool)) :
   exact (by decide +kernel : ¬ QProb.Equiv ((shiftedPopulation true).record.probVal (original.verdict agreement))
       ((shiftedPopulation false).record.probVal (original.verdict agreement)))
       (QProb.equiv_trans (QProb.equiv_symm (transfers true)) (transfers false))
+
+/-- Even with a valid joint report, the band leaves incompatible
+demands on the common macro margin. Exact synthesis returns the native
+no-common-macro certificate. -/
+def balancedBand :=
+  paired.synthesizeBand protocol .zero [agreement] (fun _ => ⟨1, 4, by decide⟩) ⟨1, 20, by decide⟩
+
+#guard match balancedBand with
+  | .checked _ _ (.impossible ..) => true
+  | _ => false
 
 end Thesis.Examples.WholeHostDesign

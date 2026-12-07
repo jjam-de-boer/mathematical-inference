@@ -550,4 +550,56 @@ def quarterCohortGuarantee :=
     (by decide) (by decide) tolerance.toSignedRatio
     (by decide) compiled_quarter_passes (⟨1, 20, by decide⟩ : QProb) (by decide)
 
+def repeatedPair : BeforeTrial (BeforeRun Bool Bool Bool Bool Bool Bool Unit 1 1) :=
+  ⟨2, .paired tagOne tagOne⟩
+
+def mixedDesign : ObservationDesign installed :=
+  ⟨[trial, repeatedPair], by decide, 2⟩
+
+/-- The two off-diagonal paired categories have positive report centers,
+although a repeat read on the same unit can only join equal tags. -/
+def offImageCenter : mixedDesign.Answer := fun i =>
+  if i.val < 2 then ⟨1, 2, by decide⟩
+  else if i.val = 2 ∨ i.val = 5 then ⟨3, 8, by decide⟩
+  else ⟨1, 8, by decide⟩
+
+theorem offImageCenter_unattainable (old : Distro original.Cell) :
+    ¬ (∀ i, Equiv (mixedDesign.exactReading old i) (offImageCenter i)) := by
+  intro agrees
+  let offDiagonal : Fin mixedDesign.readings.length := ⟨3, by decide⟩
+  have impossibleCell : mixedDesign.readings.getD offDiagonal.val (fun _ => false) = bottomEvent := by
+    funext unit
+    rcases unit with ⟨⟨⟩, ⟨table, tag⟩, ⟨⟩⟩
+    cases tag <;> rfl
+  have reported := agrees offDiagonal
+  rw [ObservationDesign.exactReading, impossibleCell] at reported
+  have impossible := equiv_trans (equiv_symm (QProb.toSignedRatio_congr old.record.probVal_false)) reported
+  exact (by decide : ¬ Equiv zero (offImageCenter offDiagonal)) impossible
+
+def mixedBand :=
+  mixedDesign.synthesizeBand protocol tolerance [tagOne] offImageCenter ⟨1, 8, by decide⟩
+
+def exactBand :=
+  design.synthesizeBand protocol tolerance [tagOne] (design.exactReading (Distro.pointMass (oldCell false))) zero
+
+#guard match mixedBand with
+  | .checked domain width (.synthesized _) =>
+      let ledger := mixedDesign.bandEvidence protocol tolerance [tagOne] offImageCenter
+        ⟨1, 8, by decide⟩ domain width.1
+      ledger.entries.length == 2 &&
+        (ledger.entries.map fun entry => entry.experiment.labels.card) == [2, 4]
+  | _ => false
+#guard match exactBand with
+  | .checked _ _ (.synthesized _) => true
+  | _ => false
+#guard match mixedDesign.synthesizeBand protocol tolerance [tagOne] offImageCenter zero with
+  | .checked _ _ (.inconsistent _) => true
+  | _ => false
+#guard match design.synthesizeBand protocol tolerance [tagOne] (fun _ => zero) zero with
+  | .invalidCenter _ => true
+  | _ => false
+#guard match design.synthesizeBand protocol tolerance [tagOne] (fun _ => zero) (neg one) with
+  | .invalidRadius _ => true
+  | _ => false
+
 end Thesis.Examples.WholeHostPrecision

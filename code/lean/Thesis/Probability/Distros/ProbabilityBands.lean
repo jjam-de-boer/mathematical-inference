@@ -1,4 +1,5 @@
 import Thesis.Probability.Distros.PartialMomentBounds
+import Thesis.Probability.RationalApproximation
 
 /-!
 # Rational bands on categorical probabilities
@@ -37,6 +38,86 @@ theorem exact_contains (p q : QProb) : (exact q).Contains p ↔ QProb.Equiv p q 
   · intro same
     exact ⟨QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm same) (QProb.le_refl _),
       QProb.le_congr (QProb.equiv_symm same) (QProb.equiv_refl _) (QProb.le_refl _)⟩
+
+section Symmetric
+
+open SignedRatio
+
+private theorem zero_bound (value : SignedRatio) : LE zero value ↔ Nonnegative value := by
+  rw [le_iff_cross]
+  simp [zero, Nonnegative]
+
+private def clippedLower (center radius : SignedRatio) : SignedRatio :=
+  if LE zero (sub center radius) then sub center radius else zero
+
+private def clippedUpper (center radius : SignedRatio) : SignedRatio :=
+  if LE (add center radius) one then add center radius else one
+
+private theorem lower_nonnegative (center radius : SignedRatio) :
+    Nonnegative (clippedLower center radius) := by
+  unfold clippedLower
+  split
+  · exact (zero_bound _).mp ‹_›
+  · decide
+
+private theorem upper_nonnegative (center radius : SignedRatio) (centerLo : LE zero center)
+    (width : LE zero radius) : Nonnegative (clippedUpper center radius) := by
+  unfold clippedUpper
+  split
+  · exact nonnegative_add ((zero_bound _).mp centerLo) ((zero_bound _).mp width)
+  · decide
+
+/-- Clip a common-radius report interval to the exact probability range.
+Its endpoints bracket the supplied categorical center. -/
+def symmetric (center radius : SignedRatio) (centerLo : LE zero center)
+    (centerHi : LE center one) (width : LE zero radius) : ProbabilityBand :=
+  let lower := clippedLower center radius
+  let upper := clippedUpper center radius
+  ⟨massProbability lower, massProbability upper, by
+    have widened : LE center (add center radius) :=
+      le_add_of_nonnegative _ _ ((zero_bound _).mp width)
+    have lo : LE lower center := by
+      unfold lower clippedLower
+      split
+      · exact (sub_le_iff_le_add _ _ _).mpr widened
+      · exact centerLo
+    have hi : LE center upper := by
+      unfold upper clippedUpper
+      split
+      · exact widened
+      · exact centerHi
+    apply (toSignedRatio_le_iff _ _).mp
+    exact (le_congr (massProbability_spec lower (lower_nonnegative _ _))
+      (massProbability_spec upper (upper_nonnegative _ _ centerLo width))).mpr (le_trans lo hi)⟩
+
+theorem symmetric_contains (center radius : SignedRatio) (centerLo : LE zero center)
+    (centerHi : LE center one) (width : LE zero radius) (p : QProb) (bounded : QProb.LE p QProb.one) :
+    (symmetric center radius centerLo centerHi width).Contains p ↔
+      LE p.toSignedRatio (add center radius) ∧ LE (neg p.toSignedRatio) (add (neg center) radius) := by
+  have pLo : LE zero p.toSignedRatio := (zero_bound _).mpr (Int.natCast_nonneg _)
+  have pHi : LE p.toSignedRatio one := (toSignedRatio_le_iff p QProb.one).mpr bounded
+  have lo : LE (clippedLower center radius) p.toSignedRatio ↔ LE (sub center radius) p.toSignedRatio := by
+    unfold clippedLower
+    split
+    · rfl
+    · rename_i h
+      exact ⟨fun _ => le_trans ((le_total zero (sub center radius)).resolve_left h) pLo, fun _ => pLo⟩
+  have hi : LE p.toSignedRatio (clippedUpper center radius) ↔ LE p.toSignedRatio (add center radius) := by
+    unfold clippedUpper
+    split
+    · rfl
+    · rename_i h
+      exact ⟨fun _ => le_trans pHi ((le_total (add center radius) one).resolve_left h), fun _ => pHi⟩
+  have lowerNeg : Equiv (neg (sub center radius)) (add (neg center) radius) :=
+    equiv_trans (neg_add _ _) (add_congr (equiv_refl _) (neg_neg _))
+  unfold Contains symmetric
+  rw [← toSignedRatio_le_iff, ← toSignedRatio_le_iff,
+    le_congr (massProbability_spec _ (lower_nonnegative _ _)) (equiv_refl _),
+    le_congr (equiv_refl _) (massProbability_spec _ (upper_nonnegative _ _ centerLo width)),
+    lo, hi, ← neg_le_neg_iff, le_congr (equiv_refl _) lowerNeg]
+  exact and_comm
+
+end Symmetric
 
 def moment (band : ProbabilityBand) (event : Event A) : MomentInterval A :=
   ⟨eventResponse event, band.lower.toSignedRatio, band.upper.toSignedRatio⟩
