@@ -3,6 +3,7 @@ import Thesis.Probability.Distros.SharedSeedTwoBit
 import Thesis.Probability.Distros.SharedSeedZeroCost
 import Thesis.Probability.Distros.SharedSeedOneFlip
 import Thesis.Probability.Distros.SharedSeedModal
+import Thesis.Probability.Distros.SharedSeedCubicCoefficient
 import Thesis.Probability.Distros.ParentIndexedRecipe
 import Thesis.Probability.Distros.NodeLawRecipe
 import Thesis.Probability.Distros.UncertaintyCharacterization
