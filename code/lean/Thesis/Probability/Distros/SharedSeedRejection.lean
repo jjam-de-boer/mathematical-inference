@@ -112,18 +112,21 @@ private theorem component_flip_relation [DecidableEq Z] (model : Protocol Z n)
   have move := QProb.le_congr (QProb.mul_comm r _) (QProb.mul_comm r _) order
   exact QProb.le_congr (QProb.equiv_symm left) (QProb.equiv_symm right) move
 
-/-- Pairing accepted words with their rejected neighbours bounds the
-minority marginal at every coordinate of every single product. -/
-theorem Protocol.minor_le_component_rejection [DecidableEq Z] (model : Protocol Z n)
-    (z : Z) (i : Fin n) (k : Fin (n + 1)) :
+/-- Pair accepted words with their rejected neighbours. The proof uses
+only exclusion of a one-bit flip in the selected coordinate. This also
+applies to nonuniform accepted laws and to events of zero mass. -/
+theorem Protocol.minor_le_excluded_flip_rejection [DecidableEq Z] (model : Protocol Z n)
+    (z : Z) (i : Fin n) (event : Event (Word n))
+    (separated : ∀ word, event word = true → event (flipAt i word) = false) :
     QProb.LE (minorMass (model.chance z i))
-      ((model.component z).probVal (fun word => !sliceEvent n k word)) := by
+      ((model.component z).probVal (fun word => !event word)) := by
   let component := model.component z
-  let kept := (sliceGrid n k).cells
+  let grid := ExchangeableCountEntropy.binaryGrid n
+  let kept := grid.cells.filter event
   let changes := kept.map (flipAt i)
   let pmf := fun word => component.probVal (singletonEvent word)
-  let accept := component.probVal (sliceEvent n k)
-  let reject := component.probVal (fun word => !sliceEvent n k word)
+  let accept := component.probVal event
+  let reject := component.probVal (fun word => !event word)
   let small := minorMass (model.chance z i)
   let large := otherMass small
   have injective : Function.Injective (flipAt i) := fun x y equal => by
@@ -133,16 +136,16 @@ theorem Protocol.minor_le_component_rejection [DecidableEq Z] (model : Protocol 
     apply List.Pairwise.map (R := fun a b : Word n => a ≠ b)
     · intro a b different equal
       exact different (injective equal)
-    · exact (sliceGrid n k).distinct
-  have rejectContains : ∀ word, membershipEvent changes word = true → (!sliceEvent n k word) = true := by
+    · exact grid.distinct.filter _
+  have rejectContains : ∀ word, membershipEvent changes word = true → (!event word) = true := by
     intro word inChanges
     obtain ⟨original, included, rfl⟩ := List.mem_map.mp (of_decide_eq_true inChanges)
-    have excludes := flipAt_excluded i original k ((mem_sliceGrid original k).mp included)
+    have excludes := separated original (List.mem_filter.mp included).2
     simp only [excludes, Bool.not_false]
   have first : QProb.Equiv accept (QProb.listSum (kept.map pmf)) :=
     component.probVal_equiv_listSum_singletons (ExchangeableCountEntropy.binaryGrid n).cells
       (ExchangeableCountEntropy.binaryGrid n).distinct (ExchangeableCountEntropy.binaryGrid_complete n)
-      (sliceEvent n k)
+      event
   have second := component.probVal_membership_equiv_listSum changes nodup
   have included : QProb.LE (component.probVal (membershipEvent changes)) reject := by
     apply Nat.mul_le_mul_right
@@ -157,7 +160,7 @@ theorem Protocol.minor_le_component_rejection [DecidableEq Z] (model : Protocol 
       (by simpa only [changes, List.map_map, Function.comp_def] using QProb.mul_listSum large (changes.map pmf))
   have relation := QProb.le_trans (QProb.le_congr (QProb.equiv_symm left) (QProb.equiv_symm right) weighted)
     (QProb.mul_le_mul (QProb.le_refl large) included)
-  have complete := eventMass_add_complement component.atoms (sliceEvent n k)
+  have complete := eventMass_add_complement component.atoms event
   rw [component.total_mass] at complete
   change accept.num + reject.num = component.den at complete
   change small.num * accept.num * (small.den * component.den) ≤
@@ -175,6 +178,14 @@ theorem Protocol.minor_le_component_rejection [DecidableEq Z] (model : Protocol 
     ac_rfl
   rw [leftEq, rightEq]
   exact Nat.add_le_add_right compare _
+
+/-- Hamming slices are separated because a single bit flip changes
+the count. This is the original slice-specialized rejection bound. -/
+theorem Protocol.minor_le_component_rejection [DecidableEq Z] (model : Protocol Z n)
+    (z : Z) (i : Fin n) (k : Fin (n + 1)) :
+    QProb.LE (minorMass (model.chance z i))
+      ((model.component z).probVal (fun word => !sliceEvent n k word)) :=
+  model.minor_le_excluded_flip_rejection z i (sliceEvent n k) (fun word => flipAt_excluded i word k)
 
 /-- Actual unconditional rejection rate at the fixed Hamming test. -/
 def Protocol.rejection [DecidableEq Z] (model : Protocol Z n) (k : Fin (n + 1)) : QProb :=

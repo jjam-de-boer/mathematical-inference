@@ -1,4 +1,5 @@
 import Thesis.Probability.FiniteRecord
+import Thesis.Probability.QProbOrder
 
 namespace Thesis
 namespace Probability
@@ -62,6 +63,28 @@ theorem probVal_consistency_bounds (record : FiniteProbRecord Ω)
     QProb.le_congr (QProb.equiv_refl _)
       (record.probVal_union_disjoint lower outside disjointParts)
       (record.probVal_mono alternative (union lower outside) upperIncluded)⟩
+
+/-- Two readouts on the same record change any event probability by
+at most the probability of their disagreement. The certificate uses
+the joint record, even when either marginal has zero cells. -/
+theorem probVal_agree_except_bounds (record : FiniteProbRecord Ω)
+    (first second bad : Event Ω) (agree : ∀ value, bad value = false → first value = second value) :
+    QProb.LE (record.probVal first) (QProb.add (record.probVal second) (record.probVal bad)) ∧
+      QProb.LE (record.probVal second) (QProb.add (record.probVal first) (record.probVal bad)) := by
+  let good : Event Ω := fun value => !bad value
+  have goodAgree (value : Ω) (selected : good value = true) : first value = second value :=
+    agree value (by simpa only [good, Bool.not_eq_true'] using selected)
+  have forward := (record.probVal_consistency_bounds good second first goodAgree).2
+  have reverse := (record.probVal_consistency_bounds good first second
+    (fun value selected => (goodAgree value selected).symm)).2
+  have outside : (fun value => !good value) = bad := by
+    funext value
+    exact Bool.not_not _
+  rw [outside] at forward reverse
+  exact ⟨QProb.le_trans forward (QProb.add_le_add (record.probVal_mono _ _
+    (fun _ selected => (Bool.and_eq_true_iff.mp selected).2)) (QProb.le_refl _)),
+    QProb.le_trans reverse (QProb.add_le_add (record.probVal_mono _ _
+      (fun _ selected => (Bool.and_eq_true_iff.mp selected).2)) (QProb.le_refl _))⟩
 
 end FiniteProbRecord
 end Probability

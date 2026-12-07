@@ -9,9 +9,10 @@ open FiniteProbRecord
 /-!
 # Data-processing for exact finite Shannon entropy
 
-A deterministic map cannot increase Shannon entropy on a complete finite
-grid.  The inequality is the grouping of fibres; it does not interpret the
-map as a causal mechanism and does not require positivity of fibre masses.
+A deterministic map cannot increase Shannon entropy on finite supported
+grids. The inequality groups the source labels by their readouts and
+applies even when some of those fibres have zero mass. A source grid
+can omit zero-weight labels from an infinite ambient carrier.
 -/
 
 variable {A : Type u} {B : Type v}
@@ -74,26 +75,37 @@ theorem EntropyGrid.fiber_partition [DecidableEq A] [DecidableEq B] (source : En
     source.distinct (fiber_flatMap_nodup source target f)
     (fun cell => covers_flatMap_mem source target f covers cell)
 
+/-- Fibre mass computed on the supported grid. Atom labels outside that
+grid may appear with weight zero, even when the carrier is infinite. -/
+theorem Distro.map_pmf_fiber_supported [DecidableEq A] [DecidableEq B]
+    (μ : Distro A) (f : A → B) (source : EntropyGrid A)
+    (support : μ.AlmostSurely (fun value => value ∈ source.cells)) (value : B) :
+    QProb.Equiv ((μ.map f).pmf value)
+      (QProb.listSum ((source.fiber f value).map μ.pmf)) := by
+  refine QProb.equiv_trans (μ.map_pmf f value) ?_
+  refine QProb.equiv_trans (μ.probVal_congr_positive _
+    (membershipEvent (source.fiber f value)) ?_) ?_
+  · intro atom listed live
+    change decide (f atom.1 = value) = decide (atom.1 ∈ source.fiber f value)
+    apply Bool.eq_iff_iff.mpr
+    simp only [decide_eq_true_eq, fiber_mem_iff, support atom listed live, true_and]
+  · exact μ.record.probVal_membership_equiv_listSum (source.fiber f value) (source.fiber_nodup f value)
+
 theorem Distro.map_pmf_fiber [DecidableEq A] [DecidableEq B]
     (μ : Distro A) (f : A → B) (source : EntropyGrid A) (complete : ∀ value, value ∈ source.cells)
     (value : B) :
     QProb.Equiv ((μ.map f).pmf value)
-      (QProb.listSum ((source.fiber f value).map μ.pmf)) := by
-  refine QProb.equiv_trans (μ.map_pmf f value) ?_
-  simpa only [EntropyGrid.fiber, Distro.pmf, singletonEvent] using
-    μ.record.probVal_equiv_listSum_singletons source.cells source.distinct complete
-      (fun cell => decide (f cell = value))
+      (QProb.listSum ((source.fiber f value).map μ.pmf)) :=
+  μ.map_pmf_fiber_supported f source (fun atom _ _ => complete atom.1) value
 
-/-- Grouping identity: source entropy is the sum of fibre entropy-sums. -/
-theorem Distro.entropy_fiber_regroup [DecidableEq A] [DecidableEq B]
+/-- Group the source cells over any target grid containing their images. -/
+theorem Distro.entropy_fiber_regroup_on_image [DecidableEq A] [DecidableEq B]
     (μ : Distro A) (f : A → B) (source : EntropyGrid A) (target : EntropyGrid B)
     (sourceSupport : μ.AlmostSurely (fun value => value ∈ source.cells))
-    (targetComplete : ∀ value, value ∈ target.cells) :
+    (covers : ∀ cell ∈ source.cells, f cell ∈ target.cells) :
     ExactLog.Equiv (μ.entropy source sourceSupport)
       (ExactLog.listSum (target.cells.map (fun value =>
         entropySum ((source.fiber f value).map μ.pmf)))) := by
-  have covers : ∀ cell ∈ source.cells, f cell ∈ target.cells :=
-    fun cell _ => targetComplete (f cell)
   have permutation := source.fiber_partition target f covers
   have permuted := entropySum_perm (permutation.map μ.pmf)
   have sourceEq : μ.entropy source sourceSupport = entropySum (source.cells.map μ.pmf) := by
@@ -106,17 +118,35 @@ theorem Distro.entropy_fiber_regroup [DecidableEq A] [DecidableEq B]
   rw [sourceEq]
   exact ExactLog.equiv_trans permuted (by rw [flattened]; exact ExactLog.equiv_refl _)
 
-theorem Distro.entropy_map_fiber_terms [DecidableEq A] [DecidableEq B]
+theorem Distro.entropy_map_fiber_terms_supported [DecidableEq A] [DecidableEq B]
     (μ : Distro A) (f : A → B) (source : EntropyGrid A) (target : EntropyGrid B)
     (targetSupport : (μ.map f).AlmostSurely (fun value => value ∈ target.cells))
-    (sourceComplete : ∀ value, value ∈ source.cells) :
+    (sourceSupport : μ.AlmostSurely (fun value => value ∈ source.cells)) :
     ExactLog.Equiv ((μ.map f).entropy target targetSupport)
       (ExactLog.listSum (target.cells.map (fun value =>
         entropyTerm (QProb.listSum ((source.fiber f value).map μ.pmf))))) := by
   unfold Distro.entropy
   apply ExactLog.listSum_map_congr
   intro value _
-  exact entropyTerm_congr (μ.map_pmf_fiber f source sourceComplete value)
+  exact entropyTerm_congr (μ.map_pmf_fiber_supported f source sourceSupport value)
+
+theorem Distro.entropy_fiber_regroup [DecidableEq A] [DecidableEq B]
+    (μ : Distro A) (f : A → B) (source : EntropyGrid A) (target : EntropyGrid B)
+    (sourceSupport : μ.AlmostSurely (fun value => value ∈ source.cells))
+    (targetComplete : ∀ value, value ∈ target.cells) :
+    ExactLog.Equiv (μ.entropy source sourceSupport)
+      (ExactLog.listSum (target.cells.map (fun value =>
+        entropySum ((source.fiber f value).map μ.pmf)))) :=
+  μ.entropy_fiber_regroup_on_image f source target sourceSupport (fun cell _ => targetComplete (f cell))
+
+theorem Distro.entropy_map_fiber_terms [DecidableEq A] [DecidableEq B]
+    (μ : Distro A) (f : A → B) (source : EntropyGrid A) (target : EntropyGrid B)
+    (targetSupport : (μ.map f).AlmostSurely (fun value => value ∈ target.cells))
+    (sourceComplete : ∀ value, value ∈ source.cells) :
+    ExactLog.Equiv ((μ.map f).entropy target targetSupport)
+      (ExactLog.listSum (target.cells.map (fun value =>
+        entropyTerm (QProb.listSum ((source.fiber f value).map μ.pmf))))) :=
+  μ.entropy_map_fiber_terms_supported f source target targetSupport (fun atom _ _ => sourceComplete atom.1)
 
 /-- Extra entropy inside the fibres of a deterministic map.  This is the
 conditional entropy `H(source | f(source))` as a grouping remainder. -/
@@ -135,17 +165,16 @@ theorem Distro.conditionalEntropyMap_nonneg [DecidableEq A] [DecidableEq B]
   exact (ExactLog.zero_le_sub_iff _ _).mpr (entropySum_ge_term _)
 
 /-- Finite chain rule for a deterministic map: `H(source) = H(f(source)) + H(source|f)`. -/
-theorem Distro.entropy_map_chain [DecidableEq A] [DecidableEq B]
+theorem Distro.entropy_map_chain_supported [DecidableEq A] [DecidableEq B]
     (μ : Distro A) (f : A → B) (source : EntropyGrid A) (target : EntropyGrid B)
     (sourceSupport : μ.AlmostSurely (fun value => value ∈ source.cells))
     (targetSupport : (μ.map f).AlmostSurely (fun value => value ∈ target.cells))
-    (sourceComplete : ∀ value, value ∈ source.cells)
-    (targetComplete : ∀ value, value ∈ target.cells) :
+    (covers : ∀ cell ∈ source.cells, f cell ∈ target.cells) :
     ExactLog.Equiv (μ.entropy source sourceSupport)
       (ExactLog.add ((μ.map f).entropy target targetSupport)
         (μ.conditionalEntropyMap f source target)) := by
-  have fibers := μ.entropy_fiber_regroup f source target sourceSupport targetComplete
-  have mapped := μ.entropy_map_fiber_terms f source target targetSupport sourceComplete
+  have fibers := μ.entropy_fiber_regroup_on_image f source target sourceSupport covers
+  have mapped := μ.entropy_map_fiber_terms_supported f source target targetSupport sourceSupport
   have remainder :
       ExactLog.Equiv (μ.conditionalEntropyMap f source target)
         (ExactLog.sub
@@ -175,6 +204,33 @@ theorem Distro.entropy_map_chain [DecidableEq A] [DecidableEq B]
     (ExactLog.listSum (target.cells.map (fun value =>
       entropyTerm (QProb.listSum ((source.fiber f value).map μ.pmf)))))
   exact ExactLog.equiv_trans fibers (ExactLog.equiv_symm (ExactLog.equiv_trans split cancelled))
+
+/-- Chain rule on complete grids, retained for users of the original
+interface. Dropping ambient enumeration hypotheses uses the supported
+version above. -/
+theorem Distro.entropy_map_chain [DecidableEq A] [DecidableEq B]
+    (μ : Distro A) (f : A → B) (source : EntropyGrid A) (target : EntropyGrid B)
+    (sourceSupport : μ.AlmostSurely (fun value => value ∈ source.cells))
+    (targetSupport : (μ.map f).AlmostSurely (fun value => value ∈ target.cells))
+    (_sourceComplete : ∀ value, value ∈ source.cells)
+    (targetComplete : ∀ value, value ∈ target.cells) :
+    ExactLog.Equiv (μ.entropy source sourceSupport)
+      (ExactLog.add ((μ.map f).entropy target targetSupport)
+        (μ.conditionalEntropyMap f source target)) :=
+  μ.entropy_map_chain_supported f source target sourceSupport targetSupport (fun cell _ => targetComplete (f cell))
+
+/-- The entropy of a readout is bounded by the entropy of its seed law.
+Only the represented positive seed labels need be listed in the source
+grid. This includes latent seeds carried by a finite record on naturals. -/
+theorem Distro.entropy_map_le_supported [DecidableEq A] [DecidableEq B]
+    (μ : Distro A) (f : A → B) (source : EntropyGrid A) (target : EntropyGrid B)
+    (sourceSupport : μ.AlmostSurely (fun value => value ∈ source.cells))
+    (targetSupport : (μ.map f).AlmostSurely (fun value => value ∈ target.cells))
+    (covers : ∀ cell ∈ source.cells, f cell ∈ target.cells) :
+    ExactLog.LE ((μ.map f).entropy target targetSupport) (μ.entropy source sourceSupport) :=
+  (ExactLog.le_congr (ExactLog.equiv_refl _)
+    (ExactLog.equiv_symm (μ.entropy_map_chain_supported f source target sourceSupport targetSupport covers))).mp
+    (ExactLog.le_add_of_nonneg_right _ _ (μ.conditionalEntropyMap_nonneg f source target))
 
 /-- Information loss of a deterministic map is the fibre remainder
 `H(source) - H(f(source))`. -/

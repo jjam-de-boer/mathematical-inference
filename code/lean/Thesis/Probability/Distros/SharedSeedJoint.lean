@@ -30,6 +30,41 @@ private theorem tagged_expectation [DecidableEq Z] (model : Protocol Z n)
   intro z
   exact QProb.toSignedRatio_congr ((model.component z).map_probVal (fun word => (z, word)) event)
 
+/-- An event may inspect both seed and output. Its probability is a
+finite weighted sum of the sections at each distinct seed label. The
+weights here are the aggregate masses of the labels, so this identity
+also applies to split tickets and null outliers. -/
+theorem Protocol.tagged_event [DecidableEq Z] (model : Protocol Z n)
+    (event : Event (Z × Word n)) :
+    QProb.Equiv (model.tagged.probVal event)
+      (QProb.listSum (model.grid.cells.map (fun z =>
+        QProb.mul (model.seed.pmf z) ((model.component z).probVal (fun word => event (z, word)))))) := by
+  apply (QProb.toSignedRatio_equiv_iff _ _).mp
+  rw [QProb.toSignedRatio_listSum]
+  refine SignedRatio.equiv_trans (tagged_expectation model event) ?_
+  refine SignedRatio.equiv_trans (model.seed.rationalExpectation_grid_pmf model.grid.cells
+    model.grid.distinct model.support _) ?_
+  rw [List.map_map]
+  apply SignedRatio.listSum_map_congr
+  intro z
+  rw [Function.comp_apply, QProb.toSignedRatio_mul]
+  exact SignedRatio.equiv_refl _
+
+/-- An event that only inspects the seed has exactly its seed-law mass.
+The assertion is for all Boolean events, including ones true at null
+outliers outside the cost grid. -/
+theorem Protocol.tagged_seed_marginal [DecidableEq Z] (model : Protocol Z n) (event : Event Z) :
+    QProb.Equiv (model.tagged.probVal (fun pair => event pair.1)) (model.seed.record.probVal event) := by
+  apply (QProb.toSignedRatio_equiv_iff _ _).mp
+  refine SignedRatio.equiv_trans (tagged_expectation model _) ?_
+  refine SignedRatio.equiv_trans (model.seed.rationalExpectation_congr _ _ (fun z => ?_))
+    (model.seed.rationalExpectation_indicator event)
+  cases selected : event z
+  · simpa only [selected, Bool.false_eq_true, if_false, QProb.toSignedRatio_zero] using
+      QProb.toSignedRatio_congr (model.component z).probVal_false
+  · simpa only [selected, if_true, QProb.toSignedRatio_one] using
+      QProb.toSignedRatio_congr (model.component z).normalization
+
 /-- Erasing the tag preserves the proposal probability of every event. -/
 theorem Protocol.tagged_output [DecidableEq Z] (model : Protocol Z n) (event : Event (Word n)) :
     QProb.Equiv (model.tagged.probVal (fun pair => event pair.2)) (model.proposal.probVal event) := by
