@@ -150,6 +150,7 @@ import Thesis.Examples.NativeStepPreservation
 import Thesis.Examples.NativeRewriteOccurrences
 import Thesis.Examples.NativeDemandPaths
 import Thesis.Examples.NativeRewriteTraces
+import Thesis.Examples.NativeTerminalElision
 import Thesis.Examples.NativeTargetRecognition
 import Thesis.Examples.NativeGuardedPaths
 import Thesis.Examples.NativeQueryPaths

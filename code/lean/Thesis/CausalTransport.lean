@@ -230,6 +230,7 @@ import Thesis.CausalTransport.NativeOutcomeGrade
 import Thesis.CausalTransport.NativeStrictProductRuns
 import Thesis.CausalTransport.NativeStrictProductReduction
 import Thesis.CausalTransport.NativeKernelReachability
+import Thesis.CausalTransport.NativeTerminalFactorization
 import Thesis.CausalTransport.NativeTargetStates
 import Thesis.CausalTransport.NativeTargetRecognition
 import Thesis.CausalTransport.NativePathEncoding
