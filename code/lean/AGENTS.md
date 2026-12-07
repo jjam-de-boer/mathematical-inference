@@ -264,6 +264,13 @@ The main implemented results are:
   declared center domain. It returns an exact supremum of passing radii
   in the unit interval, tests the endpoint, and returns a compatible
   center and a no-common-macro certificate when a radius fails.
+  The native checker uses the product of the declared categorical
+  simplexes and agrees with exact design checking at radius zero.
+  For one declared IID cohort at a passing precision, the confidence
+  budget bounds failure to return a macro that preserves the required
+  laws, covers the true original joint law and is safe under every
+  admitted installation. A native binary trial has sharp radius `1/4`,
+  including the endpoint, where distinct original laws remain compatible.
   These results do not establish a general renormalization-group flow or
   a physical length scale.
 - Three nested support-aware relations on finite SCMs. Observational
