@@ -72,6 +72,12 @@ The main implemented results are:
   an exact feasible rational law on full bit strings, including forced
   zeros. The objective gap covers every full law satisfying the declared
   count moments, including asymmetric laws.
+  For independent Bernoulli bits conditional on a finite rational seed,
+  a fixed Hamming-slice test trades acceptance rate against unconditional
+  seed entropy per proposal. Certain acceptance and zero seed cost have
+  sharp bounds. The two-bit slice has an exact frontier at every positive
+  rational threshold, with rational attaining protocols. Larger slices
+  have a general entropy lower bound and a certified near-certain gap.
 - Finite microcanonical, canonical and grand-canonical ensembles, physical
   degeneracy corrections and heat/work variation.
 - Under explicit equilibrium, temperature calibration and a uniform Clausius
