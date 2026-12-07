@@ -129,7 +129,12 @@ theorem native_witness_fits (flipped : Bool) :
 
 /-- Zero tolerance forces the flipped links to zero in the safe
 subproblem. The full evidence class still contains their violations. -/
-def safeLinkCount : Nat := (installed.safeWitnessProblem coarseLaw .zero [agreement]).reduced.cells.length
+def safeLinkCount : Nat := (installed.safeWitnessProblem coarseLaw .zero [agreement]).safeReduced.cells.length
+
+/-- Complementing both verdicts reverses the signed change. Zero
+tolerance imposes the same support restriction in either direction. -/
+def disagreement : Test Bool Bool Unit Bool Bool Bool Unit 2 1 :=
+  { agreement with test := fun tag state outside first next => !agreement.test tag state outside first next }
 
 def unresolvedBySearch : Bool :=
   match installed.checkInstalled coarseLaw .zero [agreement] with
@@ -141,6 +146,48 @@ def unresolvedBySearch : Bool :=
   | _ => false
 
 #guard safeLinkCount == 2
+#guard
+  letI := installed.cells.labels.decidableEq
+  decide ((installed.safeWitnessProblem coarseLaw .zero [disagreement]).safeReduced.cells =
+    (installed.safeWitnessProblem coarseLaw .zero [agreement]).safeReduced.cells)
 #guard unresolvedBySearch
+
+private def firstCell : Fin 3 → Int := fun cell => if cell.val = 0 then 1 else 0
+
+private def differenceCells : Fin 3 → Int :=
+  fun cell => if cell.val = 0 then -1 else if cell.val = 1 then 1 else 0
+
+/-- The first equality removes cell zero. Only on the remaining grid
+does the second response become one-signed and remove cell one. -/
+def chainedSupport : PartialMomentProblem (Fin 3) :=
+  ⟨List.finRange 3, 0, by decide, finRange_nodup 3,
+    [MomentInterval.exact firstCell .zero, MomentInterval.exact differenceCells .zero]⟩
+
+#guard chainedSupport.reduced.cells == [1, 2]
+#guard chainedSupport.safeReduced.cells == [2]
+#guard match chainedSupport.solveSafeSupport with
+  | .ok law => decide (QProb.Equiv (law.distro.record.probVal (fun cell => cell == 2)) .one)
+  | .error _ => false
+
+/-- No individual row is one-signed. The three equalities together
+force the first three masses to zero, leaving only the fourth cell. -/
+def combinedSupport : PartialMomentProblem (Fin 4) :=
+  let e (i : Nat) (cell : Fin 4) : Int := if cell.val = i then 1 else 0
+  ⟨List.finRange 4, 0, by decide, finRange_nodup 4,
+    [MomentInterval.exact (fun i => e 0 i - e 1 i) .zero,
+     MomentInterval.exact (fun i => e 1 i - e 2 i) .zero,
+     MomentInterval.exact (fun i => e 0 i + e 1 i - e 2 i) .zero]⟩
+
+/-- One strict feasibility test per cell detects forced zeros from
+arbitrary combinations of rows. This probe measures the extra search;
+the safe checker uses only the cheap support rules. -/
+def possiblePositiveCells (problem : PartialMomentProblem A) : List (Fin problem.cells.length) :=
+  (List.finRange problem.cells.length).filter fun cell =>
+    match RationalLinear.checkStrict problem.rows [RationalLinear.nonnegativeRow _ cell] with
+    | .feasible .. => true
+    | .excluded _ => false
+
+#guard combinedSupport.safeReduced.cells.length == 4
+#guard (possiblePositiveCells combinedSupport).map Fin.val == [3]
 
 end Thesis.Examples.WholeHostInterventionPair

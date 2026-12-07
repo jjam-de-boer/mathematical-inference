@@ -59,22 +59,54 @@ private instance (problem : PartialMomentProblem A) (row : MomentInterval A) :
 private def keep (problem : PartialMomentProblem A) (cell : A) : Bool :=
   decide (∀ row ∈ problem.intervals, ForcesZero problem row → ¬ 0 < row.response cell)
 
+private theorem noPositiveAtom (law : Distro A) (response : A → Int)
+    (upper : SignedRatio.LE (law.rationalExpectation (integerResponse response)) SignedRatio.zero)
+    (nonnegative : ∀ atom ∈ law.record.atoms, 0 < atom.2 → 0 ≤ response atom.1)
+    (atom : A × Nat) (listed : atom ∈ law.record.atoms) (weight : 0 < atom.2) :
+    ¬ 0 < response atom.1 := by
+  intro positive
+  have mass := signedAtomMass_positive law.record.atoms response nonnegative atom listed weight positive
+  have bound := (SignedRatio.le_congr (law.rationalExpectation_int response)
+    (SignedRatio.equiv_refl _)).mp upper
+  simp only [SignedRatio.LE, SignedRatio.Nonnegative, SignedRatio.sub, SignedRatio.add,
+    SignedRatio.neg, SignedRatio.zero, SignedMoment.toRatio, Distro.signedExpectation,
+    Int.zero_mul, Int.zero_add] at bound
+  change 0 < law.record.signedMass response at mass
+  omega
+
 private theorem survives (problem : PartialMomentProblem A) (law : Distro A)
     (support : law.AlmostSurely (fun cell => cell ∈ problem.cells))
     (moments : ∀ row ∈ problem.intervals, row.LawHolds law) :
     law.AlmostSurely (fun cell => problem.keep cell = true) := by
   intro atom listed weight
   apply decide_eq_true
-  intro row rowListed zero positive
-  have mass := signedAtomMass_positive law.record.atoms row.response
-    (fun other member supported => zero.2 other.1 (support other member supported))
-    atom listed weight positive
-  have upper := (SignedRatio.le_congr (law.rationalExpectation_int row.response)
-    ((SignedRatio.equiv_zero_iff row.upper).mpr zero.1)).mp (moments row rowListed).2
-  simp only [SignedRatio.LE, SignedRatio.Nonnegative, SignedRatio.sub, SignedRatio.add,
-    SignedRatio.neg, SignedRatio.zero, SignedMoment.toRatio, Distro.signedExpectation,
-    Int.zero_mul, Int.zero_add] at upper
-  change 0 < law.record.signedMass row.response at mass
+  intro row rowListed zero
+  exact noPositiveAtom law row.response
+    ((SignedRatio.le_congr (SignedRatio.equiv_refl _)
+      ((SignedRatio.equiv_zero_iff row.upper).mpr zero.1)).mp (moments row rowListed).2)
+    (fun other member supported => zero.2 other.1 (support other member supported)) atom listed weight
+
+private def keepBelow (problem : PartialMomentProblem A) (cell : A) : Bool :=
+  decide (∀ row ∈ problem.intervals, row.lower.num = 0 →
+    (∀ candidate ∈ problem.cells, row.response candidate ≤ 0) → ¬ row.response cell < 0)
+
+private theorem survivesBelow (problem : PartialMomentProblem A) (law : Distro A)
+    (support : law.AlmostSurely (fun cell => cell ∈ problem.cells))
+    (moments : ∀ row ∈ problem.intervals, row.LawHolds law) :
+    law.AlmostSurely (fun cell => problem.keepBelow cell = true) := by
+  intro atom listed weight
+  apply decide_eq_true
+  intro row rowListed zero nonpositive negative
+  have lower := (SignedRatio.le_congr ((SignedRatio.equiv_zero_iff row.lower).mpr zero)
+    (SignedRatio.equiv_refl _)).mp (moments row rowListed).1
+  have negated := (SignedRatio.neg_le_neg_iff SignedRatio.zero (row.mean law)).mpr lower
+  have mean := law.rationalExpectation_neg (integerResponse row.response)
+  have bound : SignedRatio.LE (law.rationalExpectation (integerResponse (fun cell => -row.response cell)))
+      SignedRatio.zero :=
+    (SignedRatio.le_congr mean (SignedRatio.equiv_refl _)).mpr negated
+  apply noPositiveAtom law (fun cell => -row.response cell) bound
+    (fun other member supported => Int.neg_nonneg.mpr (nonpositive other.1 (support other member supported)))
+    atom listed weight
   omega
 
 /-- If all cells are ruled out, fall back to the original grid to let the
@@ -166,6 +198,76 @@ def solveZeroSupport [DecidableEq A] (problem : PartialMomentProblem A) :
   match problem.reduced.solvePruned with
   | .feasible law => .ok (problem.expand law)
   | .infeasible certificate => .error (problem.excludes certificate)
+
+private structure SupportReduction (problem : PartialMomentProblem A) where
+  grid : PartialMomentProblem A
+  subset : ∀ cell ∈ grid.cells, cell ∈ problem.cells
+  intervals : grid.intervals = problem.intervals
+  preserves (law : Distro A) (support : law.AlmostSurely (fun cell => cell ∈ problem.cells))
+      (fits : ∀ row ∈ problem.intervals, row.LawHolds law) :
+    law.AlmostSurely (fun cell => cell ∈ grid.cells)
+
+private def SupportReduction.identity (problem : PartialMomentProblem A) : SupportReduction problem :=
+  ⟨problem, fun _ h => h, rfl, fun _ support _ => support⟩
+
+private def SupportReduction.followedBy {problem : PartialMomentProblem A}
+    (first : SupportReduction problem) (second : SupportReduction first.grid) : SupportReduction problem :=
+  ⟨second.grid, fun cell h => first.subset cell (second.subset cell h), second.intervals.trans first.intervals,
+    fun law support fits => second.preserves law (first.preserves law support fits)
+      (fun row mem => fits row (first.intervals ▸ mem))⟩
+
+/-- Every pass uses only the currently surviving cells when determining the
+sign of a response. Keep a nonempty grid even if the exact solver will
+refute a class whose cells are all excluded. -/
+private def trimBoth (problem : PartialMomentProblem A) : SupportReduction problem :=
+  let keepCell := fun cell => problem.keep cell && problem.keepBelow cell
+  let cells := problem.cells.filter keepCell
+  if nonempty : 0 < cells.length then
+    ⟨{ problem with cells := cells, nonempty := nonempty, distinct := problem.distinct.filter _ },
+      fun _ mem => (List.mem_filter.mp mem).1, rfl, fun law support fits atom listed weight =>
+        List.mem_filter.mpr ⟨support atom listed weight, by
+          change (problem.keep atom.1 && problem.keepBelow atom.1) = true
+          rw [problem.survives law support fits atom listed weight,
+            problem.survivesBelow law support fits atom listed weight]
+          rfl⟩⟩
+  else .identity problem
+
+private def trimIterated : Nat → (problem : PartialMomentProblem A) → SupportReduction problem
+  | 0, problem => .identity problem
+  | fuel + 1, problem =>
+    let pass := problem.trimBoth
+    if pass.grid.cells.length < problem.cells.length then
+      pass.followedBy (trimIterated fuel pass.grid)
+    else pass
+
+private def safeReduction (problem : PartialMomentProblem A) : SupportReduction problem :=
+  trimIterated problem.cells.length problem
+
+/-- The grid used for the safe existential subproblem. Both zero bounds
+propagate until a pass eliminates no further cells. Every successful pass
+reduces the number of cells, so the initial grid size suffices as fuel. -/
+def safeReduced (problem : PartialMomentProblem A) : PartialMomentProblem A :=
+  problem.safeReduction.grid
+
+theorem safeReduced_support (problem : PartialMomentProblem A) (law : Distro A)
+    (support : law.AlmostSurely (fun cell => cell ∈ problem.cells))
+    (fits : ∀ row ∈ problem.intervals, row.LawHolds law) :
+    law.AlmostSurely (fun cell => cell ∈ problem.safeReduced.cells) :=
+  problem.safeReduction.preserves law support fits
+
+/-- Decide feasibility after propagating the two zero-bound rules.
+Repack success on the full declared grid, with all original moments. -/
+def solveSafeSupport [DecidableEq A] (problem : PartialMomentProblem A) :
+    ZeroSupportResult problem problem.CompatibleLaw :=
+  let reduced := problem.safeReduction
+  match reduced.grid.solvePruned with
+  | .feasible law => .ok (problem.completeLaw law.distro
+      (fun atom listed weight => reduced.subset atom.1 (law.support atom listed weight))
+      (fun row member => law.moments row (reduced.intervals.symm ▸ member)))
+  | .infeasible certificate => .error (fun ⟨law⟩ =>
+      reduced.grid.refutation_not_realizable certificate ⟨law.distro,
+        reduced.preserves law.distro law.support law.moments,
+        fun row member => law.moments row (reduced.intervals ▸ member)⟩)
 
 /-- Try to attain a proposed objective value by solving the evidence on
 the cells that individually have that value. Failure here only leads to

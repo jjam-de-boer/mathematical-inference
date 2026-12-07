@@ -134,7 +134,7 @@ private theorem safeMoments_iff (law : Distro install.Cell) :
 private def findSafe : SafeFeasibility (verdictProblem install coarseLaw).rows
     (install.safetyRowsOn (verdictProblem install coarseLaw) tolerance tests) :=
   letI := install.cells.labels.decidableEq
-  match (install.safeWitnessProblem coarseLaw tolerance tests).solveZeroSupport with
+  match (install.safeWitnessProblem coarseLaw tolerance tests).solveSafeSupport with
   | .ok fitted =>
     let law := fitted.distro
     let valid := (safeMoments_iff install coarseLaw tolerance tests law).mp fitted.moments
