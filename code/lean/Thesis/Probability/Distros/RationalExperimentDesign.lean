@@ -73,12 +73,12 @@ private def failures : LinearFormula ((read + targetCount) + old) :=
   (differs ++ missing) ++ (context.intersection violation).prune
 
 def qualifiesFormula : LinearFormula (read + targetCount) :=
-  problem.candidates.difference (existsSuffix _ old problem.failures)
+  problem.candidates.disjointDifference (existsSuffix _ old problem.failures)
 
 theorem qualifies_iff (answer : Fin read → SignedRatio) (candidate : Fin targetCount → SignedRatio) :
     problem.qualifiesFormula.Holds (Fin.addCases answer candidate) ↔ problem.Qualifies answer candidate := by
   unfold qualifiesFormula Qualifies
-  rw [difference_iff, existsSuffix_addCases]
+  rw [disjointDifference_iff, existsSuffix_addCases]
   let chosen : Fin (read + targetCount) → SignedRatio := Fin.addCases answer candidate
   have fails (admissible : problem.candidates.Holds chosen) (original : Fin old → SignedRatio) :
       problem.failures.Holds (Fin.addCases chosen original) ↔
@@ -125,16 +125,30 @@ theorem qualifies_iff (answer : Fin read → SignedRatio) (candidate : Fin targe
     · exact missing ((existsSuffix_addCases _ _ _ _).mpr extension)
     · exact violates (safe coupling fits)
 
+private def attainableCandidates : ExperimentDesignProblem read targetCount old joint :=
+  { problem with candidates := problem.candidates.intersection (leftBlock targetCount problem.attainable) }
+
+private theorem attainableCandidates_iff (answer : Fin read → SignedRatio)
+    (candidate : Fin targetCount → SignedRatio) (available : problem.attainable.Holds answer) :
+    problem.attainableCandidates.Qualifies answer candidate ↔ problem.Qualifies answer candidate := by
+  simp only [Qualifies, attainableCandidates, intersection_iff, leftBlock_iff, available, and_true]
+
+/-- Only an attainable reading can obstruct a design. Include its domain
+while eliminating original and candidate coordinates, so the declared
+simplex equalities constrain the inner partitions as well. -/
 def obstructions : LinearFormula read :=
-  problem.attainable.difference (existsSuffix _ targetCount problem.qualifiesFormula)
+  problem.attainable.disjointDifference (existsSuffix _ targetCount problem.attainableCandidates.qualifiesFormula)
 
 theorem obstructions_iff (answer : Fin read → SignedRatio) :
     problem.obstructions.Holds answer ↔
       problem.attainable.Holds answer ∧ ∀ candidate, ¬ problem.Qualifies answer candidate := by
-  rw [obstructions, difference_iff, existsSuffix_addCases]
-  exact and_congr Iff.rfl
-    ⟨fun no target fits => no ⟨target, (problem.qualifies_iff _ _).mpr fits⟩,
-      fun no ⟨target, fits⟩ => no target ((problem.qualifies_iff _ _).mp fits)⟩
+  rw [obstructions, disjointDifference_iff, existsSuffix_addCases]
+  refine and_congr_right (fun available => ?_)
+  have signifies (target : Fin targetCount → SignedRatio) :=
+    (problem.attainableCandidates.qualifies_iff answer target).trans
+      (problem.attainableCandidates_iff answer target available)
+  exact ⟨fun no target fits => no ⟨target, (signifies target).mpr fits⟩,
+    fun no ⟨target, fits⟩ => no target ((signifies target).mp fits)⟩
 
 inductive Check (problem : ExperimentDesignProblem read targetCount old joint) where
   | empty (proof : ∀ answer, ¬ problem.attainable.Holds answer)

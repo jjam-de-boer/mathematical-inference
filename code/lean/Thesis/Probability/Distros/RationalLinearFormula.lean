@@ -220,13 +220,28 @@ def check : (formula : LinearFormula n) → Check formula
           · exact fails ⟨point, (LinearRegion.rows_iff _ point).mp valid⟩
           · exact noTail point ⟨region, later, valid⟩)
 
-/-- Remove infeasible conjunctions before further projection or
-Boolean combination. A surviving clause retains its original rows. -/
+private def regionFeasible (region : LinearRegion n) :
+    Decidable (∃ point, region.Holds point) :=
+  let closed := region.closedRows
+  let strict := region.strictRows
+  let decision : Decidable (∃ point, Satisfies closed point ∧ ∀ row ∈ strict, row.Strict point) :=
+    match strict with
+    | [] =>
+      match checkRows closed [] with
+      | .feasible point fits positive => isTrue ⟨point, fits, positive⟩
+      | .excluded refutes => isFalse refutes
+    | first :: rest => decideStrictFeasible closed (first :: rest)
+  match decision with
+  | isTrue found => isTrue (by
+      obtain ⟨point, fits⟩ := found
+      exact ⟨point, (region.rows_iff point).mpr fits⟩)
+  | isFalse refutes => isFalse (fun ⟨point, fits⟩ => refutes ⟨point, (region.rows_iff point).mp fits⟩)
+
+/-- Remove infeasible conjunctions before projection or Boolean combination.
+Keep the original rows. The strict feasibility check delays witness
+reconstruction, which a branch filter never needs at runtime. -/
 def prune (formula : LinearFormula n) : LinearFormula n :=
-  formula.filter fun region =>
-    match checkRows region.closedRows region.strictRows with
-    | .feasible .. => true
-    | .excluded _ => false
+  formula.filter (fun region => @decide _ (regionFeasible region))
 
 theorem prune_iff (formula : LinearFormula n) (point : Fin n → SignedRatio) :
     formula.prune.Holds point ↔ formula.Holds point := by
@@ -234,13 +249,8 @@ theorem prune_iff (formula : LinearFormula n) (point : Fin n → SignedRatio) :
   · rintro ⟨region, listed, fits⟩
     exact ⟨region, (List.mem_filter.mp listed).1, fits⟩
   · rintro ⟨region, listed, fits⟩
-    refine ⟨region, List.mem_filter.mpr ⟨listed, ?_⟩, fits⟩
-    change (match checkRows region.closedRows region.strictRows with
-      | .feasible .. => true
-      | .excluded _ => false) = true
-    cases checkRows region.closedRows region.strictRows with
-    | feasible witness weak strict => rfl
-    | excluded none => exact False.elim (none ⟨point, (region.rows_iff point).mp fits⟩)
+    letI := regionFeasible region
+    exact ⟨region, List.mem_filter.mpr ⟨listed, decide_eq_true ⟨point, fits⟩⟩, fits⟩
 
 private def compact (region : LinearRegion n) : LinearRegion n :=
   ((pruneStored region.closedRows).rows.map fun row => (⟨row, false⟩ : LinearAtom n)) ++
@@ -291,16 +301,80 @@ private theorem empty_excludes {formula : LinearFormula n} (empty : formula.isEm
   rw [List.isEmpty_iff.mp empty]
   exact fun ⟨_, mem, _⟩ => List.not_mem_nil mem
 
+/-- A bound in the same direction and with the same strictness entails
+a weaker bound. This cheap check avoids rerunning elimination when a
+projected region repeats a constraint imposed by an earlier split. -/
+private def EntailsAtom (source target : LinearAtom n) : Prop :=
+  source.strict = target.strict ∧ Dominates source.row target.row
+
+private instance (source target : LinearAtom n) : Decidable (EntailsAtom source target) := by
+  unfold EntailsAtom Dominates
+  infer_instance
+
+private theorem entailsAtom_holds {source target : LinearAtom n} (entails : EntailsAtom source target)
+    {point : Fin n → SignedRatio} (holds : source.Holds point) : target.Holds point := by
+  unfold LinearAtom.Holds at holds ⊢
+  rw [entails.1] at holds
+  split
+  · rename_i strict
+    rw [if_pos strict, Inequality.strict_iff] at holds
+    apply (Inequality.strict_iff _ _).mpr
+    intro reversed
+    apply holds
+    rw [funext entails.2.1]
+    exact le_trans entails.2.2 reversed
+  · rename_i weak
+    rw [if_neg weak] at holds
+    exact holds_of_dominates entails.2 holds
+
+private def restrictRegion (region : LinearRegion n) (atom : LinearAtom n) : LinearFormula n :=
+  if ∃ source ∈ region, EntailsAtom source atom then [region]
+  else if ∃ source ∈ region, EntailsAtom source atom.complement then []
+  else prune [compact (region ++ [atom])]
+
+private theorem restrictRegion_iff (region : LinearRegion n) (atom : LinearAtom n) (point : Fin n → SignedRatio) :
+    (restrictRegion region atom).Holds point ↔ region.Holds point ∧ atom.Holds point := by
+  have singleton (r : LinearRegion n) : Holds [r] point ↔ r.Holds point :=
+    ⟨fun ⟨source, mem, valid⟩ => (List.mem_singleton.mp mem) ▸ valid,
+      fun valid => ⟨r, List.mem_singleton_self _, valid⟩⟩
+  unfold restrictRegion
+  split
+  · rename_i implied
+    rw [singleton]
+    obtain ⟨source, member, entails⟩ := implied
+    exact ⟨fun fits => ⟨fits, entailsAtom_holds entails (fits source member)⟩, And.left⟩
+  · split
+    · rename_i ruledOut
+      obtain ⟨source, member, entails⟩ := ruledOut
+      exact ⟨fun ⟨_, mem, _⟩ => False.elim (List.not_mem_nil mem), fun ⟨fits, chosen⟩ =>
+        False.elim ((atom.complement_iff _).mp (entailsAtom_holds entails (fits source member)) chosen)⟩
+    · rw [prune_iff, singleton, compact_iff, LinearRegion.append_iff]
+      exact and_congr Iff.rfl ((singleton [atom]).symm.trans (singleAtom_iff atom point))
+
+private def restrictAtom (domain : LinearFormula n) (atom : LinearAtom n) : LinearFormula n :=
+  domain.flatMap (fun region => restrictRegion region atom)
+
+private theorem restrictAtom_iff (domain : LinearFormula n) (atom : LinearAtom n) (point : Fin n → SignedRatio) :
+    (restrictAtom domain atom).Holds point ↔ domain.Holds point ∧ atom.Holds point := by
+  constructor
+  · rintro ⟨result, listed, valid⟩
+    obtain ⟨region, source, produced⟩ := List.mem_flatMap.mp listed
+    obtain ⟨fits, holds⟩ := (restrictRegion_iff region atom point).mp ⟨result, produced, valid⟩
+    exact ⟨⟨region, source, fits⟩, holds⟩
+  · rintro ⟨⟨region, listed, fits⟩, holds⟩
+    obtain ⟨result, produced, valid⟩ := (restrictRegion_iff region atom point).mpr ⟨fits, holds⟩
+    exact ⟨result, List.mem_flatMap.mpr ⟨region, listed, produced⟩, valid⟩
+
 /-- Split by the first atom that fails. Feasibility lets us skip a split
 when the domain implies one side. The resulting alternatives are disjoint
 within each input region, which avoids multiplying overlapping failures. -/
 private def outsideOn (domain : LinearFormula n) : LinearRegion n → LinearFormula n
   | [] => []
   | atom :: rest =>
-    let fails := (domain.intersection [[atom.complement]]).prune
+    let fails := restrictAtom domain atom.complement
     if fails.isEmpty then outsideOn domain rest
     else
-      let passes := (domain.intersection [[atom]]).prune
+      let passes := restrictAtom domain atom
       if passes.isEmpty then domain else fails ++ outsideOn passes rest
 
 private theorem outsideOn_iff (domain : LinearFormula n) (region : LinearRegion n)
@@ -317,12 +391,12 @@ private theorem outsideOn_iff (domain : LinearFormula n) (region : LinearRegion 
       exact and_congr ⟨fun fits => fits _ (List.mem_singleton_self _), fun fits _ mem =>
         (List.mem_singleton.mp mem).symm ▸ fits⟩ Iff.rfl
     have failed :
-        ((domain.intersection [[atom.complement]]).prune).Holds point ↔
+        (restrictAtom domain atom.complement).Holds point ↔
           domain.Holds point ∧ ¬ atom.Holds point := by
-      rw [prune_iff, intersection_iff, singleAtom_iff, LinearAtom.complement_iff]
+      rw [restrictAtom_iff, LinearAtom.complement_iff]
     have passed :
-        ((domain.intersection [[atom]]).prune).Holds point ↔ domain.Holds point ∧ atom.Holds point := by
-      rw [prune_iff, intersection_iff, singleAtom_iff]
+        (restrictAtom domain atom).Holds point ↔ domain.Holds point ∧ atom.Holds point :=
+      restrictAtom_iff domain atom point
     simp only [outsideOn]
     rw [all]
     split
@@ -348,27 +422,48 @@ private theorem outsideOn_iff (domain : LinearFormula n) (region : LinearRegion 
           · exact Or.inr ⟨⟨within, fits⟩, fun tail => no ⟨fits, tail⟩⟩
           · exact Or.inl ⟨within, fits⟩
 
-/-- Take a complement only within the given domain. Reject infeasible
-pieces before negating the next alternative in the excluded formula. -/
-def difference (domain : LinearFormula n) : LinearFormula n → LinearFormula n
+/-- Materialize shared rows before partitioning. The resulting branches
+reuse stored coefficient vectors instead of replaying the source readouts
+or the projected coefficient expressions during every feasibility check. -/
+private def storeFormula (formula : LinearFormula n) : LinearFormula n :=
+  formula.map (List.map (fun atom => { atom with row := atom.row.storeCoefficients }))
+
+private theorem storeFormula_eq (formula : LinearFormula n) : storeFormula formula = formula := by
+  have atom (a : LinearAtom n) : { a with row := a.row.storeCoefficients } = a := by
+    rw [a.row.storeCoefficients_eq]
+  have region (r : LinearRegion n) :
+      r.map (fun a => { a with row := a.row.storeCoefficients }) = r := by
+    induction r with
+    | nil => rfl
+    | cons a rest ih => rw [List.map_cons, atom, ih]
+  induction formula with
+  | nil => rfl
+  | cons r rest ih =>
+    change (r.map (fun a => { a with row := a.row.storeCoefficients })) :: storeFormula rest = r :: rest
+    rw [region, ih]
+
+private def differenceBy (remove : LinearFormula n → LinearRegion n → LinearFormula n)
+    (domain : LinearFormula n) : LinearFormula n → LinearFormula n
   | [] => domain
   | region :: rest =>
     if domain.isEmpty then []
-    else difference (outsideOn domain (compact region)) rest
+    else differenceBy remove (remove domain (compact region)) rest
 
-theorem difference_iff (domain excluded : LinearFormula n) (point : Fin n → SignedRatio) :
-    (domain.difference excluded).Holds point ↔ domain.Holds point ∧ ¬ excluded.Holds point := by
+private theorem differenceBy_iff (remove : LinearFormula n → LinearRegion n → LinearFormula n)
+    (domain excluded : LinearFormula n) (point : Fin n → SignedRatio)
+    (correct : ∀ domain region, (remove domain region).Holds point ↔ domain.Holds point ∧ ¬ region.Holds point) :
+    (differenceBy remove domain excluded).Holds point ↔ domain.Holds point ∧ ¬ excluded.Holds point := by
   induction excluded generalizing domain with
   | nil => exact ⟨fun h => ⟨h, fun ⟨_, mem, _⟩ => List.not_mem_nil mem⟩, And.left⟩
   | cons region rest ih =>
-    simp only [difference]
+    simp only [differenceBy]
     split
     · rename_i empty
       have noDomain : ¬ domain.Holds point := by
         rw [List.isEmpty_iff.mp empty]
         exact fun ⟨_, mem, _⟩ => List.not_mem_nil mem
       exact ⟨fun ⟨_, mem, _⟩ => False.elim (List.not_mem_nil mem), fun h => False.elim (noDomain h.1)⟩
-    · rw [ih, outsideOn_iff, compact_iff]
+    · rw [ih, correct, compact_iff]
       constructor
       · rintro ⟨⟨within, outside⟩, noTail⟩
         refine ⟨within, fun ⟨clause, mem, holds⟩ => ?_⟩
@@ -378,6 +473,29 @@ theorem difference_iff (domain excluded : LinearFormula n) (point : Fin n → Si
       · rintro ⟨within, none⟩
         exact ⟨⟨within, fun valid => none ⟨region, List.mem_cons_self .., valid⟩⟩,
           fun ⟨clause, listed, valid⟩ => none ⟨clause, List.mem_cons_of_mem _ listed, valid⟩⟩
+
+/-- Take a complement only within the given domain. Reject infeasible
+pieces before negating the next alternative in the excluded formula. -/
+def difference (domain excluded : LinearFormula n) : LinearFormula n :=
+  differenceBy (fun inside region => (inside.intersection (outsideRegion region)).prune)
+    (storeFormula domain) (storeFormula excluded)
+
+theorem difference_iff (domain excluded : LinearFormula n) (point : Fin n → SignedRatio) :
+    (domain.difference excluded).Holds point ↔ domain.Holds point ∧ ¬ excluded.Holds point := by
+  rw [difference, storeFormula_eq, storeFormula_eq]
+  exact differenceBy_iff _ domain excluded point (fun inside region =>
+    (prune_iff _ _).trans ((intersection_iff inside (outsideRegion region) point).trans
+      (and_congr Iff.rfl (outsideRegion_iff region point))))
+
+/-- In the low-dimensional projected domain, disjoint splits control the
+number of overlapping alternatives that would have to be projected again. -/
+def disjointDifference (domain excluded : LinearFormula n) : LinearFormula n :=
+  differenceBy outsideOn (storeFormula domain) (storeFormula excluded)
+
+theorem disjointDifference_iff (domain excluded : LinearFormula n) (point : Fin n → SignedRatio) :
+    (domain.disjointDifference excluded).Holds point ↔ domain.Holds point ∧ ¬ excluded.Holds point := by
+  rw [disjointDifference, storeFormula_eq, storeFormula_eq]
+  exact differenceBy_iff _ domain excluded point (fun inside region => outsideOn_iff inside region point)
 
 end LinearFormula
 
