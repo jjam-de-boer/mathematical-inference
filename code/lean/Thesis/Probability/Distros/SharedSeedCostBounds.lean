@@ -1,3 +1,4 @@
+import Thesis.Probability.Distros.EntropyDominantMass
 import Thesis.Probability.Distros.SharedSeedAcceptance
 import Thesis.Probability.Distros.ConditionalInformation
 import Thesis.Probability.ExactLogConvex
@@ -15,35 +16,6 @@ namespace Thesis.Probability.Distros.SharedSeedAcceptance
 
 open FiniteProbRecord
 
-private theorem scale_log_inv_cap_le_term (cap p : QProb)
-    (positive : 0 < cap.num) (ordered : QProb.LE p cap) :
-    ExactLog.LE (ExactLog.scaleRatio p
-      (ExactLog.log (PositiveRatio.inv ⟨cap.num, cap.den, positive, cap.den_pos⟩)))
-      (entropyTerm p) := by
-  by_cases live : 0 < p.num
-  · simp only [entropyTerm, live, ↓reduceDIte]
-    apply ExactLog.scaleRatio_mono
-    apply (ExactLog.log_le_log_iff _ _).mpr
-    change cap.den * p.num ≤ p.den * cap.num
-    simpa only [QProb.LE, Nat.mul_comm] using ordered
-  · have zero := Nat.eq_zero_of_not_pos live
-    rw [entropyTerm_zero_num _ zero]
-    have same : QProb.Equiv p QProb.zero := by simp [QProb.Equiv, zero, QProb.zero]
-    exact (ExactLog.equiv_iff_le _ _).mp
-      (ExactLog.equiv_trans (ExactLog.scaleRatio_weight_congr same _)
-        (ExactLog.scaleRatio_zero_weight _)) |>.1
-
-private theorem sum_surprisal_lower (masses : List QProb) (cap : QProb)
-    (positive : 0 < cap.num) (bound : ∀ p ∈ masses, QProb.LE p cap) :
-    ExactLog.LE (ExactLog.listSum (masses.map (fun p => ExactLog.scaleRatio p
-      (ExactLog.log (PositiveRatio.inv ⟨cap.num, cap.den, positive, cap.den_pos⟩)))))
-      (entropySum masses) := by
-  induction masses with
-  | nil => exact ExactLog.le_refl _
-  | cons p rest ih =>
-    exact ExactLog.add_le_add (scale_log_inv_cap_le_term cap p positive (bound p (by simp)))
-      (ih (fun q member => bound q (List.mem_cons_of_mem _ member)))
-
 /-- An upper bound on the mass of every seed label gives a lower bound
 on entropy in bits, independent of the number of grid cells. -/
 theorem Protocol.log_inv_cap_le_cost [DecidableEq Z] (model : Protocol Z n) (cap : QProb)
@@ -54,11 +26,10 @@ theorem Protocol.log_inv_cap_le_cost [DecidableEq Z] (model : Protocol Z n) (cap
   let log := ExactLog.log (PositiveRatio.inv ⟨cap.num, cap.den, positive, cap.den_pos⟩)
   have normalized : QProb.Equiv (QProb.listSum masses) QProb.one :=
     model.seed.pmf_grid_normalization model.grid model.support
-  have estimate := sum_surprisal_lower masses cap positive (fun q included => by
+  have estimate := entropySum_cap masses ⟨cap.num, cap.den, positive, cap.den_pos⟩ (fun q included => by
     obtain ⟨z, listed, rfl⟩ := List.mem_map.mp included
     exact bound z listed)
-  have collapse := ExactLog.equiv_trans (ExactLog.listSum_scaleRatio_weights masses log)
-    (ExactLog.scaleRatio_weight_congr normalized log)
+  have collapse := ExactLog.scaleRatio_weight_congr normalized log
   rw [ExactLog.scaleRatio_one] at collapse
   have cost : entropySum masses = model.cost := by
     simp only [Protocol.cost, Distro.entropy, entropySum, masses, List.map_map, Function.comp_def]

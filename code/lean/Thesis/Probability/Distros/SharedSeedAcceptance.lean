@@ -132,23 +132,28 @@ theorem Protocol.proposal_event [DecidableEq Z] (model : Protocol Z n) (event : 
   rw [Function.comp_apply, QProb.toSignedRatio_mul]
   exact SignedRatio.equiv_refl _
 
-/-- The division-free uniformity constraint really identifies all
-conditioned events with the uniform slice law. Off-slice singletons have
-zero mass in both records. On the slice, conditioning changes the ticket
-denominator from the full proposal count to the accepted count. -/
-theorem Protocol.conditionOn_uniform [DecidableEq Z] (model : Protocol Z n)
-    (k : Fin (n + 1)) (supported : model.proposal.EventPositive (sliceEvent n k)) :
-    model.UniformOnAcceptance k ↔
-      (⟨model.proposal.conditionOn (sliceEvent n k) supported⟩ : Distro (Word n)).SameLaw
-        ((sliceGrid n k).uniform (sliceGrid_positive n k)) := by
+/-- Cross multiplication verifies exactly uniformity of any declared
+finite accepted set, including when off-set singletons have positive
+unconditional proposal mass. Keep the evidence proof explicit. -/
+theorem Protocol.conditionOn_uniform_grid [DecidableEq Z] (model : Protocol Z n)
+    (grid : EntropyGrid (Word n)) (positive : 0 < grid.cells.length) (accept : Event (Word n))
+    (members : ∀ word, accept word = true ↔ word ∈ grid.cells)
+    (supported : model.proposal.EventPositive accept) :
+    (letI : DecidableEq (Word n) := FiniteProduct.assignmentDecidableEq n (fun _ => Bool)
+      (fun _ => inferInstance)
+     ∀ word ∈ grid.cells,
+      QProb.Equiv (QProb.mul (QProb.ofNat grid.cells.length)
+        (model.proposal.probVal (singletonEvent word))) (model.proposal.probVal accept)) ↔
+      (⟨model.proposal.conditionOn accept supported⟩ : Distro (Word n)).SameLaw
+        (grid.uniform positive) := by
   letI : DecidableEq (Word n) := FiniteProduct.assignmentDecidableEq n (fun _ => Bool)
     (fun _ => inferInstance)
-  let uniform := (sliceGrid n k).uniform (sliceGrid_positive n k)
-  let accepted := model.proposal.conditionOn (sliceEvent n k) supported
-  have filtered (word : Word n) (selected : sliceEvent n k word = true) :
+  let uniform := grid.uniform positive
+  let accepted := model.proposal.conditionOn accept supported
+  have filtered (word : Word n) (selected : accept word = true) :
       eventMass accepted.atoms (singletonEvent word) =
         eventMass model.proposal.atoms (singletonEvent word) := by
-    change eventMass (model.proposal.atoms.filter (fun atom => sliceEvent n k atom.1)) _ = _
+    change eventMass (model.proposal.atoms.filter (fun atom => accept atom.1)) _ = _
     rw [eventMass_filter_event]
     apply eventMass_congr
     intro x
@@ -156,32 +161,32 @@ theorem Protocol.conditionOn_uniform [DecidableEq Z] (model : Protocol Z n)
     · subst x
       simp only [selected, Bool.true_and]
     · simp [singletonEvent, same]
-  have equivalence (word : Word n) (listed : word ∈ (sliceGrid n k).cells) :
-      QProb.Equiv (QProb.mul (QProb.ofNat (sliceGrid n k).cells.length)
-        (model.proposal.probVal (singletonEvent word))) (model.acceptance k) ↔
+  have equivalence (word : Word n) (listed : word ∈ grid.cells) :
+      QProb.Equiv (QProb.mul (QProb.ofNat grid.cells.length)
+        (model.proposal.probVal (singletonEvent word))) (model.proposal.probVal accept) ↔
       QProb.Equiv (accepted.probVal (singletonEvent word)) (uniform.pmf word) := by
     rw [EntropyGrid.uniform_pmf _ _ _ listed]
-    have same := filtered word ((mem_sliceGrid word k).mp listed)
+    have same := filtered word ((members word).mpr listed)
     change
-      (sliceGrid n k).cells.length * eventMass model.proposal.atoms (singletonEvent word) *
-          model.proposal.den = eventMass model.proposal.atoms (sliceEvent n k) *
+      grid.cells.length * eventMass model.proposal.atoms (singletonEvent word) *
+          model.proposal.den = eventMass model.proposal.atoms accept *
           (1 * model.proposal.den) ↔
-        eventMass accepted.atoms (singletonEvent word) * (sliceGrid n k).cells.length =
-          1 * eventMass model.proposal.atoms (sliceEvent n k)
+        eventMass accepted.atoms (singletonEvent word) * grid.cells.length =
+          1 * eventMass model.proposal.atoms accept
     rw [same, Nat.one_mul, Nat.one_mul,
-      Nat.mul_comm (sliceGrid n k).cells.length (eventMass model.proposal.atoms (singletonEvent word))]
+      Nat.mul_comm grid.cells.length (eventMass model.proposal.atoms (singletonEvent word))]
     exact ⟨Nat.eq_of_mul_eq_mul_right model.proposal.den_pos,
       fun equal => congrArg (· * model.proposal.den) equal⟩
   constructor
   · intro fit
     apply Distro.sameLaw_of_pmf
     intro word
-    by_cases listed : word ∈ (sliceGrid n k).cells
+    by_cases listed : word ∈ grid.cells
     · exact (equivalence word listed).mp (fit word listed)
-    · have rejected : sliceEvent n k word = false :=
-        Bool.eq_false_iff.mpr (fun selected => listed ((mem_sliceGrid word k).mpr selected))
+    · have rejected : accept word = false :=
+        Bool.eq_false_iff.mpr (fun selected => listed ((members word).mp selected))
       have impossible : eventMass accepted.atoms (singletonEvent word) = 0 := by
-        change eventMass (model.proposal.atoms.filter (fun atom => sliceEvent n k atom.1)) _ = _
+        change eventMass (model.proposal.atoms.filter (fun atom => accept atom.1)) _ = _
         rw [eventMass_filter_event, ← eventMass_false model.proposal.atoms]
         apply eventMass_congr
         intro x
@@ -191,13 +196,22 @@ theorem Protocol.conditionOn_uniform [DecidableEq Z] (model : Protocol Z n)
         · simp [singletonEvent, same]
       have absent : QProb.Equiv (uniform.pmf word) QProb.zero :=
         uniform.pmf_zero_of_almostSure_ne word
-          (fun atom member weight equal => listed (equal ▸ (sliceGrid n k).uniform_support
-            (sliceGrid_positive n k) atom member weight))
+          (fun atom member weight equal => listed (equal ▸ grid.uniform_support
+            positive atom member weight))
       have zero : QProb.Equiv (accepted.probVal (singletonEvent word)) QProb.zero := by
         simp [QProb.Equiv, probVal, impossible, QProb.zero]
       exact QProb.equiv_trans zero (QProb.equiv_symm absent)
   · intro same word listed
     exact (equivalence word listed).mpr (same (singletonEvent word))
+
+/-- A fixed-weight slice is a special case of the finite uniformity test. -/
+theorem Protocol.conditionOn_uniform [DecidableEq Z] (model : Protocol Z n)
+    (k : Fin (n + 1)) (supported : model.proposal.EventPositive (sliceEvent n k)) :
+    model.UniformOnAcceptance k ↔
+      (⟨model.proposal.conditionOn (sliceEvent n k) supported⟩ : Distro (Word n)).SameLaw
+        ((sliceGrid n k).uniform (sliceGrid_positive n k)) :=
+  model.conditionOn_uniform_grid (sliceGrid n k) (sliceGrid_positive n k) (sliceEvent n k)
+    (fun word => (mem_sliceGrid word k).symm) supported
 
 /-- The singleton mass of a proposal conditional on its seed is the
 product of the singleton masses of the independent Booleans. -/

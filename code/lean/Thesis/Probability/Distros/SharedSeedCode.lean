@@ -116,6 +116,21 @@ theorem certain_lower (model : Protocol Z n) (fit : code.Feasible model QProb.on
   exact (ExactLog.le_congr (ExactLog.equiv_trans entropy
     (code.grid.uniform_entropy code.positive)) (ExactLog.equiv_refl _)).mp lower
 
+-- Accepted singleton masses use exactly the same normalizing acceptance
+-- count, with no rational division needed in the representable rows.
+def UniformOnAcceptance (model : Protocol Z n) : Prop :=
+  ∀ word ∈ code.grid.cells, QProb.Equiv (QProb.mul (QProb.ofNat code.grid.cells.length)
+    (model.proposal.probVal (singletonEvent word))) (model.proposal.probVal code.accept)
+
+/-- The probability record is uniform after conditioning if and only if
+its accepted singleton masses satisfy the division-free equations. -/
+theorem conditionOn_uniform (model : Protocol Z n)
+    (supported : model.proposal.EventPositive code.accept) :
+    code.UniformOnAcceptance model ↔
+      (⟨model.proposal.conditionOn code.accept supported⟩ : Distro (Word n)).SameLaw
+        (code.grid.uniform code.positive) :=
+  model.conditionOn_uniform_grid code.grid code.positive code.accept code.accepts_iff supported
+
 /-- Use a uniform seed on the declared code and copy its bits. This
 attains the certainty lower bound exactly and therefore also serves every
 lower threshold admitted by the same uniformity requirement. -/

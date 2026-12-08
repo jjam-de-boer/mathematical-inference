@@ -70,7 +70,7 @@ example : ExactLog.Equiv oneFlipExample.cost (ExactLog.ofSignedRatio ⟨3, 2, by
     · subst word
       decide
     · unfold reduced oneFlipSeedMass
-      simp only [if_neg same]
+      rw [if_neg same, Code.oneFlipSeedMass_other _ _ _ _ same]
       decide
   · change ExactLog.Equiv (ExactLog.listSum [entropyTerm half, entropyTerm quarter, entropyTerm quarter]) _
     decide

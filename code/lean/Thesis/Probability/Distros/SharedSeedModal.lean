@@ -1,3 +1,6 @@
+import Thesis.Probability.IndependentConditioning
+import Thesis.Probability.FiniteProductResponse
+import Thesis.Probability.FiniteEnumerationBounds
 import Thesis.Probability.Distros.SharedSeedRejection
 import Thesis.Probability.Distros.SharedSeedJoint
 import Thesis.Probability.FiniteRecordConsistencyBounds
@@ -272,5 +275,140 @@ theorem Protocol.conditioned_acceptedMode_event_bounds [DecidableEq Z] (model : 
       (QProb.add_le_add modal.1 (QProb.le_refl _))),
     QProb.le_trans modal.2 (QProb.le_congr (QProb.equiv_refl _) (combine' _)
       (QProb.add_le_add conditioned.1 (QProb.le_refl _)))⟩
+
+/-- Distinct coordinates of an independent product have the product of
+their marginal event masses. The other coordinates are unrestricted. -/
+private theorem record_two_coordinates (recordAt : Fin n → FiniteProbRecord Bool)
+    (i j : Fin n) (different : i ≠ j) (left right : Event Bool) :
+    QProb.Equiv ((record n (fun _ => Bool) recordAt).probVal (fun w => left (w i) && right (w j)))
+      (QProb.mul ((recordAt i).probVal left) ((recordAt j).probVal right)) := by
+  let E := fun k : Fin n => fun b => if k = i then left b else true
+  let F := fun k : Fin n => fun b => if k = j then right b else true
+  let R := record n (fun _ => Bool) recordAt
+  have equality : (fun w : Word n => left (w i) && right (w j)) =
+      rectangularEvent n (fun _ => Bool) (fun k b => E k b && F k b) := by
+    rw [← rectangularEvent_inter]
+    funext w
+    rw [rectangularEvent_singleton n Bool i left w, rectangularEvent_singleton n Bool j right w]
+  rw [equality]
+  refine QProb.equiv_trans (record_rectangular_probVal n (fun _ => Bool) recordAt _) ?_
+  have split (k : Fin n) : QProb.Equiv ((recordAt k).probVal (fun b => E k b && F k b))
+      (QProb.mul (if k = i then (recordAt i).probVal left else QProb.one)
+        (if k = j then (recordAt j).probVal right else QProb.one)) := by
+    by_cases atI : k = i
+    · subst k
+      simp only [E, F, if_pos rfl, if_neg different, Bool.and_true]
+      exact QProb.equiv_symm (QProb.mul_one _)
+    · by_cases atJ : k = j
+      · subst k
+        simp only [E, F, if_pos rfl, if_neg atI, Bool.true_and]
+        exact QProb.equiv_trans (QProb.equiv_refl _) (QProb.equiv_symm (QProb.one_mul _))
+      · simpa only [E, F, if_neg atI, if_neg atJ, Bool.and_self, topEvent] using
+          QProb.equiv_trans (recordAt k).normalization (QProb.equiv_symm (QProb.mul_one QProb.one))
+  refine QProb.equiv_trans (qProduct_congr n split) ?_
+  refine QProb.equiv_trans (qProduct_pointwise_mul n _ _) ?_
+  exact QProb.mul_congr (qProduct_singleton n i _) (qProduct_singleton n j _)
+
+/-- Inside a separated acceptance set, different accepted words disagree
+in two distinct coordinates. If all differences were confined to one
+coordinate, the second word would be the rejected single flip. -/
+private theorem two_different (accept : Event (Word n))
+    (separated : ∀ i w, accept w = true → accept (flipAt i w) = false)
+    (first second : Word n) (a : accept first = true) (b : accept second = true)
+    (different : second ≠ first) :
+    ∃ i j : Fin n, i ≠ j ∧ second i ≠ first i ∧ second j ≠ first j := by
+  have mismatch : ∃ i, second i ≠ first i := by
+    by_cases found : ∃ i, second i ≠ first i
+    · exact found
+    · exact False.elim (different (funext (fun i => Decidable.byContradiction (fun h => found ⟨i, h⟩))))
+  obtain ⟨i, here⟩ := mismatch
+  by_cases other : ∃ j, i ≠ j ∧ second j ≠ first j
+  · obtain ⟨j, distinct, changed⟩ := other
+    exact ⟨i, j, distinct, here, changed⟩
+  · have equal : second = flipAt i first := by
+      funext j
+      by_cases position : j = i
+      · subst j
+        rw [flipAt_here]
+        cases one : first i <;> cases two : second i <;> simp only [one, two, Bool.not_false, Bool.not_true] at here ⊢ <;>
+          first | rfl | exact False.elim (here rfl)
+      · rw [flipAt_else _ _ _ position]
+        exact Decidable.byContradiction (fun changed => other ⟨j, Ne.symm position, changed⟩)
+    rw [equal, separated i first a] at b
+    cases b
+
+/-- If a seed's modal word is accepted, the conditional probability of
+reaching any other accepted word is at most `n²` times its squared
+conditional rejection rate. The estimate counts all pairs of distinct
+mismatches and allows both deterministic factors and zero rejection. -/
+theorem Protocol.modal_transfer_bound [DecidableEq Z] (model : Protocol Z n) (z : Z)
+    (accept : Event (Word n))
+    (separated : ∀ i w, accept w = true → accept (flipAt i w) = false)
+    (accepted : accept (model.modalWord z) = true) :
+    let reject := (model.component z).probVal (complement accept)
+    QProb.LE ((model.component z).probVal (fun word => accept word && decide (word ≠ model.modalWord z)))
+      (QProb.scale (n * n) (QProb.mul reject reject)) := by
+  let R := model.component z
+  let chosen := model.modalWord z
+  let reject := R.probVal (complement accept)
+  let pairs := (List.finRange n).flatMap (fun i => (List.finRange n).map (fun j => (i,j)))
+  let test : Fin n × Fin n → Event (Word n) := fun pair word =>
+    decide (pair.1 ≠ pair.2) && (decide (word pair.1 ≠ chosen pair.1) && decide (word pair.2 ≠ chosen pair.2))
+  have inclusion : QProb.LE (R.probVal (fun word => accept word && decide (word ≠ chosen)))
+      (R.probVal (unionList (pairs.map test))) := by
+    apply R.probVal_mono
+    intro word kept
+    obtain ⟨i, j, diff, first, second⟩ := two_different accept separated chosen word accepted
+      (Bool.and_eq_true_iff.mp kept).1 (of_decide_eq_true (Bool.and_eq_true_iff.mp kept).2)
+    have located : (i,j) ∈ pairs := List.mem_flatMap.mpr
+      ⟨i, List.mem_finRange i, List.mem_map_of_mem (List.mem_finRange j)⟩
+    -- An explicitly selected true pair rules out the empty union event.
+    cases all : unionList (pairs.map test) word
+    · have impossible := (unionList_map_false test pairs word).mp all (i,j) located
+      have yes : test (i,j) word = true :=
+        Bool.and_eq_true_iff.mpr ⟨decide_eq_true diff,
+          Bool.and_eq_true_iff.mpr ⟨decide_eq_true first, decide_eq_true second⟩⟩
+      rw [yes] at impossible
+      cases impossible
+    · rfl
+  have each (pair : Fin n × Fin n) (_ : pair ∈ pairs) :
+      QProb.LE (R.probVal (test pair)) (QProb.mul reject reject) := by
+    rcases pair with ⟨i,j⟩
+    by_cases same : i = j
+    · have empty : test (i,j) = fun _ => false := by
+        funext word
+        change (decide (i ≠ j) && _) = false
+        rw [decide_eq_false (fun apart => apart same), Bool.false_and]
+      rw [empty]
+      exact QProb.le_congr (QProb.equiv_symm R.probVal_false) (QProb.equiv_refl _) (QProb.zero_le _)
+    · have multiplied := record_two_coordinates
+        (fun k => QProb.bernoulliRecord (model.chance z k) (model.bounded z k)) i j same
+          (fun b => decide (b ≠ chosen i)) (fun b => decide (b ≠ chosen j))
+      have left := record_coordinate_probVal n Bool
+        (fun k => QProb.bernoulliRecord (model.chance z k) (model.bounded z k)) i
+          (fun b => decide (b ≠ chosen i))
+      have right := record_coordinate_probVal n Bool
+        (fun k => QProb.bernoulliRecord (model.chance z k) (model.bounded z k)) j
+          (fun b => decide (b ≠ chosen j))
+      have minors := QProb.mul_congr
+        (QProb.equiv_trans (QProb.equiv_symm left) (modalCoordinate_error model z i))
+        (QProb.equiv_trans (QProb.equiv_symm right) (modalCoordinate_error model z j))
+      have equal : QProb.Equiv (R.probVal (test (i,j)))
+          (QProb.mul (minorMass (model.chance z i)) (minorMass (model.chance z j))) := by
+        have event : test (i,j) = fun w => decide (w i ≠ chosen i) && decide (w j ≠ chosen j) := by
+          funext word
+          change (decide (i ≠ j) && _) = _
+          rw [decide_eq_true same, Bool.true_and]
+        rw [event]
+        exact QProb.equiv_trans multiplied minors
+      exact QProb.le_congr (QProb.equiv_symm equal) (QProb.equiv_refl _)
+        (QProb.mul_le_mul (model.minor_le_excluded_flip_rejection z i accept (separated i))
+          (model.minor_le_excluded_flip_rejection z j accept (separated j)))
+  have bound := probVal_unionList_map_le R test pairs (QProb.mul reject reject) each
+  have size : pairs.length = n * n := by
+    unfold pairs
+    rw [length_flatMap_of_length _ _ n (by intro i; rw [List.length_map, List.length_finRange]), List.length_finRange]
+  rw [size] at bound
+  exact QProb.le_trans inclusion bound
 
 end Thesis.Probability.Distros.SharedSeedAcceptance
