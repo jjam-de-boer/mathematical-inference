@@ -154,10 +154,14 @@ inductive RadiusCheck (radius : SignedRatio) where
       (reads : problem.host.InBand center (fun _ => radius) witness)
       (excludes : ∀ target, ¬ problem.host.ServesOn (problem.host.InBand center (fun _ => radius)) target)
 
-def checkRadius (radius : SignedRatio) : problem.RadiusCheck radius :=
-  match (problem.compiled.obstructions.fibre (fun _ : Fin 1 => radius)).check with
+/-- Slice an already computed obstruction formula. The equality is
+erased at runtime, so multiple checks can use the same projection. -/
+def checkRadiusOn (obstructions : LinearFormula (1 + read))
+    (same : obstructions = problem.compiled.obstructions) (radius : SignedRatio) : problem.RadiusCheck radius :=
+  match (obstructions.fibre (fun _ : Fin 1 => radius)).check with
   | .feasible center member => by
-    obtain ⟨admitted, excludes⟩ := (problem.compiled.obstructions_iff _).mp ((LinearFormula.fibre_iff _ _ _).mp member)
+    obtain ⟨admitted, excludes⟩ := (problem.compiled.obstructions_iff _).mp
+      (same ▸ (LinearFormula.fibre_iff _ _ _).mp member)
     have compatible := (problem.attainable_iff _ center).mp admitted
     let rows := problem.host.original ++ problem.host.bandRows center (fun _ => radius)
     have rowsIff (p : Fin old → SignedRatio) : Satisfies rows p ↔
@@ -179,11 +183,14 @@ def checkRadius (radius : SignedRatio) : problem.RadiusCheck radius :=
         (Fin.addCases (fun _ : Fin 1 => radius) center)
       · exact good
       · exact False.elim (noObstruction center ((LinearFormula.fibre_iff _ _ _).mpr
-          ((problem.compiled.obstructions_iff _).mpr ⟨(problem.attainable_iff _ _).mpr ⟨valid, fits⟩,
+          (same.symm ▸ (problem.compiled.obstructions_iff _).mpr ⟨(problem.attainable_iff _ _).mpr ⟨valid, fits⟩,
             fun target qualifies => good ((existsSuffix_addCases _ _ _ _).mpr
               ⟨target, (problem.compiled.qualifies_iff _ _).mpr qualifies⟩)⟩)))
     obtain ⟨target, member⟩ := (existsSuffix_addCases _ _ _ _).mp qualifies
     exact ⟨target, (problem.qualifies_iff _ _ _).mp ((problem.compiled.qualifies_iff _ _).mp member)⟩)
+
+def checkRadius (radius : SignedRatio) : problem.RadiusCheck radius :=
+  problem.checkRadiusOn problem.compiled.obstructions rfl radius
 
 theorem passes_mono {small large : SignedRatio} (order : LE small large)
     (passes : problem.Passes large) : problem.Passes small := by

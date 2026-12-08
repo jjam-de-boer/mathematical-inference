@@ -92,9 +92,17 @@ inductive StrictCheck (closed strict : List (Inequality n)) where
       (positive : ∀ row ∈ strict, row.Strict point)
   | excluded (refutes : ¬ ∃ point, Satisfies closed point ∧ ∀ row ∈ strict, row.Strict point)
 
+private abbrev StrictWitness (closed strict : List (Inequality n)) :=
+  {point : Fin n → SignedRatio // Satisfies closed point ∧ ∀ row ∈ strict, row.Strict point}
+
+private inductive StrictSearch (closed strict : List (Inequality n)) where
+  | feasible (lift : Unit → StrictWitness closed strict)
+  | excluded (refutes : ¬ ∃ point, Satisfies closed point ∧ ∀ row ∈ strict, row.Strict point)
+
 /-- Project onto the shared margin before checking its endpoints. Only
-the positive case lifts a full assignment from the upper endpoint. -/
-private def checkStrictPruned (closed strict : List (Inequality n)) : StrictCheck closed strict := by
+the positive case can lift a full assignment from the upper endpoint.
+Branches used only for feasibility need not execute this lift. -/
+private def searchStrictPruned (closed strict : List (Inequality n)) : StrictSearch closed strict := by
   let system := marginSystem closed strict
   let projected := projectToOne n system
   have low : headRow 0 (-1) zero ∈ projected :=
@@ -129,9 +137,10 @@ private def checkStrictPruned (closed strict : List (Inequality n)) : StrictChec
         obtain ⟨values, holds, positive⟩ := encodeMargin closed strict point fits strictPos
         exact positive (le_trans (range.bounds _ (projectToOne_sound n system values holds)).2 atMostZero))
     else
+      refine .feasible (fun _ => ?_)
       let lifted := liftFromOne n system range.upper range.upper_valid
       have valid := (marginSystem_iff closed strict lifted.val).mp lifted.property.1
-      refine .feasible (fun i => lifted.val i.succ) valid.1 (fun row listed => ?_)
+      refine ⟨(fun i => lifted.val i.succ), valid.1, fun row listed => ?_⟩
       change 0 < (row.slack (fun i => lifted.val i.succ)).num
       have atLeastMargin := valid.2.1 row listed
       have positive : ¬ LE (row.slack (fun i => lifted.val i.succ)) zero := fun fails =>
@@ -140,13 +149,30 @@ private def checkStrictPruned (closed strict : List (Inequality n)) : StrictChec
       · exact strictPos
       · exact False.elim (positive ((le_zero_iff_nonpositive _).mpr (by omega)))
 
+private def searchStrict (closed strict : List (Inequality n)) : StrictSearch closed strict :=
+  let reduced := pruneStored closed
+  match searchStrictPruned reduced.rows strict with
+  | .feasible lift => .feasible (fun _ =>
+      let found := lift ()
+      ⟨found.val, reduced.restores found.val found.property.1, found.property.2⟩)
+  | .excluded refutes => .excluded (fun ⟨values, fits, positive⟩ =>
+      refutes ⟨values, fun row listed => fits row (reduced.subset row listed), positive⟩)
+
 /-- Repeated marginal and experiment rows need only be projected once.
 The checked pruning proof restores every discarded closed constraint. -/
 def checkStrict (closed strict : List (Inequality n)) : StrictCheck closed strict :=
-  let reduced := pruneStored closed
-  match checkStrictPruned reduced.rows strict with
-  | .feasible values fits positive => .feasible values (reduced.restores values fits) positive
-  | .excluded refutes => .excluded (fun ⟨values, fits, positive⟩ =>
-      refutes ⟨values, fun row listed => fits row (reduced.subset row listed), positive⟩)
+  match searchStrict closed strict with
+  | .feasible lift =>
+    let found := lift ()
+    .feasible found.val found.property.1 found.property.2
+  | .excluded refutes => .excluded refutes
+
+/-- Decide a strict conjunction for branch pruning. Back-substitution
+occurs only in the erased proof that the region is nonempty. -/
+def decideStrictFeasible (closed strict : List (Inequality n)) :
+    Decidable (∃ point, Satisfies closed point ∧ ∀ row ∈ strict, row.Strict point) :=
+  match searchStrict closed strict with
+  | .feasible lift => isTrue ⟨(lift ()).val, (lift ()).property⟩
+  | .excluded refutes => isFalse refutes
 
 end Thesis.Probability.Distros.RationalLinear
