@@ -311,8 +311,8 @@ private theorem outsideOn_iff (domain : LinearFormula n) (region : LinearRegion 
     exact ⟨fun ⟨_, mem, _⟩ => False.elim (List.not_mem_nil mem),
       fun ⟨_, no⟩ => False.elim (no (fun _ mem => False.elim (List.not_mem_nil mem)))⟩
   | cons atom rest ih =>
-    have all : (atom :: rest : LinearRegion n).Holds point ↔ atom.Holds point ∧ rest.Holds point := by
-      change ([atom] ++ rest : LinearRegion n).Holds point ↔ _
+    have all : LinearRegion.Holds (atom :: rest) point ↔ atom.Holds point ∧ LinearRegion.Holds rest point := by
+      change LinearRegion.Holds ([atom] ++ rest) point ↔ _
       rw [LinearRegion.append_iff]
       exact and_congr ⟨fun fits => fits _ (List.mem_singleton_self _), fun fits _ mem =>
         (List.mem_singleton.mp mem).symm ▸ fits⟩ Iff.rfl
