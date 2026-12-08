@@ -269,6 +269,14 @@ theorem oneFlipWitness_feasible (listed : favoured ∈ code.grid.cells) (pivot :
   simp only [QProb.Equiv, QProb.ofNat, QProb.mul, oneFlipCellMass, original, card, Nat.one_mul]
   ac_rfl
 
+/-- The probability of a seed label is computed on the actual
+rational seed record, including the repeated favoured label. -/
+theorem oneFlipWitness_seed_pmf (listed : favoured ∈ code.grid.cells) (pivot : Fin n)
+    (word : Word n) (included : word ∈ code.grid.cells) :
+    (oneFlipWitness code favoured rate positive bounded listed pivot).seed.pmf word =
+      oneFlipSeedMass code favoured rate word :=
+  flipSeed_pmf code favoured rate bounded word included
+
 /-- The witness's exact (unconditional) entropy, with one seed label of
 mass `a/N + 1-a` and every other label at `a/N`. -/
 theorem oneFlipWitness_cost (listed : favoured ∈ code.grid.cells) (pivot : Fin n) :

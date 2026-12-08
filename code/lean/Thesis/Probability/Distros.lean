@@ -1,4 +1,4 @@
-import Thesis.Probability.Distros.SharedSeedLedgerQuadratic
+import Thesis.Probability.Distros.SharedSeedQuadraticWitness
 import Thesis.Probability.Distros.SharedSeedInterventions
 import Thesis.Probability.Distros.SharedSeedAcceptance
 import Thesis.Probability.Distros.SharedSeedTwoBit
