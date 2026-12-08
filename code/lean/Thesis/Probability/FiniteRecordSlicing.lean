@@ -60,20 +60,28 @@ private theorem fibreEvents_pairwise (project : Ω -> A) (event : Event Ω)
 
 /-- Exact decomposition of any event over the fibres of a supplied finite
 projection.  Positivity of individual fibres is not required. -/
-theorem probVal_equiv_listSum_fibres (record : FiniteProbRecord Ω)
+theorem probVal_equiv_listSum_covered_fibres (record : FiniteProbRecord Ω)
     (project : Ω -> A) (event : Event Ω) (values : List A)
-    (nodup : values.Nodup) (complete : forall value, value ∈ values) :
+    (nodup : values.Nodup) (covers : forall unit, project unit ∈ values) :
     QProb.Equiv (record.probVal event)
       (QProb.listSum (values.map (fun value => record.probVal (fibreEvent project event value)))) := by
   have covered : unionList (values.map (fibreEvent project event)) = event := by
     rw [unionList_fibreEvents]
     funext unit
-    have selected : membershipEvent values (project unit) = true := decide_eq_true (complete _)
+    have selected : membershipEvent values (project unit) = true := decide_eq_true (covers unit)
     rw [selected, Bool.true_and]
   have additive := record.finite_additivity_family
     (values.map (fibreEvent project event)) (fibreEvents_pairwise project event values nodup)
   rw [covered, List.map_map] at additive
   exact additive
+
+/-- The complete alphabet version of the finite fibre partition. -/
+theorem probVal_equiv_listSum_fibres (record : FiniteProbRecord Ω)
+    (project : Ω -> A) (event : Event Ω) (values : List A)
+    (nodup : values.Nodup) (complete : forall value, value ∈ values) :
+    QProb.Equiv (record.probVal event)
+      (QProb.listSum (values.map (fun value => record.probVal (fibreEvent project event value)))) :=
+  record.probVal_equiv_listSum_covered_fibres project event values nodup (fun unit => complete (project unit))
 
 /-- The same fibre decomposition holds at exact natural mass level.
 Only the record's positive total denominator is cancelled; individual

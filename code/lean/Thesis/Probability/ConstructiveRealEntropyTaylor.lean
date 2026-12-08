@@ -537,4 +537,66 @@ theorem uniformTaylor_bounds [DecidableEq A] (grid : EntropyGrid A) (nonempty : 
   exact ⟨(le_congr (add_zero _) (equiv_symm formula)).mp (add_le_add (le_refl _) nonneg),
     (le_congr (equiv_symm formula) (equiv_refl _)).mp (add_le_add (le_refl _) bounded)⟩
 
+/-- An exact rational probability error suffices for the Taylor
+enclosure. The permitted radius forces all listed cell masses to be
+positive, even if the original presentation contains zero-weight atoms.
+In particular, callers need no witness of positivity beyond these
+two closed error inequalities. -/
+theorem uniformTaylor_bounds_of_mass_error [DecidableEq A] (grid : EntropyGrid A)
+    (nonempty : 0 < grid.cells.length) (law : Distro A)
+    (support : law.AlmostSurely (fun cell => cell ∈ grid.cells))
+    (error : QProb) (small : QProb.LE (QProb.mul ⟨grid.cells.length, 2, by decide⟩ error) ⟨1, 4, by decide⟩)
+    (close : ∀ cell ∈ grid.cells,
+      QProb.LE (law.pmf cell) (QProb.add ⟨1, grid.cells.length, nonempty⟩ error) ∧
+      QProb.LE ⟨1, grid.cells.length, nonempty⟩ (QProb.add (law.pmf cell) error)) :
+    let radius := scaledCell grid.cells.length error
+    let deficit := mul (ExactLog.sub (ExactLog.log (PositiveRatio.ofNat grid.cells.length nonempty))
+      (law.entropy grid support)).interpret lnTwo
+    let approx := uniformTaylor grid nonempty law
+    LE approx deficit ∧ LE deficit (add approx (mul radius (mul radius (mul (rational 32) (square radius))))) := by
+  let size := grid.cells.length
+  let factor : QProb := ⟨size, 2, by decide⟩
+  let reference : QProb := ⟨1, size, nonempty⟩
+  let radius := scaledCell size error
+  have scale_order {p q : QProb} (h : QProb.LE p q) : LE (scaledCell size p) (scaledCell size q) :=
+    (ofSignedRatio_le_iff _ _).mpr ((SignedRatio.toSignedRatio_le_iff _ _).mpr
+      (QProb.mul_le_mul (QProb.le_refl factor) h))
+  have base : QProb.Equiv (QProb.mul factor reference) ⟨1, 2, by decide⟩ := by
+    change (size * 1) * 2 = 1 * (2 * size)
+    simp only [Nat.mul_one, Nat.one_mul, Nat.mul_comm]
+  have atBase : Equiv (scaledCell size reference) half :=
+    (ofSignedRatio_equiv_iff _ _).mpr (QProb.toSignedRatio_congr base)
+  have distribute (p q : QProb) : Equiv (scaledCell size (QProb.add p q))
+      (add (scaledCell size p) (scaledCell size q)) := by
+    refine equiv_trans ((ofSignedRatio_equiv_iff _ _).mpr
+      (QProb.toSignedRatio_congr (QProb.mul_add_distrib factor p q))) ?_
+    unfold scaledCell
+    rw [QProb.toSignedRatio_add]
+    exact equiv_symm (ofSignedRatio_add _ _)
+  have nonneg : LE zero radius :=
+    (ofSignedRatio_le_iff _ _).mpr ((SignedRatio.toSignedRatio_le_iff _ _).mpr (QProb.zero_le _))
+  have realSmall : LE radius (rational 1 4) :=
+    (ofSignedRatio_le_iff _ _).mpr ((SignedRatio.toSignedRatio_le_iff _ _).mpr small)
+  apply uniformTaylor_bounds grid nonempty law support radius nonneg realSmall
+  intro cell listed
+  let p := law.pmf cell
+  have forward := (le_congr (equiv_refl _) (equiv_trans (distribute reference error)
+    (add_congr atBase (equiv_refl _)))).mp (scale_order (close cell listed).1)
+  have backward := (le_congr atBase (distribute p error)).mp (scale_order (close cell listed).2)
+  have shifted := add_le_add backward (le_refl (neg radius))
+  have lower : LE (sub half radius) (scaledCell size p) :=
+    (le_congr (equiv_refl _) (equiv_trans (add_assoc _ _ _) (equiv_trans
+      (add_congr (equiv_refl _) (add_neg _)) (add_zero _)))).mp shifted
+  refine ⟨?_, lower, forward⟩
+  by_cases positive : 0 < p.num
+  · exact positive
+  · have zeroCount := Nat.eq_zero_of_not_pos positive
+    have unchanged : QProb.Equiv (QProb.add p error) error := by
+      change (p.num * error.den + error.num * p.den) * error.den = error.num * (p.den * error.den)
+      rw [zeroCount, Nat.zero_mul, Nat.zero_add, Nat.mul_assoc]
+    have tooLarge := QProb.le_congr base (QProb.equiv_refl (QProb.mul factor error))
+      (QProb.mul_le_mul (QProb.le_refl factor)
+        (QProb.le_congr (QProb.equiv_refl _) unchanged (close cell listed).2))
+    exact False.elim ((by decide : ¬ QProb.LE ⟨1, 2, by decide⟩ ⟨1, 4, by decide⟩) (QProb.le_trans tooLarge small))
+
 end Thesis.Probability.ConstructiveReal.EntropyTaylor

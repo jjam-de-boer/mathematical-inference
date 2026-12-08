@@ -150,41 +150,48 @@ theorem Protocol.acceptedMode_accepted [DecidableEq Z] (model : Protocol Z n)
   · simpa only [Protocol.acceptedMode, h, Bool.false_eq_true, if_false] using live z
   · simp only [Protocol.acceptedMode, h, if_true]
 
-/-- If the mode is rejected, the mode itself contributes to rejection
-and the union bound covers its complement. In that case the bound is at
-least one, so even a fallback with zero proposal mass is allowed. -/
+/-- A rejected modal word is itself part of the rejection event. The
+complement is controlled by the coordinate union bound, so a rejected
+mode requires at least (1/(n+1)) conditional rejection. -/
+theorem Protocol.one_le_reject_of_mode_reject [DecidableEq Z] (model : Protocol Z n) (z : Z)
+    (accept : Event (Word n))
+    (separated : ∀ i word, accept word = true → accept (flipAt i word) = false)
+    (rejected : accept (model.modalWord z) = false) :
+    QProb.LE QProb.one (QProb.scale (n + 1) ((model.component z).probVal (fun word => !accept word))) := by
+  let law := model.component z
+  let reject := law.probVal (fun word => !accept word)
+  let mode := model.modalWord z
+  let miss : Event (Word n) := fun word => decide (word ≠ mode)
+  have includes : QProb.LE (law.probVal (singletonEvent mode)) reject := by
+    apply law.probVal_mono
+    intro word has
+    change decide (word = mode) = true at has
+    rw [of_decide_eq_true has, rejected]
+    rfl
+  have complement : (fun word => !(singletonEvent mode word)) = miss := by
+    funext word
+    apply Bool.eq_iff_iff.mpr
+    simp only [singletonEvent, Bool.not_eq_true', decide_eq_false_iff_not, miss, decide_eq_true_eq]
+  have partition := (⟨law⟩ : Distro (Word n)).probVal_complement_balance (singletonEvent mode)
+  rw [complement] at partition
+  exact QProb.le_congr partition (scale_succ_equiv reject n)
+    (QProb.add_le_add includes (model.modalWord_error_le z accept separated))
+
+/-- If the mode is rejected, the bound is at least one, so even a
+fallback with zero proposal mass is allowed. -/
 theorem Protocol.acceptedMode_error_le [DecidableEq Z] (model : Protocol Z n) (z : Z)
     (accept : Event (Word n)) (fallback : Z → Word n)
     (separated : ∀ i word, accept word = true → accept (flipAt i word) = false) :
     QProb.LE ((model.component z).probVal
         (fun word => decide (word ≠ model.acceptedMode accept fallback z)))
       (QProb.scale (n + 1) ((model.component z).probVal (fun word => !accept word))) := by
-  let law := model.component z
-  let reject := law.probVal (fun word => !accept word)
-  let mode := model.modalWord z
-  let miss : Event (Word n) := fun word => decide (word ≠ mode)
-  have missed := model.modalWord_error_le z accept separated
-  cases h : accept mode
-  · have includes : QProb.LE (law.probVal (singletonEvent mode)) reject := by
-      apply law.probVal_mono
-      intro word has
-      change decide (word = mode) = true at has
-      rw [of_decide_eq_true has, h]
-      rfl
-    have complement : (fun word => !(singletonEvent mode word)) = miss := by
-      funext word
-      apply Bool.eq_iff_iff.mpr
-      simp only [singletonEvent, Bool.not_eq_true', decide_eq_false_iff_not, miss, decide_eq_true_eq]
-    have partition := (⟨law⟩ : Distro (Word n)).probVal_complement_balance (singletonEvent mode)
-    rw [complement] at partition
-    have total := QProb.le_congr partition (scale_succ_equiv reject n)
-      (QProb.add_le_add includes missed)
-    exact QProb.le_trans (law.probVal_le_one _) total
-  · have same : model.acceptedMode accept fallback z = mode := by
-      change (if accept mode then mode else fallback z) = mode
-      simp only [h, if_true]
+  cases h : accept (model.modalWord z)
+  · exact QProb.le_trans ((model.component z).probVal_le_one _)
+      (model.one_le_reject_of_mode_reject z accept separated h)
+  · have same : model.acceptedMode accept fallback z = model.modalWord z := by
+      simp only [Protocol.acceptedMode, h, if_true]
     rw [same]
-    apply QProb.le_trans missed
+    apply QProb.le_trans (model.modalWord_error_le z accept separated)
     exact QProb.le_of_same_den rfl (Nat.mul_le_mul_right _ (Nat.le_succ n))
 
 /-- The probability of disagreement between the proposal and the chosen

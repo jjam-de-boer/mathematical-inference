@@ -1,3 +1,4 @@
+import Thesis.Probability.Distros.SharedSeedDominantTransfer
 import Thesis.Probability.Distros.SharedSeedInterventions
 import Thesis.Probability.Distros.SharedSeedAcceptance
 import Thesis.Probability.Distros.SharedSeedTwoBit
