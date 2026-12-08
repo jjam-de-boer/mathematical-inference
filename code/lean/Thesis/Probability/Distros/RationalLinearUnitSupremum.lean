@@ -183,4 +183,111 @@ def unitSupremum : (formula : LinearFormula 1) → UnitSupremumCheck formula
             fun x below => by obtain ⟨y, fits, above⟩ := tail.approximation x below
                               exact ⟨y, (split y).mpr (Or.inr fits), above⟩⟩
 
+private def mirror (x : SignedRatio) : SignedRatio := sub one x
+
+private theorem mirror_order (x y : SignedRatio) : LE (mirror y) (mirror x) ↔ LE x y := by
+  rw [le_iff_cross, le_iff_cross]
+  simp only [mirror, sub, add, neg, one, Nat.one_mul, Int.natCast_one, Int.mul_one,
+    Int.mul_add, Int.mul_neg, Int.mul_comm]
+  omega
+
+private theorem mirror_twice (x : SignedRatio) : Equiv (mirror (mirror x)) x := by
+  simp only [mirror, Equiv, sub, add, neg, one, Nat.one_mul, Int.natCast_one, Int.mul_one,
+    Int.neg_add, Int.neg_neg, Int.mul_add, Int.mul_neg, Int.mul_comm]
+  omega
+
+private theorem mirror_unit (x : SignedRatio) :
+    (LE zero (mirror x) ∧ LE (mirror x) one) ↔ (LE zero x ∧ LE x one) := by
+  have zeroAtOne : Equiv (mirror one) zero := by decide
+  have oneAtZero : Equiv (mirror zero) one := by decide
+  rw [← le_congr zeroAtOne (equiv_refl _), ← le_congr (equiv_refl _) oneAtZero,
+    mirror_order, mirror_order]
+  exact and_comm
+
+private def mirrorAtom (atom : LinearAtom 1) : LinearAtom 1 :=
+  ⟨⟨fun i => -atom.row.coefficients i, sub atom.row.bound (scaleInt (atom.row.coefficients 0) one)⟩,
+    atom.strict⟩
+
+private theorem mirrorAtom_iff (atom : LinearAtom 1) (x : SignedRatio) :
+    (mirrorAtom atom).Holds (oneValues x) ↔ atom.Holds (oneValues (mirror x)) := by
+  let c := atom.row.coefficients 0
+  let origin := scaleInt c one
+  let value := neg (scaleInt c x)
+  have reflected : Equiv (dot 1 (mirrorAtom atom).row.coefficients (oneValues x)) value :=
+    equiv_trans (dot_one (mirrorAtom atom).row x) (neg_scaleInt c x)
+  have original : Equiv (dot 1 atom.row.coefficients (oneValues (mirror x))) (add value origin) :=
+    equiv_trans (dot_one atom.row _) (equiv_trans (scaleInt_sub c one x) (add_comm _ _))
+  unfold LinearAtom.Holds
+  change (if atom.strict then (mirrorAtom atom).row.Strict _ else (mirrorAtom atom).row.Holds _) ↔ _
+  split
+  · rw [Inequality.strict_iff, Inequality.strict_iff, le_congr (equiv_refl _) reflected,
+      le_congr (equiv_refl _) original]
+    exact not_congr (sub_le_iff_le_add _ _ _)
+  · unfold Inequality.Holds
+    rw [le_congr reflected (equiv_refl _), le_congr original (equiv_refl _)]
+    exact (add_le_iff_le_sub _ _ _).symm
+
+private def mirrorFormula (formula : LinearFormula 1) : LinearFormula 1 :=
+  formula.map (List.map mirrorAtom)
+
+private theorem mirror_formula (formula : LinearFormula 1) (x : SignedRatio) :
+    WithinUnit (mirrorFormula formula) x ↔ WithinUnit formula (mirror x) := by
+  unfold WithinUnit
+  refine and_congr (mirror_unit x).symm ?_
+  constructor
+  · rintro ⟨region, listed, valid⟩
+    obtain ⟨source, member, rfl⟩ := List.mem_map.mp listed
+    exact ⟨source, member, fun atom inRegion => (mirrorAtom_iff atom x).mp (valid _ (List.mem_map_of_mem inRegion))⟩
+  · rintro ⟨region, listed, valid⟩
+    refine ⟨_, List.mem_map_of_mem listed, fun atom member => ?_⟩
+    obtain ⟨source, inRegion, rfl⟩ := List.mem_map.mp member
+    exact (mirrorAtom_iff source x).mpr (valid source inRegion)
+
+private theorem withinUnit_congr (formula : LinearFormula 1) {x y : SignedRatio} (eq : Equiv x y) :
+    WithinUnit formula x ↔ WithinUnit formula y := by
+  refine and_congr (and_congr (le_congr (equiv_refl _) eq) (le_congr eq (equiv_refl _))) ?_
+  have value : ∀ i, Equiv (oneValues x i) (oneValues y i) := by
+    intro i
+    have atZero : i = 0 := Fin.ext (by have bound := i.isLt; omega)
+    rw [atZero, oneValues_zero, oneValues_zero]
+    exact eq
+  have atom (a : LinearAtom 1) : a.Holds (oneValues x) ↔ a.Holds (oneValues y) := by
+    have evaluated := dot_congr _ a.row.coefficients _ _ value
+    unfold LinearAtom.Holds
+    split
+    · rw [Inequality.strict_iff, Inequality.strict_iff, le_congr (equiv_refl _) evaluated]
+    · exact le_congr evaluated (equiv_refl _)
+  exact exists_congr (fun _ => and_congr Iff.rfl (forall_congr' (fun a =>
+    forall_congr' (fun _ => atom a))))
+
+structure UnitInfimum (formula : LinearFormula 1) where
+  value : SignedRatio
+  within : LE zero value ∧ LE value one
+  bounds : ∀ x, WithinUnit formula x → LE value x
+  approximation : ∀ x, ¬ LE x value → ∃ y, WithinUnit formula y ∧ LE y x
+
+inductive UnitInfimumCheck (formula : LinearFormula 1) where
+  | empty (excludes : ∀ x, ¬ WithinUnit formula x)
+  | bounded (result : UnitInfimum formula)
+
+/-- Take the infimum of a union directly. Reflection preserves each
+open face, so the existing interval fold skips exactly the empty regions. -/
+def unitInfimum (formula : LinearFormula 1) : UnitInfimumCheck formula :=
+  match unitSupremum (mirrorFormula formula) with
+  | .empty excludes => .empty (fun x within =>
+      excludes (mirror x) ((mirror_formula _ _).mpr ((withinUnit_congr _ (mirror_twice x)).mpr within)))
+  | .bounded result => .bounded
+    { value := mirror result.value
+      within := (mirror_unit _).mpr result.within
+      bounds := fun x within => by
+        have reflected := result.bounds (mirror x)
+          ((mirror_formula _ _).mpr ((withinUnit_congr _ (mirror_twice x)).mpr within))
+        exact (le_congr (equiv_refl _) (mirror_twice x)).mp ((mirror_order _ _).mpr reflected)
+      approximation := fun x above => by
+        have below : ¬ LE result.value (mirror x) := fun order =>
+          above ((le_congr (mirror_twice x) (equiv_refl _)).mp ((mirror_order _ _).mpr order))
+        obtain ⟨y, inside, large⟩ := result.approximation (mirror x) below
+        exact ⟨mirror y, (mirror_formula _ _).mp inside,
+          (le_congr (equiv_refl _) (mirror_twice x)).mp ((mirror_order _ _).mpr large)⟩ }
+
 end Thesis.Probability.Distros.RationalLinear

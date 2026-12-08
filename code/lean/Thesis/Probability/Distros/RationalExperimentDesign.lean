@@ -37,20 +37,50 @@ def Qualifies (answer : Fin read → SignedRatio) (candidate : Fin targetCount �
         ∀ coupling : Fin joint → SignedRatio, problem.installed.Holds (Fin.addCases before coupling) →
           problem.safety.Holds (Fin.addCases before coupling)
 
+private def leftBlock (extra : Nat) (formula : LinearFormula n) : LinearFormula (n + extra) :=
+  formula.map (List.map (fun atom => ⟨atom.row.leftBlock extra, atom.strict⟩))
+
+private theorem leftBlock_iff (formula : LinearFormula n) (kept : Fin n → SignedRatio)
+    (suffix : Fin extra → SignedRatio) :
+    (leftBlock extra formula).Holds (Fin.addCases kept suffix) ↔ formula.Holds kept := by
+  have atom_iff (atom : LinearAtom n) :
+      (⟨atom.row.leftBlock extra, atom.strict⟩ : LinearAtom (n + extra)).Holds (Fin.addCases kept suffix) ↔
+        atom.Holds kept := by
+    unfold LinearAtom.Holds
+    cases atom.strict
+    · simpa only [Bool.false_eq_true, if_false, Fin.addCases_left] using atom.row.leftBlock_iff extra
+        (Fin.addCases kept suffix)
+    · have value := dot_leftBlock extra atom.row.coefficients (Fin.addCases kept suffix)
+      simp only [Fin.addCases_left] at value
+      simp only [if_true, Inequality.strict_iff, Inequality.leftBlock]
+      exact not_congr (le_congr (equiv_refl _) value)
+  constructor
+  · rintro ⟨region, listed, holds⟩
+    obtain ⟨source, member, rfl⟩ := List.mem_map.mp listed
+    exact ⟨source, member, fun atom inRegion => (atom_iff atom).mp (holds _ (List.mem_map_of_mem inRegion))⟩
+  · rintro ⟨region, listed, holds⟩
+    refine ⟨_, List.mem_map_of_mem listed, fun atom inRegion => ?_⟩
+    obtain ⟨source, member, rfl⟩ := List.mem_map.mp inRegion
+    exact (atom_iff source).mpr (holds source member)
+
 private def failures : LinearFormula ((read + targetCount) + old) :=
-  let missing := (existsSuffix _ joint problem.installed).prunedComplement
-  let violation := existsSuffix _ joint (problem.installed.intersection problem.safety.prunedComplement)
-  problem.original.intersection ((problem.retained.prunedComplement ++ missing) ++ violation)
+  -- The existential macro search ranges over candidates only. Their
+  -- exact equalities eliminate impossible failure branches before projection.
+  let context := problem.original.intersection (leftBlock old problem.candidates)
+  let differs := context.difference problem.retained
+  let missing := context.difference (existsSuffix _ joint problem.installed)
+  let violation := existsSuffix _ joint (problem.installed.difference problem.safety)
+  (differs ++ missing) ++ (context.intersection violation).prune
 
 def qualifiesFormula : LinearFormula (read + targetCount) :=
-  problem.candidates.intersection (existsSuffix _ old problem.failures).prunedComplement
+  problem.candidates.disjointDifference (existsSuffix _ old problem.failures)
 
 theorem qualifies_iff (answer : Fin read → SignedRatio) (candidate : Fin targetCount → SignedRatio) :
     problem.qualifiesFormula.Holds (Fin.addCases answer candidate) ↔ problem.Qualifies answer candidate := by
   unfold qualifiesFormula Qualifies
-  rw [intersection_iff, LinearFormula.prunedComplement_iff, existsSuffix_addCases]
+  rw [disjointDifference_iff, existsSuffix_addCases]
   let chosen : Fin (read + targetCount) → SignedRatio := Fin.addCases answer candidate
-  have fails (original : Fin old → SignedRatio) :
+  have fails (admissible : problem.candidates.Holds chosen) (original : Fin old → SignedRatio) :
       problem.failures.Holds (Fin.addCases chosen original) ↔
         problem.original.Holds (Fin.addCases chosen original) ∧
           ((¬ problem.retained.Holds (Fin.addCases chosen original) ∨
@@ -58,18 +88,22 @@ theorem qualifies_iff (answer : Fin read → SignedRatio) (candidate : Fin targe
             ∃ coupling : Fin joint → SignedRatio,
               problem.installed.Holds (Fin.addCases (Fin.addCases chosen original) coupling) ∧
                 ¬ problem.safety.Holds (Fin.addCases (Fin.addCases chosen original) coupling)) := by
-    rw [failures, intersection_iff, union_iff, union_iff, LinearFormula.prunedComplement_iff, LinearFormula.prunedComplement_iff,
-      existsSuffix_addCases _ _ (problem.installed.intersection problem.safety.prunedComplement) _]
-    refine and_congr Iff.rfl (or_congr Iff.rfl ?_)
-    constructor <;> rintro ⟨coupling, h⟩ <;> refine ⟨coupling, ?_⟩
-    · exact ⟨((intersection_iff _ _ _).mp h).1,
-        (LinearFormula.prunedComplement_iff _ _).mp ((intersection_iff _ _ _).mp h).2⟩
-    · exact (intersection_iff _ _ _).mpr ⟨h.1, (LinearFormula.prunedComplement_iff _ _).mpr h.2⟩
+    simp only [failures, union_iff, difference_iff, prune_iff, intersection_iff, leftBlock_iff,
+      admissible, and_true, existsSuffix_addCases _ _ (problem.installed.difference problem.safety) _]
+    constructor
+    · rintro ((⟨admitted, diff⟩ | ⟨admitted, missing⟩) | ⟨admitted, coupling, violates⟩)
+      · exact ⟨admitted, Or.inl (Or.inl diff)⟩
+      · exact ⟨admitted, Or.inl (Or.inr missing)⟩
+      · exact ⟨admitted, Or.inr ⟨coupling, violates⟩⟩
+    · rintro ⟨admitted, (diff | missing) | ⟨coupling, fits, violates⟩⟩
+      · exact Or.inl (Or.inl ⟨admitted, diff⟩)
+      · exact Or.inl (Or.inr ⟨admitted, missing⟩)
+      · exact Or.inr ⟨admitted, coupling, fits, violates⟩
   constructor
   · rintro ⟨admissible, none⟩
     refine ⟨admissible, fun original admitted => ?_⟩
     have excludes (bad : _) : False :=
-      none ⟨original, (fails original).mpr ⟨admitted, bad⟩⟩
+      none ⟨original, (fails admissible original).mpr ⟨admitted, bad⟩⟩
     have retained : problem.retained.Holds (Fin.addCases chosen original) := by
       by_cases good : problem.retained.Holds (Fin.addCases chosen original)
       · exact good
@@ -84,23 +118,37 @@ theorem qualifies_iff (answer : Fin read → SignedRatio) (candidate : Fin targe
     · exact False.elim (excludes (Or.inr ⟨coupling, fits, safe⟩))
   · rintro ⟨candidateFits, robust⟩
     refine ⟨candidateFits, fun ⟨original, failure⟩ => ?_⟩
-    obtain ⟨admitted, obstruction⟩ := (fails original).mp failure
+    obtain ⟨admitted, obstruction⟩ := (fails candidateFits original).mp failure
     obtain ⟨retained, extension, safe⟩ := robust original admitted
     rcases obstruction with (differs | missing) | ⟨coupling, fits, violates⟩
     · exact differs retained
     · exact missing ((existsSuffix_addCases _ _ _ _).mpr extension)
     · exact violates (safe coupling fits)
 
+private def attainableCandidates : ExperimentDesignProblem read targetCount old joint :=
+  { problem with candidates := problem.candidates.intersection (leftBlock targetCount problem.attainable) }
+
+private theorem attainableCandidates_iff (answer : Fin read → SignedRatio)
+    (candidate : Fin targetCount → SignedRatio) (available : problem.attainable.Holds answer) :
+    problem.attainableCandidates.Qualifies answer candidate ↔ problem.Qualifies answer candidate := by
+  simp only [Qualifies, attainableCandidates, intersection_iff, leftBlock_iff, available, and_true]
+
+/-- Only an attainable reading can obstruct a design. Include its domain
+while eliminating original and candidate coordinates, so the declared
+simplex equalities constrain the inner partitions as well. -/
 def obstructions : LinearFormula read :=
-  problem.attainable.intersection (existsSuffix _ targetCount problem.qualifiesFormula).prunedComplement
+  problem.attainable.disjointDifference (existsSuffix _ targetCount problem.attainableCandidates.qualifiesFormula)
 
 theorem obstructions_iff (answer : Fin read → SignedRatio) :
     problem.obstructions.Holds answer ↔
       problem.attainable.Holds answer ∧ ∀ candidate, ¬ problem.Qualifies answer candidate := by
-  rw [obstructions, intersection_iff, LinearFormula.prunedComplement_iff, existsSuffix_addCases]
-  exact and_congr Iff.rfl
-    ⟨fun no target fits => no ⟨target, (problem.qualifies_iff _ _).mpr fits⟩,
-      fun no ⟨target, fits⟩ => no target ((problem.qualifies_iff _ _).mp fits)⟩
+  rw [obstructions, disjointDifference_iff, existsSuffix_addCases]
+  refine and_congr_right (fun available => ?_)
+  have signifies (target : Fin targetCount → SignedRatio) :=
+    (problem.attainableCandidates.qualifies_iff answer target).trans
+      (problem.attainableCandidates_iff answer target available)
+  exact ⟨fun no target fits => no ⟨target, (signifies target).mpr fits⟩,
+    fun no ⟨target, fits⟩ => no target ((signifies target).mp fits)⟩
 
 inductive Check (problem : ExperimentDesignProblem read targetCount old joint) where
   | empty (proof : ∀ answer, ¬ problem.attainable.Holds answer)
