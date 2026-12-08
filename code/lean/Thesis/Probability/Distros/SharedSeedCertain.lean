@@ -144,52 +144,75 @@ theorem Protocol.certain_cost_lower [DecidableEq Z] (model : Protocol Z n) (k : 
   · have zero := Nat.eq_zero_of_not_pos live
     simp only [QProb.LE, zero, Nat.zero_mul, Nat.zero_le]
 
-/-- Choose a uniformly random slice word as the shared seed, then copy
-each coordinate using a deterministic Bernoulli record. -/
-def certainWitness (n : Nat) (k : Fin (n + 1)) : Protocol (Word n) n where
-  seed := (sliceGrid n k).uniform (sliceGrid_positive n k)
-  grid := sliceGrid n k
-  support := (sliceGrid n k).uniform_support (sliceGrid_positive n k)
-  chance := fun word i => if word i then QProb.one else QProb.zero
-  bounded := by intro word i; cases word i <;> decide
+/-- A deterministic output word at each seed is the special case with only
+zero and one Bernoulli factors. The grid retains the original seed labels
+and may include zeros or different labels with the same output word. -/
+def Protocol.deterministic [DecidableEq Z] (law : Distro Z)
+    (grid : EntropyGrid Z) (support : law.AlmostSurely (fun z => z ∈ grid.cells))
+    (readout : Z → Word n) : Protocol Z n where
+  seed := law
+  grid := grid
+  support := support
+  chance := fun z i => if readout z i then QProb.one else QProb.zero
+  bounded := by intro z i; cases readout z i <;> decide
 
-private theorem certainWitness_component (n : Nat) (k : Fin (n + 1)) (word : Word n)
-    (event : Event (Word n)) :
-    QProb.Equiv (((certainWitness n k).component word).probVal event)
-      (if event word then QProb.one else QProb.zero) := by
-  let model := certainWitness n k
+theorem Protocol.deterministic_component [DecidableEq Z] (law : Distro Z)
+    (grid : EntropyGrid Z) (support : law.AlmostSurely (fun z => z ∈ grid.cells))
+    (readout : Z → Word n) (z : Z) (event : Event (Word n)) :
+    QProb.Equiv (((Protocol.deterministic law grid support readout).component z).probVal event)
+      (if event (readout z) then QProb.one else QProb.zero) := by
+  let model := Protocol.deterministic law grid support readout
   apply event_of_single_supported_word
   intro candidate possible
   funext i
-  have localPositive := (model.component_word_positive word candidate).mp possible i
-  cases value : word i <;> cases other : candidate i
+  have localPositive := (model.component_word_positive z candidate).mp possible i
+  cases value : readout z i <;> cases other : candidate i
   · rfl
-  · have zero : QProb.Equiv ((bitLaw (model.chance word i) (model.bounded word i)).pmf true)
+  · have zero : QProb.Equiv ((bitLaw (model.chance z i) (model.bounded z i)).pmf true)
         QProb.zero := by
-      have chance : model.chance word i = QProb.zero := by simp [model, certainWitness, value]
+      have chance : model.chance z i = QProb.zero := by simp [model, Protocol.deterministic, value]
       exact QProb.equiv_trans (bitLaw_pmf_true _ _) (by rw [chance]; exact QProb.equiv_refl _)
     rw [other] at localPositive
     exact False.elim (Nat.not_lt_zero _ ((QProb.equiv_num_pos_iff zero).mp localPositive))
-  · have zero : QProb.Equiv ((bitLaw (model.chance word i) (model.bounded word i)).pmf false)
+  · have zero : QProb.Equiv ((bitLaw (model.chance z i) (model.bounded z i)).pmf false)
         QProb.zero := by
-      have chance : model.chance word i = QProb.one := by simp [model, certainWitness, value]
+      have chance : model.chance z i = QProb.one := by simp [model, Protocol.deterministic, value]
       exact QProb.equiv_trans (bitLaw_pmf_false _ _) (by rw [chance]; exact QProb.equiv_refl _)
     rw [other] at localPositive
     exact False.elim (Nat.not_lt_zero _ ((QProb.equiv_num_pos_iff zero).mp localPositive))
   · rfl
 
+/-- The actual product-mixture proposal law of a deterministic protocol
+is the pushforward of its seed law. -/
+theorem Protocol.deterministic_sameLaw [DecidableEq Z] (law : Distro Z)
+    (grid : EntropyGrid Z) (support : law.AlmostSurely (fun z => z ∈ grid.cells))
+    (readout : Z → Word n) :
+    (⟨(Protocol.deterministic law grid support readout).proposal⟩ : Distro (Word n)).SameLaw
+      (law.map readout) := by
+  intro event
+  let model := Protocol.deterministic law grid support readout
+  refine QProb.equiv_trans ((QProb.toSignedRatio_equiv_iff _ _).mp ?_)
+    (QProb.equiv_symm (law.record.map_probVal readout event))
+  refine SignedRatio.equiv_trans (RecordMixture.ofSelector_event model.seed.record model.component event) ?_
+  refine SignedRatio.equiv_trans (law.rationalExpectation_congr _ _ (fun z => ?_))
+    (law.rationalExpectation_indicator (fun z => event (readout z)))
+  have simple := QProb.toSignedRatio_congr (Protocol.deterministic_component law grid support readout z event)
+  cases decision : event (readout z) <;>
+    simpa only [decision, Bool.false_eq_true, if_false, if_true, QProb.toSignedRatio_zero,
+      QProb.toSignedRatio_one] using simple
+
+/-- Choose a uniformly random slice word as the shared seed, then copy
+each coordinate using a deterministic Bernoulli record. -/
+def certainWitness (n : Nat) (k : Fin (n + 1)) : Protocol (Word n) n :=
+  Protocol.deterministic ((sliceGrid n k).uniform (sliceGrid_positive n k)) (sliceGrid n k)
+    ((sliceGrid n k).uniform_support (sliceGrid_positive n k)) id
+
 theorem certainWitness_sameLaw (n : Nat) (k : Fin (n + 1)) :
     (⟨(certainWitness n k).proposal⟩ : Distro (Word n)).SameLaw (certainWitness n k).seed := by
   intro event
-  let model := certainWitness n k
-  apply (QProb.toSignedRatio_equiv_iff _ _).mp
-  refine SignedRatio.equiv_trans (RecordMixture.ofSelector_event model.seed.record model.component event) ?_
-  refine SignedRatio.equiv_trans (model.seed.rationalExpectation_congr _ _ (fun word => ?_))
-    (model.seed.rationalExpectation_indicator event)
-  have simple := QProb.toSignedRatio_congr (certainWitness_component n k word event)
-  cases decision : event word <;>
-    simpa only [decision, Bool.false_eq_true, if_false, if_true, QProb.toSignedRatio_zero,
-      QProb.toSignedRatio_one] using simple
+  let uniform := (sliceGrid n k).uniform (sliceGrid_positive n k)
+  exact QProb.equiv_trans (Protocol.deterministic_sameLaw uniform _ ((sliceGrid n k).uniform_support _)
+    id event) (uniform.record.map_probVal id event)
 
 theorem certainWitness_rate (n : Nat) (k : Fin (n + 1)) :
     QProb.Equiv ((certainWitness n k).acceptance k) QProb.one := by
