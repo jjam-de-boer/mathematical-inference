@@ -16,8 +16,11 @@ open SignedRatio LinearFormula
 
 variable {read targetCount old joint : Nat} (problem : HostPrecisionProblem read targetCount old joint)
 
+private def passingFrom (obstructions : LinearFormula (1 + read)) : LinearFormula 1 :=
+  (existsSuffix 1 read obstructions).prunedComplement
+
 def passingFormula : LinearFormula 1 :=
-  (existsSuffix 1 read problem.compiled.obstructions).prunedComplement
+  passingFrom problem.compiled.obstructions
 
 set_option maxHeartbeats 1000000 in
 theorem passingFormula_iff (radius : SignedRatio) :
@@ -26,7 +29,7 @@ theorem passingFormula_iff (radius : SignedRatio) :
     funext i
     have atZero : i = 0 := Fin.ext (by have bound := i.isLt; omega)
     rw [atZero, oneValues_zero]
-  rw [passingFormula, prunedComplement_iff, existsSuffix_addCases, radiusValue]
+  rw [passingFormula, passingFrom, prunedComplement_iff, existsSuffix_addCases, radiusValue]
   cases problem.checkRadius radius with
   | passes passes =>
     refine ⟨fun _ => passes, fun _ ⟨center, bad⟩ => ?_⟩
@@ -76,10 +79,11 @@ def threshold : problem.Threshold :=
   match (ofClosed problem.host.original).check with
   | .excluded impossible => .inconsistent (fun p fits => impossible p ((ofClosed_iff _ _).mpr fits))
   | .feasible .. =>
-    match problem.checkRadius zero with
+    let obstructions := problem.compiled.obstructions
+    match problem.checkRadiusOn obstructions rfl zero with
     | .fails center valid witness fits reads excludes => .zeroFails center valid witness fits reads excludes
     | .passes atZero =>
-      match unitSupremum problem.passingFormula with
+      match unitSupremum (passingFrom obstructions) with
       | .empty impossible => False.elim (impossible zero ⟨by decide, (problem.passingFormula_iff _).mpr atZero⟩)
       | .bounded result =>
         let sharp := problem.fromSupremum result
@@ -87,6 +91,6 @@ def threshold : problem.Threshold :=
           .zeroOnly atZero (fun radius within positive passes =>
             positive (le_trans (sharp.upperBound radius within passes) nonpositive))
         else
-          .positive sharp nonpositive (problem.checkRadius sharp.value)
+          .positive sharp nonpositive (problem.checkRadiusOn obstructions rfl sharp.value)
 
 end Thesis.Probability.Distros.RationalLinear.HostPrecisionProblem

@@ -277,6 +277,108 @@ theorem prunedComplement_iff (formula : LinearFormula n) (point : Fin n → Sign
     rw [prunedComplement, complement, prune_iff, intersection_iff, intersection_iff, ih,
       outsideRegion_iff, outsideRegion_iff, compact_iff]
 
+private theorem singleAtom_iff (atom : LinearAtom n) (point : Fin n → SignedRatio) :
+    Holds [[atom]] point ↔ atom.Holds point := by
+  constructor
+  · rintro ⟨clause, mem, valid⟩
+    cases List.mem_singleton.mp mem
+    exact valid atom (List.mem_singleton_self _)
+  · intro valid
+    exact ⟨[atom], List.mem_singleton_self _, fun _ mem => (List.mem_singleton.mp mem).symm ▸ valid⟩
+
+private theorem empty_excludes {formula : LinearFormula n} (empty : formula.isEmpty = true)
+    (point : Fin n → SignedRatio) : ¬ formula.Holds point := by
+  rw [List.isEmpty_iff.mp empty]
+  exact fun ⟨_, mem, _⟩ => List.not_mem_nil mem
+
+/-- Split by the first atom that fails. Feasibility lets us skip a split
+when the domain implies one side. The resulting alternatives are disjoint
+within each input region, which avoids multiplying overlapping failures. -/
+private def outsideOn (domain : LinearFormula n) : LinearRegion n → LinearFormula n
+  | [] => []
+  | atom :: rest =>
+    let fails := (domain.intersection [[atom.complement]]).prune
+    if fails.isEmpty then outsideOn domain rest
+    else
+      let passes := (domain.intersection [[atom]]).prune
+      if passes.isEmpty then domain else fails ++ outsideOn passes rest
+
+private theorem outsideOn_iff (domain : LinearFormula n) (region : LinearRegion n)
+    (point : Fin n → SignedRatio) :
+    (outsideOn domain region).Holds point ↔ domain.Holds point ∧ ¬ region.Holds point := by
+  induction region generalizing domain with
+  | nil =>
+    exact ⟨fun ⟨_, mem, _⟩ => False.elim (List.not_mem_nil mem),
+      fun ⟨_, no⟩ => False.elim (no (fun _ mem => False.elim (List.not_mem_nil mem)))⟩
+  | cons atom rest ih =>
+    have all : (atom :: rest : LinearRegion n).Holds point ↔ atom.Holds point ∧ rest.Holds point := by
+      change ([atom] ++ rest : LinearRegion n).Holds point ↔ _
+      rw [LinearRegion.append_iff]
+      exact and_congr ⟨fun fits => fits _ (List.mem_singleton_self _), fun fits _ mem =>
+        (List.mem_singleton.mp mem).symm ▸ fits⟩ Iff.rfl
+    have failed :
+        ((domain.intersection [[atom.complement]]).prune).Holds point ↔
+          domain.Holds point ∧ ¬ atom.Holds point := by
+      rw [prune_iff, intersection_iff, singleAtom_iff, LinearAtom.complement_iff]
+    have passed :
+        ((domain.intersection [[atom]]).prune).Holds point ↔ domain.Holds point ∧ atom.Holds point := by
+      rw [prune_iff, intersection_iff, singleAtom_iff]
+    simp only [outsideOn]
+    rw [all]
+    split
+    · rename_i empty
+      rw [ih]
+      refine and_congr_right (fun within => ?_)
+      have atomFits : atom.Holds point := by
+        by_cases fits : atom.Holds point
+        · exact fits
+        · exact False.elim (empty_excludes empty point (failed.mpr ⟨within, fits⟩))
+      exact ⟨fun no both => no both.2, fun no tail => no ⟨atomFits, tail⟩⟩
+    · split
+      · rename_i empty
+        exact ⟨fun within => ⟨within, fun both => empty_excludes empty point (passed.mpr ⟨within, both.1⟩)⟩,
+          And.left⟩
+      · rw [union_iff, failed, ih, passed]
+        constructor
+        · rintro (⟨within, noAtom⟩ | ⟨⟨within, _⟩, noTail⟩)
+          · exact ⟨within, fun both => noAtom both.1⟩
+          · exact ⟨within, fun both => noTail both.2⟩
+        · rintro ⟨within, no⟩
+          by_cases fits : atom.Holds point
+          · exact Or.inr ⟨⟨within, fits⟩, fun tail => no ⟨fits, tail⟩⟩
+          · exact Or.inl ⟨within, fits⟩
+
+/-- Take a complement only within the given domain. Reject infeasible
+pieces before negating the next alternative in the excluded formula. -/
+def difference (domain : LinearFormula n) : LinearFormula n → LinearFormula n
+  | [] => domain
+  | region :: rest =>
+    if domain.isEmpty then []
+    else difference (outsideOn domain (compact region)) rest
+
+theorem difference_iff (domain excluded : LinearFormula n) (point : Fin n → SignedRatio) :
+    (domain.difference excluded).Holds point ↔ domain.Holds point ∧ ¬ excluded.Holds point := by
+  induction excluded generalizing domain with
+  | nil => exact ⟨fun h => ⟨h, fun ⟨_, mem, _⟩ => List.not_mem_nil mem⟩, And.left⟩
+  | cons region rest ih =>
+    simp only [difference]
+    split
+    · rename_i empty
+      have noDomain : ¬ domain.Holds point := by
+        rw [List.isEmpty_iff.mp empty]
+        exact fun ⟨_, mem, _⟩ => List.not_mem_nil mem
+      exact ⟨fun ⟨_, mem, _⟩ => False.elim (List.not_mem_nil mem), fun h => False.elim (noDomain h.1)⟩
+    · rw [ih, outsideOn_iff, compact_iff]
+      constructor
+      · rintro ⟨⟨within, outside⟩, noTail⟩
+        refine ⟨within, fun ⟨clause, mem, holds⟩ => ?_⟩
+        rcases List.mem_cons.mp mem with rfl | earlier
+        · exact outside holds
+        · exact noTail ⟨clause, earlier, holds⟩
+      · rintro ⟨within, none⟩
+        exact ⟨⟨within, fun valid => none ⟨region, List.mem_cons_self .., valid⟩⟩,
+          fun ⟨clause, listed, valid⟩ => none ⟨clause, List.mem_cons_of_mem _ listed, valid⟩⟩
+
 end LinearFormula
 
 end Thesis.Probability.Distros.RationalLinear
