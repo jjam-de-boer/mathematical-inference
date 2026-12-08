@@ -211,6 +211,19 @@ private theorem deviation_split (x : ConstructiveReal) : Equiv (deviation x) (mu
   exact RationalPolynomial.Expression.equalityCheck_sound_real (.sub (.mul p (c 1 2)) oneE)
     (.mul (.sub p (c 1 1 2)) (c 1 2)) (by decide +kernel) (fun _ => x)
 
+/-- The order bounds for the normalized deviation `N p - 1` are twice
+the radius around the rescaled midpoint. Both signs use the same bound. -/
+private theorem deviation_bounds (x radius : ConstructiveReal)
+    (lower : LE (sub half radius) x) (upper : LE x (add half radius)) :
+    LE (deviation x) (mul radius (rational 2)) ∧ LE (neg (deviation x)) (mul radius (rational 2)) := by
+  have twoNonnegative : LE zero (rational 2) := (ofSignedRatio_le_iff _ _).mpr (by decide +kernel)
+  have rotate := equiv_trans (neg_congr (deviation_split x)) (equiv_trans (equiv_symm (neg_mul _ _))
+    (mul_congr (reflected_difference x half) (equiv_refl _)))
+  exact ⟨(le_congr (equiv_symm (deviation_split x)) (equiv_refl _)).mp
+    (mul_le_mul_nonnegative_right twoNonnegative (right_width x radius upper)),
+    (le_congr (equiv_symm rotate) (equiv_refl _)).mp
+      (mul_le_mul_nonnegative_right twoNonnegative (left_width x radius lower))⟩
+
 private theorem second_bound (x r : ConstructiveReal) (hx : Domain x)
     (lower : LE (sub half r) x) (upper : LE x (add half r)) :
     LE zero (second x hx) ∧ LE (second x hx) (mul (rational 32) (square r)) := by
@@ -221,15 +234,8 @@ private theorem second_bound (x r : ConstructiveReal) (hx : Domain x)
   have enough : LE (mul (rational 2) inverse) (rational 8) := (le_congr (equiv_refl _) (equiv_trans
     (ofSignedRatio_mul _ _) ((ofSignedRatio_equiv_iff _ _).mpr (by decide +kernel)))).mp
     (mul_le_mul_nonnegative twoNonnegative (x.positiveInverse_upper oneQuarter hx.1))
-  have gapRight : LE (deviation x) (mul r (rational 2)) :=
-    (le_congr (equiv_symm (deviation_split x)) (equiv_refl _)).mp
-      (mul_le_mul_nonnegative_right twoNonnegative (right_width x r upper))
-  have gapLeft : LE (neg (deviation x)) (mul r (rational 2)) := by
-    have rotate := equiv_trans (neg_congr (deviation_split x)) (equiv_trans (equiv_symm (neg_mul _ _))
-      (mul_congr (reflected_difference x half) (equiv_refl _)))
-    exact (le_congr (equiv_symm rotate) (equiv_refl _)).mp
-      (mul_le_mul_nonnegative_right twoNonnegative (left_width x r lower))
-  have matched := square_le_of_two_sided gapRight gapLeft
+  have both := deviation_bounds x r lower upper
+  have matched := square_le_of_two_sided both.1 both.2
   have multiplied := mul_le_mul matched enough (square_nonnegative (deviation x))
     ((ofSignedRatio_le_iff _ _).mpr (by decide +kernel : SignedRatio.LE SignedRatio.zero ⟨8, 1, by decide⟩))
   have closed : Equiv (mul (square (mul r (rational 2))) (rational 8)) (mul (rational 32) (square r)) := by
@@ -371,7 +377,8 @@ theorem normalized_cell (size : Nat) (nonempty : 0 < size) (mass : QProb)
 
 open Distros
 
-private theorem const_sum (cells : List A) (constant : ConstructiveReal) :
+/-- A constant list sum is its length times its common value. -/
+theorem listSum_const (cells : List A) (constant : ConstructiveReal) :
     Equiv (listSum (cells.map fun _ => constant))
       (mul (rational (Int.ofNat cells.length)) constant) := by
   have sequence : Equiv (listSum (cells.map fun _ => constant)) (scaleNat cells.length constant) := by
@@ -380,7 +387,8 @@ private theorem const_sum (cells : List A) (constant : ConstructiveReal) :
     | cons _ rest ih => exact equiv_trans (add_congr (equiv_refl _) ih) (add_comm _ _)
   exact equiv_trans sequence (scaleNat_mul cells.length constant)
 
-private theorem rational_sum (masses : List QProb) :
+/-- Embed a finite sum of nonnegative rational presentations into the real ring. -/
+theorem listSum_of_qprob (masses : List QProb) :
     Equiv (listSum (masses.map fun p => ofSignedRatio p.toSignedRatio))
       (ofSignedRatio (QProb.listSum masses).toSignedRatio) := by
   induction masses with
@@ -412,7 +420,7 @@ private theorem deviation_sum_zero (grid : EntropyGrid A) [DecidableEq A] (law :
   have rows : Equiv (listSum (grid.cells.map mass)) one := by
     have oneMass := QProb.toSignedRatio_congr (law.pmf_grid_normalization grid support)
     have lift := (ofSignedRatio_equiv_iff _ _).mpr oneMass
-    have summed := rational_sum (grid.cells.map law.pmf)
+    have summed := listSum_of_qprob (grid.cells.map law.pmf)
     rw [List.map_map] at summed
     exact equiv_trans summed lift
   have first : Equiv (listSum (grid.cells.map fun a => mul n (mass a))) n := by
@@ -420,7 +428,7 @@ private theorem deviation_sum_zero (grid : EntropyGrid A) [DecidableEq A] (law :
     rw [List.map_map] at multiplied
     exact equiv_trans (equiv_symm multiplied) (equiv_trans (mul_congr (equiv_refl _) rows) (mul_one _))
   have second : Equiv (listSum (grid.cells.map fun _ => neg one)) (neg n) :=
-    equiv_trans (const_sum grid.cells (neg one)) (equiv_trans (mul_neg n one) (neg_congr (mul_one _)))
+    equiv_trans (listSum_const grid.cells (neg one)) (equiv_trans (mul_neg n one) (neg_congr (mul_one _)))
   exact equiv_trans (add_congr first second) (add_neg _)
 
 /-- The quadratic and cubic part of the expansion for a normalized finite
@@ -520,10 +528,10 @@ theorem uniformTaylor_bounds [DecidableEq A] (grid : EntropyGrid A) (nonempty : 
     exact equiv_trans (mul_add _ _ _) (add_congr (sum_polynomial grid nonempty law support) (equiv_refl _))
   have sumNonnegative : LE zero (listSum (grid.cells.attach.map error)) := by
     have compared := listSum_map_mono grid.cells.attach (fun _ => zero) error (fun cell _ => (errors cell).1)
-    exact (le_congr (equiv_trans (const_sum grid.cells.attach zero) (mul_zero _)) (equiv_refl _)).mp compared
+    exact (le_congr (equiv_trans (listSum_const grid.cells.attach zero) (mul_zero _)) (equiv_refl _)).mp compared
   have sumUpper : LE (listSum (grid.cells.attach.map error)) (mul (rational (Int.ofNat n)) bound) := by
     have compared := listSum_map_mono grid.cells.attach error (fun _ => bound) (fun cell _ => (errors cell).2)
-    have same := const_sum grid.cells.attach bound
+    have same := listSum_const grid.cells.attach bound
     rw [List.length_attach] at same
     exact (le_congr (equiv_refl _) same).mp compared
   have inverseNorm : Equiv (mul bp (rational (Int.ofNat n))) one := by
@@ -537,23 +545,18 @@ theorem uniformTaylor_bounds [DecidableEq A] (grid : EntropyGrid A) (nonempty : 
   exact ⟨(le_congr (add_zero _) (equiv_symm formula)).mp (add_le_add (le_refl _) nonneg),
     (le_congr (equiv_symm formula) (equiv_refl _)).mp (add_le_add (le_refl _) bounded)⟩
 
-/-- An exact rational probability error suffices for the Taylor
-enclosure. The permitted radius forces all listed cell masses to be
-positive, even if the original presentation contains zero-weight atoms.
-In particular, callers need no witness of positivity beyond these
-two closed error inequalities. -/
-theorem uniformTaylor_bounds_of_mass_error [DecidableEq A] (grid : EntropyGrid A)
+/-- Convert two exact rational mass comparisons to the positive Taylor domain. -/
+theorem scaledCell_bounds_of_mass_error [DecidableEq A] (grid : EntropyGrid A)
     (nonempty : 0 < grid.cells.length) (law : Distro A)
-    (support : law.AlmostSurely (fun cell => cell ∈ grid.cells))
     (error : QProb) (small : QProb.LE (QProb.mul ⟨grid.cells.length, 2, by decide⟩ error) ⟨1, 4, by decide⟩)
     (close : ∀ cell ∈ grid.cells,
       QProb.LE (law.pmf cell) (QProb.add ⟨1, grid.cells.length, nonempty⟩ error) ∧
       QProb.LE ⟨1, grid.cells.length, nonempty⟩ (QProb.add (law.pmf cell) error)) :
     let radius := scaledCell grid.cells.length error
-    let deficit := mul (ExactLog.sub (ExactLog.log (PositiveRatio.ofNat grid.cells.length nonempty))
-      (law.entropy grid support)).interpret lnTwo
-    let approx := uniformTaylor grid nonempty law
-    LE approx deficit ∧ LE deficit (add approx (mul radius (mul radius (mul (rational 32) (square radius))))) := by
+    LE zero radius ∧ LE radius (rational 1 4) ∧
+      ∀ cell ∈ grid.cells, 0 < (law.pmf cell).num ∧
+        LE (sub half radius) (scaledCell grid.cells.length (law.pmf cell)) ∧
+        LE (scaledCell grid.cells.length (law.pmf cell)) (add half radius) := by
   let size := grid.cells.length
   let factor : QProb := ⟨size, 2, by decide⟩
   let reference : QProb := ⟨1, size, nonempty⟩
@@ -577,7 +580,7 @@ theorem uniformTaylor_bounds_of_mass_error [DecidableEq A] (grid : EntropyGrid A
     (ofSignedRatio_le_iff _ _).mpr ((SignedRatio.toSignedRatio_le_iff _ _).mpr (QProb.zero_le _))
   have realSmall : LE radius (rational 1 4) :=
     (ofSignedRatio_le_iff _ _).mpr ((SignedRatio.toSignedRatio_le_iff _ _).mpr small)
-  apply uniformTaylor_bounds grid nonempty law support radius nonneg realSmall
+  refine ⟨nonneg, realSmall, ?_⟩
   intro cell listed
   let p := law.pmf cell
   have forward := (le_congr (equiv_refl _) (equiv_trans (distribute reference error)
@@ -598,5 +601,44 @@ theorem uniformTaylor_bounds_of_mass_error [DecidableEq A] (grid : EntropyGrid A
       (QProb.mul_le_mul (QProb.le_refl factor)
         (QProb.le_congr (QProb.equiv_refl _) unchanged (close cell listed).2))
     exact False.elim ((by decide : ¬ QProb.LE ⟨1, 2, by decide⟩ ⟨1, 4, by decide⟩) (QProb.le_trans tooLarge small))
+
+/-- An exact rational probability error suffices for the Taylor
+enclosure. The permitted radius forces all listed cell masses to be
+positive, even if the original presentation contains zero-weight atoms.
+In particular, callers need no witness of positivity beyond these
+two closed error inequalities. -/
+theorem uniformTaylor_bounds_of_mass_error [DecidableEq A] (grid : EntropyGrid A)
+    (nonempty : 0 < grid.cells.length) (law : Distro A)
+    (support : law.AlmostSurely (fun cell => cell ∈ grid.cells))
+    (error : QProb) (small : QProb.LE (QProb.mul ⟨grid.cells.length, 2, by decide⟩ error) ⟨1, 4, by decide⟩)
+    (close : ∀ cell ∈ grid.cells,
+      QProb.LE (law.pmf cell) (QProb.add ⟨1, grid.cells.length, nonempty⟩ error) ∧
+      QProb.LE ⟨1, grid.cells.length, nonempty⟩ (QProb.add (law.pmf cell) error)) :
+    let radius := scaledCell grid.cells.length error
+    let deficit := mul (ExactLog.sub (ExactLog.log (PositiveRatio.ofNat grid.cells.length nonempty))
+      (law.entropy grid support)).interpret lnTwo
+    let approx := uniformTaylor grid nonempty law
+    LE approx deficit ∧ LE deficit (add approx (mul radius (mul radius (mul (rational 32) (square radius))))) := by
+  obtain ⟨nonnegative, narrow, geometry⟩ := scaledCell_bounds_of_mass_error grid nonempty law error small close
+  exact uniformTaylor_bounds grid nonempty law support (scaledCell grid.cells.length error) nonnegative narrow geometry
+
+-- The following formulas keep the private scalar Taylor polynomial
+-- internal. Applications use the normalized probability displacement.
+/-- The normalized displacement from the uniform cell mass,
+`size * mass - 1`. -/
+def normalizedDeviation (size : Nat) (mass : QProb) : ConstructiveReal :=
+  deviation (scaledCell size mass)
+
+/-- Bound both signs of a normalized displacement by twice the rescaled radius. -/
+theorem normalizedDeviation_bounds (size : Nat) (mass : QProb) (radius : ConstructiveReal)
+    (lower : LE (sub half radius) (scaledCell size mass)) (upper : LE (scaledCell size mass) (add half radius)) :
+    LE (normalizedDeviation size mass) (mul radius (rational 2)) ∧
+      LE (neg (normalizedDeviation size mass)) (mul radius (rational 2)) :=
+  deviation_bounds (scaledCell size mass) radius lower upper
+
+theorem normalizedDeviation_formula (size : Nat) (mass : QProb) :
+    Equiv (normalizedDeviation size mass)
+      (sub (mul (rational (Int.ofNat size)) (ofSignedRatio mass.toSignedRatio)) one) :=
+  deviation_formula size mass
 
 end Thesis.Probability.ConstructiveReal.EntropyTaylor

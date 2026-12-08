@@ -1,6 +1,5 @@
 import Thesis.Probability.Distros.EntropyDominantLabel
 import Thesis.Probability.Distros.SharedSeedTransferLedger
-import Thesis.Probability.ConstructiveRealEntropyTaylor
 
 /-!
 # Entropy control of modal transfers
@@ -64,7 +63,8 @@ theorem modal_pmf_error {threshold : QProb} (fit : code.Feasible model threshold
   exact ⟨QProb.le_congr (QProb.equiv_refl _) (QProb.add_congr eq (QProb.equiv_refl _)) both.2,
     QProb.le_congr eq (QProb.equiv_refl _) both.1⟩
 
-private theorem le_cancel_common {a b c : QProb} (h : QProb.LE (QProb.add a c) (QProb.add b c)) :
+-- Exact rational order reflects a common additive translation.
+theorem le_cancel_common {a b c : QProb} (h : QProb.LE (QProb.add a c) (QProb.add b c)) :
     QProb.LE a b := by
   have signed := (SignedRatio.toSignedRatio_le_iff _ _).mpr h
   rw [QProb.toSignedRatio_add, QProb.toSignedRatio_add] at signed
