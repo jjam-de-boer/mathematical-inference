@@ -81,7 +81,8 @@ private def transferError : Nat :=
   let N := code.grid.cells.length
   let T := code.quadraticTransferConstant
   N*(code.sharpTransferConstant+code.peakError*T)+N*N*T*T
-private def momentError : Nat :=
+/-- Coefficient for replacing the signed third moment by the one-spike moment. -/
+def cubicMomentConstant : Nat :=
   let N := code.grid.cells.length
   let K := code.width
   N*(code.peakError+code.quadraticTransferConstant)*(K*K+N*(K+N))
@@ -90,7 +91,7 @@ private def taylorError : Nat := 32*code.width*code.width*code.width*code.width
 /-- An explicit rational (integer) upper remainder constant. It
 sums the transfer, signed third-moment and scalar Taylor allowances
 and depends only on the accepted code and its coordinate count. -/
-def cubicConverseConstant : Nat := code.transferError+code.momentError+code.taylorError
+def cubicConverseConstant : Nat := code.transferError+code.cubicMomentConstant+code.taylorError
 
 /-- The nonnegative quartic remainder allowance in natural units. -/
 def cubicRemainder (constant : Nat) (d : QProb) : ConstructiveReal := mul (qnat constant) (fourth (qreal d))
@@ -98,17 +99,17 @@ def cubicRemainder (constant : Nat) (d : QProb) : ConstructiveReal := mul (qnat 
 private theorem remainder_nonneg (C : Nat) (d : QProb) : LE zero (cubicRemainder C d) :=
   mul_nonnegative (qnat_nonneg C) (square_nonnegative _)
 
-private theorem remainder_mono (C : Nat) {d e : QProb} (order : QProb.LE d e) :
+theorem cubicRemainder_mono (C : Nat) {d e : QProb} (order : QProb.LE d e) :
     LE (cubicRemainder C d) (cubicRemainder C e) :=
   mul_le_mul_nonnegative (qnat_nonneg C) (square_le_square (square_nonnegative _)
     (square_le_square (qreal_le (QProb.zero_le _)) (qreal_le order)))
 
-private theorem remainder_grow {C D : Nat} (order : C ≤ D) (d : QProb) :
+theorem cubicRemainder_grow {C D : Nat} (order : C ≤ D) (d : QProb) :
     LE (cubicRemainder C d) (cubicRemainder D d) :=
   mul_le_mul_nonnegative_right (square_nonnegative _)
     (qreal_le (QProb.le_of_same_den (p := QProb.ofNat C) (q := QProb.ofNat D) rfl order))
 
-private theorem remainder_add (C D : Nat) (d : QProb) :
+theorem cubicRemainder_add (C D : Nat) (d : QProb) :
     Equiv (add (cubicRemainder C d) (cubicRemainder D d)) (cubicRemainder (C+D) d) :=
   equiv_trans (equiv_symm (add_mul _ _ _)) (mul_congr (qnat_add _ _) (equiv_refl _))
 
@@ -279,7 +280,9 @@ private theorem modal_quadratic_upper {threshold : QProb} (fit : code.Feasible m
   exact (le_congr (equiv_symm (code.modalQuadratic_transfer_identity model fit))
     (add_congr (equiv_refl _) collect)).mp (add_le_add (code.rejection_quadratic_le model) left)
 
-private theorem modal_cubic_lower {threshold : QProb} (fit : code.Feasible model threshold)
+/-- At quadratic distance from a single rejecting fibre, the exact
+modal cubic is within the stated quartic allowance on both sides. -/
+theorem modal_cubic_enclosure {threshold : QProb} (fit : code.Feasible model threshold)
     (peak : Word n) (listed : peak ∈ code.grid.cells)
     (peakGap : QProb.LE (code.rejection model)
       (QProb.add (code.rejectionAt model peak) (QProb.scale code.peakError (d2 (code.rejection model)))))
@@ -289,7 +292,8 @@ private theorem modal_cubic_lower {threshold : QProb} (fit : code.Feasible model
     let delta := code.rejection model
     let nominal := mul code.oneFlipThird (cube (qreal delta))
     let actual := EntropyTaylor.uniformCubic code.grid code.positive (model.seed.map (code.modal model))
-    LE nominal (add actual (cubicRemainder code.momentError delta)) := by
+    LE nominal (add actual (cubicRemainder code.cubicMomentConstant delta)) ∧
+      LE actual (add nominal (cubicRemainder code.cubicMomentConstant delta)) := by
   let d := code.rejection model
   let D := qreal d
   let N := code.grid.cells.length
@@ -325,7 +329,7 @@ private theorem modal_cubic_lower {threshold : QProb} (fit : code.Feasible model
         ((le_congr (equiv_refl _) termEq).mp (qreal_le (QProb.zero_le term)))))
   have formula : Equiv (mul (mul (qnat N) (add (mul (qnat B) (square D)) (mul (qnat T) (square D))))
       (add (square (mul (qnat K) D)) (mul (mul (qnat N) D) (add (mul (qnat K) D) (mul (qnat N) D)))))
-      (cubicRemainder code.momentError d) := by
+      (cubicRemainder code.cubicMomentConstant d) := by
     let n : Expr 5 := .coordinate 0
     let k : Expr 5 := .coordinate 1
     let b : Expr 5 := .coordinate 2
@@ -344,10 +348,12 @@ private theorem modal_cubic_lower {threshold : QProb} (fit : code.Feasible model
     have second : Equiv (add (mul (qnat K) (qnat K)) (mul (qnat N) (add (qnat K) (qnat N)))) (qnat (K*K+N*(K+N))) :=
       equiv_trans (add_congr (qnat_mul _ _) (equiv_trans (mul_congr (equiv_refl _) (qnat_add _ _)) (qnat_mul _ _))) (qnat_add _ _)
     exact equiv_trans raw (mul_congr (equiv_trans (mul_congr first second) (qnat_mul _ _)) (equiv_refl _))
-  exact le_trans (code.modal_cubic_close model fit peak listed outside peakGap others).2
-    (add_le_add (le_refl _) ((le_congr (equiv_refl _) formula).mp prelim))
+  have both := code.modal_cubic_close model fit peak listed outside peakGap others
+  have allowance := (le_congr (equiv_refl _) formula).mp prelim
+  exact ⟨le_trans both.2 (add_le_add (le_refl _) allowance), le_trans both.1 (add_le_add (le_refl _) allowance)⟩
 
-private theorem minus_bound (a b e : ConstructiveReal) (bound : LE b (add a e)) : LE (neg a) (add (neg b) e) := by
+/-- Reverse an additive error bound when subtracting the approximated term. -/
+theorem negate_le_add_of_le_add (a b e : ConstructiveReal) (bound : LE b (add a e)) : LE (neg a) (add (neg b) e) := by
   have low := (neg_le_neg_iff b (add a e)).mpr bound
   have shift := add_le_add low (le_refl e)
   have negation : Equiv (add (neg (add a e)) e) (neg a) :=
@@ -410,17 +416,17 @@ private theorem cubic_upper_competitive {threshold : QProb} (fit : code.Feasible
   have taylor := (EntropyTaylor.uniformTaylor_bounds_of_mass_error code.grid code.positive law
     (code.modalSupport model) err (code.modal_taylor_radius_small model near) (code.modal_pmf_error model fit)).2
   have quad := code.modal_quadratic_upper model fit many competitive near oneFlipLowNow peak listed peakBounds.2
-  have third := code.modal_cubic_lower model fit peak listed peakBounds.1 peakBounds.2
-    (code.transfer_le_scaled_square model fit competitive near)
-  have estimate := add_le_add (add_le_add quad (minus_bound _ _ _ third))
+  have third := (code.modal_cubic_enclosure model fit peak listed peakBounds.1 peakBounds.2
+    (code.transfer_le_scaled_square model fit competitive near)).1
+  have estimate := add_le_add (add_le_add quad (negate_le_add_of_le_add _ _ _ third))
     (code.taylor_radius_allowance d err (QProb.le_refl err))
   have rearrangement := collect_expansion (code.quadraticLeading d)
     (mul (qreal (code.cliqueThird many)) (cube (qreal d)))
     (mul code.oneFlipThird (cube (qreal d))) (cubicRemainder code.transferError d)
-    (cubicRemainder code.momentError d) (cubicRemainder code.taylorError d)
+    (cubicRemainder code.cubicMomentConstant d) (cubicRemainder code.taylorError d)
   have merge := equiv_trans rearrangement (add_congr (equiv_symm (code.cliqueSavingPolynomial_split many d))
-    (equiv_trans (add_congr (remainder_add code.transferError code.momentError d) (equiv_refl _))
-      (remainder_add (code.transferError+code.momentError) code.taylorError d)))
+    (equiv_trans (add_congr (cubicRemainder_add code.transferError code.cubicMomentConstant d) (equiv_refl _))
+      (cubicRemainder_add (code.transferError+code.cubicMomentConstant) code.taylorError d)))
   exact le_trans (code.saving_le_modal model) (le_trans taylor
     ((le_congr (equiv_symm (add_congr (EntropyTaylor.uniformTaylor_eq_quadratic_sub_cubic code.grid code.positive law)
       (equiv_refl _))) merge).mp estimate))
@@ -445,7 +451,7 @@ theorem naturalSaving_le_cubic {threshold : QProb} (fit : code.Feasible model th
         simpa only [Nat.one_mul] using Nat.mul_le_mul_right d.num (show 1 ≤ n+2 from by omega)))
     have grow : code.taylorError ≤ code.cubicConverseConstant := Nat.le_add_left _ _
     exact le_trans (code.saving_le_of_cost_le model oneFlip less) (le_trans oneFlipHigh
-      (add_le_add (code.code_positive_part many d) (le_trans err (remainder_grow grow d))))
+      (add_le_add (code.code_positive_part many d) (le_trans err (cubicRemainder_grow grow d))))
   · have oneFlipLowNow := le_trans oneFlipLow (code.saving_le_of_cost_le oneFlip model better)
     by_cases competitive : ExactLog.LE model.cost code.logSize
     · exact code.cubic_upper_competitive model fit many near competitive oneFlipLowNow
@@ -484,6 +490,6 @@ theorem naturalSaving_le_cubic_budget (budget : QProb)
     simpa only [Nat.mul_one,Nat.one_mul] using Nat.le_of_lt (code.quadraticBudget_supported budget small)
   have bound := code.rejection_le_budget model budget unit fit
   exact le_trans (code.naturalSaving_le_cubic model fit many (QProb.le_trans bound small))
-    (add_le_add (code.cliqueSavingPolynomial_mono many bound small) (remainder_mono _ bound))
+    (add_le_add (code.cliqueSavingPolynomial_mono many bound small) (cubicRemainder_mono _ bound))
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code

@@ -429,6 +429,15 @@ theorem native_restricted_certain :
     (native_reads_switch restrictedWitness 0).trans restrictedWitness_fixed,
     (nativeFits_iff _ _).mpr restrictedWitness_fits, restrictedWitness_cost⟩
 
+/-- The first-bit restriction retains a quantitative entropy cost
+throughout the permitted rejection interval in the native SCM. -/
+theorem native_restricted_near_certain (model : Model (Fin m) 3)
+    (missing : (nativeSignature model).directed (0 : Fin 4) (0 : Fin 3).succ = false)
+    (epsilon : QProb) (small : QProb.LE epsilon (referenceRejection true)) (fit : NativeFits model epsilon) :
+    ExactLog.LE (ExactLog.ofSignedRatio ⟨7, 4, by decide⟩) model.cost :=
+  restricted_near_certain model ((native_reads_switch model 0).symm.trans missing) epsilon small
+    ((nativeFits_iff _ _).mp fit)
+
 /-- The strict separation persists throughout the explicit interval of
 allowed rejection. Both targets still have the same first-bit marginal. -/
 theorem native_separation (model : Model (Fin m) 3)

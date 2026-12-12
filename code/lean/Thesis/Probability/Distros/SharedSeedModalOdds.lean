@@ -130,8 +130,44 @@ theorem Protocol.doubleFlip_likelihood (i j : Fin n) (apart : i ≠ j) :
   exact QProb.equiv_trans (model.mode_likelihood z (doubleFlip x i j))
     (QProb.mul_congr (QProb.equiv_refl _) reduced)
 
+/-- Finite enumeration of all exactly-one-coordinate changes of a word. -/
+def singleFlipWords {n : Nat} (x : Word n) : List (Word n) :=
+  (List.finRange n).map (fun i => flipAt i x)
+
+/-- The probability of exactly one error equals the modal mass times
+the sum of the flip odds, including zero odds. -/
+theorem Protocol.singleFlip_mass :
+    let R := model.component z
+    let x := model.modalWord z
+    QProb.Equiv (R.probVal (membershipEvent (singleFlipWords x)))
+      (QProb.mul (R.probVal (singletonEvent x)) (QProb.listSum ((List.finRange n).map (model.flipOdds z)))) := by
+  let R := model.component z
+  let x := model.modalWord z
+  let flips := singleFlipWords x
+  let center := R.probVal (singletonEvent x)
+  have distinct : flips.Nodup := by
+    apply List.Pairwise.map (R := fun i j : Fin n => i ≠ j)
+    · intro i j apart same
+      have coordinate := congrFun same i
+      rw [flipAt_here, flipAt_else _ _ _ apart] at coordinate
+      exact not_same_bit (x i) coordinate
+    · exact finRange_nodup n
+  have sum := R.probVal_membership_equiv_listSum flips distinct
+  have mapped : QProb.Equiv (R.probVal (membershipEvent flips))
+      (QProb.mul center (QProb.listSum ((List.finRange n).map (model.flipOdds z)))) := by
+    refine QProb.equiv_trans sum ?_
+    unfold flips singleFlipWords
+    rw [List.map_map]
+    refine QProb.equiv_trans (QProb.listSum_map_congr (List.finRange n) _
+      (fun i => QProb.mul center (model.flipOdds z i)) (fun i => model.singleFlip_likelihood z i)) ?_
+    have distribute := QProb.mul_listSum center ((List.finRange n).map (model.flipOdds z))
+    rw [List.map_map] at distribute
+    exact QProb.equiv_symm distribute
+  exact mapped
+
+
 /-- The single flips of an accepted modal word are all rejected. Their
-probabilities are disjoint, which controls the *sum* of its flip odds
+probabilities are disjoint, which controls the sum of its flip odds
 after multiplying by the modal-word mass. -/
 theorem Protocol.singleFlip_sum_le_rejection (accept : Event (Word n))
     (separated : ∀ i w, accept w = true → accept (flipAt i w) = false)
@@ -143,31 +179,11 @@ theorem Protocol.singleFlip_sum_le_rejection (accept : Event (Word n))
       (R.probVal (complement accept)) := by
   let R := model.component z
   let x := model.modalWord z
-  let flips := (List.finRange n).map (fun i => flipAt i x)
-  let center := R.probVal (singletonEvent x)
-  have distinct : flips.Nodup := by
-    apply List.Pairwise.map (R := fun i j : Fin n => i ≠ j)
-    · intro i j apart same
-      have coordinate := congrFun same i
-      rw [flipAt_here, flipAt_else _ _ _ apart] at coordinate
-      exact not_same_bit (x i) coordinate
-    · exact finRange_nodup n
-  have inside : QProb.LE (R.probVal (membershipEvent flips)) (R.probVal (complement accept)) := by
+  have inside : QProb.LE (R.probVal (membershipEvent (singleFlipWords x))) (R.probVal (complement accept)) := by
     apply R.probVal_mono
     intro w found
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp (of_decide_eq_true found)
     simp only [complement, separated i x accepted, Bool.not_false]
-  have sum := R.probVal_membership_equiv_listSum flips distinct
-  have mapped : QProb.Equiv (R.probVal (membershipEvent flips))
-      (QProb.mul center (QProb.listSum ((List.finRange n).map (model.flipOdds z)))) := by
-    refine QProb.equiv_trans sum ?_
-    unfold flips
-    rw [List.map_map]
-    refine QProb.equiv_trans (QProb.listSum_map_congr (List.finRange n) _
-      (fun i => QProb.mul center (model.flipOdds z i)) (fun i => model.singleFlip_likelihood z i)) ?_
-    have distribute := QProb.mul_listSum center ((List.finRange n).map (model.flipOdds z))
-    rw [List.map_map] at distribute
-    exact QProb.equiv_symm distribute
-  exact QProb.le_congr mapped (QProb.equiv_refl _) inside
+  exact QProb.le_congr (model.singleFlip_mass z) (QProb.equiv_refl _) inside
 
 end Thesis.Probability.Distros.SharedSeedAcceptance

@@ -19,10 +19,12 @@ local instance directedTransferWordDecEq (n : Nat) : DecidableEq (Word n) :=
 
 variable {Z : Type u} [DecidableEq Z] {n : Nat} (code : Code n) (model : Protocol Z n)
 
-private def transferEvent : Event (Z × Word n) :=
+/-- An accepted output that differs from its seed's modal word. -/
+def transferEvent : Event (Z × Word n) :=
   fun pair => code.accept pair.2 && decide (pair.2 ≠ code.modal model pair.1)
 
-private def acceptedReadout (word : Word n) : Word n :=
+/-- Total projection into the accepted grid for taking transfer fibres. -/
+def acceptedReadout (word : Word n) : Word n :=
   if code.accept word then word else code.defaultWord
 
 private theorem acceptedReadout_in (word : Word n) : code.acceptedReadout word ∈ code.grid.cells := by
@@ -164,7 +166,8 @@ private theorem seed_event_sum (event : Event Z) :
   · exact QProb.equiv_trans (QProb.equiv_symm (model.tagged_event (fun pair => event pair.1)))
       (model.tagged_seed_marginal event)
 
-private theorem selected_sum (cells : List Z) (distinct : cells.Nodup) (z : Z)
+/-- A finite sum over a list of distinct labels with one occupied cell. -/
+theorem selected_seed_sum (cells : List Z) (distinct : cells.Nodup) (z : Z)
     (listed : z ∈ cells) (value : QProb) :
     QProb.Equiv (QProb.listSum (cells.map fun k => if k = z then value else QProb.zero)) value := by
   apply (QProb.toSignedRatio_equiv_iff _ _).mp
@@ -223,7 +226,7 @@ theorem transferFrom_le_dominant (word : Word n) (z : Z)
       exact QProb.le_congr (QProb.equiv_symm zero) (QProb.equiv_refl _) (QProb.zero_le _)
   have terms := QProb.listSum_map_mono model.grid.cells _ _ point
   have both := QProb.equiv_trans (QProb.listSum_map_add model.grid.cells minor major)
-    (QProb.add_congr (seed_event_sum model N) (selected_sum model.grid.cells model.grid.distinct z listed value))
+    (QProb.add_congr (seed_event_sum model N) (selected_seed_sum model.grid.cells model.grid.distinct z listed value))
   exact QProb.le_congr (QProb.equiv_symm (model.tagged_event F)) both terms
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code

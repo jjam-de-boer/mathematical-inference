@@ -84,10 +84,11 @@ theorem correctedProduct_component (listed : favoured ∈ code.grid.cells) :
     simp [correctedProduct]
   simp only [selected]
 
-private theorem correctedComponent_other (listed : favoured ∈ code.grid.cells)
-    (z : Word n) (unlike : z ≠ favoured) (word : Word n) :
+/-- At every other label the component copies the label with certainty. -/
+theorem correctedProduct_copy_event (listed : favoured ∈ code.grid.cells)
+    (z : Word n) (unlike : z ≠ favoured) (event : Event (Word n)) :
     QProb.Equiv (((correctedProduct code favoured bias bounded listed).component z).probVal
-        (singletonEvent word)) (if z = word then QProb.one else QProb.zero) := by
+        event) (if event z then QProb.one else QProb.zero) := by
   let model := correctedProduct code favoured bias bounded listed
   let deterministic := Protocol.deterministic model.seed model.grid model.support id
   have identical : model.component z = deterministic.component z := by
@@ -97,8 +98,14 @@ private theorem correctedComponent_other (listed : favoured ∈ code.grid.cells)
     have same : model.chance z i = deterministic.chance z i := by simp [model, deterministic, correctedProduct, unlike, Protocol.deterministic]
     simp only [same]
   rw [show (correctedProduct code favoured bias bounded listed).component z = deterministic.component z from identical]
-  simpa only [singletonEvent, decide_eq_true_eq, id] using
-    Protocol.deterministic_component model.seed model.grid model.support id z (singletonEvent word)
+  exact Protocol.deterministic_component model.seed model.grid model.support id z event
+
+private theorem correctedComponent_other (listed : favoured ∈ code.grid.cells)
+    (z : Word n) (unlike : z ≠ favoured) (word : Word n) :
+    QProb.Equiv (((correctedProduct code favoured bias bounded listed).component z).probVal
+        (singletonEvent word)) (if z = word then QProb.one else QProb.zero) := by
+  simpa only [singletonEvent, decide_eq_true_eq] using
+    correctedProduct_copy_event code favoured bias bounded listed z unlike (singletonEvent word)
 
 /-- PMF of the corrected seed. Declared seed labels include the
 favoured label occurrence and its zero correction occurrence. -/

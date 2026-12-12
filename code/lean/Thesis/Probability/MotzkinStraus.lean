@@ -524,6 +524,45 @@ theorem LargestClique.rational_optimal {graph : Graph V} (largest : graph.Larges
   exact ⟨_, attained.1, attained.2, fun xs normalized => graph.rational_bound xs normalized _
     (largest.positive vertex) largest.bounds⟩
 
+/-- Uniformly scale a list of nonnegative rational vertex weights. -/
+def scaleWeights (scale : QProb) (xs : Weights V) : Weights V :=
+  xs.map (fun pair => (pair.1, QProb.mul scale pair.2))
+
+private theorem rationalNeighbors_scale (x : V) (scale : QProb) (xs : Weights V) :
+    QProb.Equiv (graph.rationalNeighbors x (scaleWeights scale xs))
+      (QProb.mul scale (graph.rationalNeighbors x xs)) := by
+  induction xs with
+  | nil =>
+    simp [scaleWeights, rationalNeighbors,QProb.Equiv,QProb.zero,QProb.mul]
+  | cons a rest ih =>
+    change QProb.Equiv (QProb.add (if graph.edge x a.1 then QProb.mul scale a.2 else QProb.zero)
+      (graph.rationalNeighbors x (scaleWeights scale rest)))
+      (QProb.mul scale (QProb.add (if graph.edge x a.1 then a.2 else QProb.zero)
+        (graph.rationalNeighbors x rest)))
+    refine QProb.equiv_trans (QProb.add_congr ?_ ih) (QProb.equiv_symm (QProb.mul_add_distrib _ _ _))
+    cases graph.edge x a.1
+    · simp [QProb.Equiv,QProb.zero,QProb.mul]
+    · exact QProb.equiv_refl _
+
+/-- Scaling all weights by `t` scales the edge objective by `t²`.
+This identity includes zero odds and zero-mass vertices. -/
+theorem rationalObjective_scale (scale : QProb) (xs : Weights V) :
+    QProb.Equiv (graph.rationalObjective (scaleWeights scale xs))
+      (QProb.mul (QProb.mul scale scale) (graph.rationalObjective xs)) := by
+  induction xs with
+  | nil => simp [scaleWeights,rationalObjective,QProb.Equiv,QProb.zero,QProb.mul]
+  | cons x rest ih =>
+    change QProb.Equiv
+      (QProb.add (QProb.mul (QProb.mul scale x.2) (graph.rationalNeighbors x.1 (scaleWeights scale rest)))
+        (graph.rationalObjective (scaleWeights scale rest)))
+      (QProb.mul (QProb.mul scale scale)
+        (QProb.add (QProb.mul x.2 (graph.rationalNeighbors x.1 rest)) (graph.rationalObjective rest)))
+    refine QProb.equiv_trans (QProb.add_congr (QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _)
+      (graph.rationalNeighbors_scale x.1 scale rest)) ?_) ih) (QProb.equiv_symm (QProb.mul_add_distrib _ _ _))
+    simp only [QProb.Equiv,QProb.mul]
+    ac_rfl
+
+
 end Graph
 
 end Thesis.Probability.MotzkinStraus

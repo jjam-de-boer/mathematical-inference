@@ -1,10 +1,11 @@
-import Thesis.Probability.Distros.SharedSeedCodeCliques
+import Thesis.Probability.Distros.SharedSeedCubicWitness
+import Thesis.Probability.Distros.SharedSeedTwoBitTaylor
 import Thesis.Probability.Distros.ConditionalProjection
 
 /-!
 # Reading the clique number from the exact cubic coefficient
 
-The candidate cubic coefficient in bits is the following signed rational
+The cubic coefficient in bits is the following signed rational
 multiplied by `1 / ln(2)`. The reduction uses its exact rational value in
 natural-log units. Adding back the non-graph cubic term and scaling the
 result produces `1 - 1/w`. Integer division then recovers `w` for any
@@ -23,7 +24,7 @@ private def cliqueSignal (width : Nat) (positive : 0 < width) : SignedRatio :=
 
 /-- The expected cubic term multiplied by `ln(2)`. This is a signed value,
 for example when a graph has no local edges and there are at least three
-accepted words. The expansion relating it to actual protocols is separate. -/
+accepted words. Its equality with the coefficient in the frontier theorem is given below. -/
 def normalizedCubic (size width : Nat) (positive : 0 < width) : SignedRatio :=
   SignedRatio.sub (SignedRatio.mul ⟨Int.ofNat (size * size), 2, by decide⟩
     (cliqueSignal width positive)) (cubicShift size)
@@ -127,7 +128,7 @@ theorem four_word_coefficients :
       SignedRatio.Equiv (normalizedCubic 4 3 (by decide)) ⟨13, 3, by decide⟩ := by
   decide +kernel
 
-/-- The two-bit weight-one code permits one two-flip edge. The proposed
+/-- The two-bit weight-one code permits one two-flip edge. The frontier
 formula gives the normalized cubic value `1`; the exact frontier can
 independently be expanded using its explicit two-bit mass formula. -/
 theorem two_word_coefficient :
@@ -135,5 +136,100 @@ theorem two_word_coefficient :
     slice.grid.cells.length = 2 ∧ slice.maxFlipCliqueSize = 2 ∧
       SignedRatio.Equiv (normalizedCubic 2 2 (by decide)) SignedRatio.one := by
   decide +kernel
+
+
+/-- The exact cubic coefficient in the proved frontier, in natural
+entropy units. It is an executable signed rational even though the
+entropy objective itself uses constructive logarithms. -/
+def Code.frontierCubicCoefficient {n : Nat} (code : Code n) (many : 2 ≤ code.grid.cells.length) : SignedRatio :=
+  normalizedCubic code.grid.cells.length code.maxFlipCliqueSize (code.maxFlipClique_positive many)
+
+open ConstructiveReal in
+/-- The polynomial proved by `Code.cubic_frontier` has exactly the
+normalized signed coefficient used by graph recovery. -/
+theorem Code.cliqueSavingPolynomial_normalized {n : Nat} (code : Code n) (many : 2 ≤ code.grid.cells.length)
+    (d : QProb) :
+    Equiv (code.cliqueSavingPolynomial many d) (quadraticCubic (ofSignedRatio code.quadraticCoefficient.toSignedRatio)
+      (ofSignedRatio (code.frontierCubicCoefficient many)) (ofSignedRatio d.toSignedRatio)) := by
+  let N := code.grid.cells.length
+  let w := code.maxFlipCliqueSize
+  let j := (QProb.ofNat (N-1)).toSignedRatio
+  let jm1 : SignedRatio := ⟨Int.ofNat (N-2),1,by decide⟩
+  let sixth : SignedRatio := ⟨1,6,by decide⟩
+  have exactSub : (Int.ofNat (N-1) : Int)-1 = Int.ofNat (N-2) := by
+    have nat : (N-2)+1 = N-1 := by omega
+    have cast : (Int.ofNat (N-2) : Int)+1 = Int.ofNat (N-1) := by
+      simpa only [Int.natCast_add,Int.natCast_one] using congrArg (fun k : Nat => (k : Int)) nat
+    omega
+  have shift : Equiv (sub (ofSignedRatio j) one) (ofSignedRatio jm1) := by
+    refine equiv_trans (ofSignedRatio_sub _ _) ((ofSignedRatio_equiv_iff _ _).mpr ?_)
+    simp only [SignedRatio.Equiv,SignedRatio.sub,SignedRatio.add,SignedRatio.neg,SignedRatio.one,
+      QProb.toSignedRatio,QProb.ofNat,j,jm1,Nat.mul_one,Int.mul_one,Int.natCast_one]
+    exact exactSub
+  have third : Equiv code.oneFlipThird (ofSignedRatio (cubicShift N)) := by
+    refine equiv_trans (mul_congr (mul_congr (equiv_refl (ofSignedRatio j)) shift) (equiv_refl (ofSignedRatio sixth))) ?_
+    refine equiv_trans (mul_congr (ofSignedRatio_mul _ _) (equiv_refl _)) (equiv_trans (ofSignedRatio_mul _ _)
+      ((ofSignedRatio_equiv_iff _ _).mpr ?_))
+    simp only [j,jm1,sixth,SignedRatio.Equiv,SignedRatio.mul,cubicShift,QProb.toSignedRatio,QProb.ofNat,
+      Nat.mul_one,Nat.one_mul,Int.mul_one]
+    change (↑(N-1) : Int)*↑(N-2)*6 = (↑((N-1)*(N-2)) : Int)*6
+    rw [Int.natCast_mul]
+  have clique : Equiv (ofSignedRatio (code.cliqueThird many).toSignedRatio)
+      (ofSignedRatio (SignedRatio.mul ⟨Int.ofNat (N*N),2,by decide⟩ (cliqueSignal w (code.maxFlipClique_positive many)))) := by
+    apply (ofSignedRatio_equiv_iff _ _).mpr
+    simp only [cliqueThird,maxCliqueFactor,cliqueSignal,w,N,QProb.toSignedRatio,QProb.scale,SignedRatio.Equiv,
+      SignedRatio.mul,Int.natCast_mul]
+    change (↑N : Int)*↑N*↑(w-1)*(2*↑w) = (↑(N*N) : Int)*↑(w-1)*(2*↑w)
+    rw [Int.natCast_mul]
+  have coefficient := equiv_trans (add_congr clique (neg_congr third)) (ofSignedRatio_sub _ _)
+  exact add_congr (equiv_refl _) (mul_congr coefficient (equiv_refl _))
+
+/-- An exact cubic coefficient of the frontier on the encoded
+acceptance set recovers the input graph's clique number. The separate
+`GraphCode.bit_size_polynomial` bound measures the length of the
+explicit code produced by the reduction. -/
+theorem GraphCode.recoverFrontierClique {n : Nat} (graph : MotzkinStraus.Graph (Fin n))
+    (largest : graph.LargestClique) (a b : Fin n) (active : graph.edge a b = true)
+    (coefficient : SignedRatio)
+    (agrees : SignedRatio.Equiv coefficient
+      ((GraphCode.code graph).frontierCubicCoefficient (GraphCode.multiple_of_edge graph a b active))) :
+    cliqueFromCubic (GraphCode.code graph).grid.cells.length (GraphCode.code graph).positive coefficient =
+      largest.vertices.length := GraphCode.recoverFromCubic graph largest a b active coefficient agrees
+
+/-- Both codes have four accepted words. Their asymptotic frontier
+coefficients differ. -/
+theorem four_word_frontier_coefficients :
+    let slice := Code.slice 4 ⟨1,by decide⟩
+    let parity := GraphCode.code threeVertexComplete
+    SignedRatio.Equiv (slice.frontierCubicCoefficient (by decide)) ⟨3,1,by decide⟩ ∧
+      SignedRatio.Equiv (parity.frontierCubicCoefficient (by decide)) ⟨13,3,by decide⟩ := by
+  decide +kernel
+
+open ConstructiveReal in
+/-- The general polynomial specializes to the exact two-bit frontier's
+Taylor polynomial on its whole validated interval. -/
+theorem two_word_frontier_check (rate : QProb) (positive : 0 < rate.num) (unit : QProb.LE rate QProb.one)
+    (small : QProb.LE (otherMass rate) ⟨1,4,by decide⟩) :
+    let code := Code.slice 2 ⟨1,by decide⟩
+    let d := otherMass rate
+    let D := ofSignedRatio d.toSignedRatio
+    let P := code.cliqueSavingPolynomial (by decide) d
+    let saving := mul (ExactLog.sub code.logSize (twoBitFrontier rate positive)).interpret lnTwo
+    LE P saving ∧ LE saving (add P (mul (ofSignedRatio ⟨38,1,by decide⟩) (mul (mul D D) (mul D D)))) := by
+  let code := Code.slice 2 ⟨1,by decide⟩
+  let d := otherMass rate
+  let D := ofSignedRatio d.toSignedRatio
+  have formula := code.cliqueSavingPolynomial_normalized (by decide) d
+  have coefficient : SignedRatio.Equiv (code.frontierCubicCoefficient (by decide)) SignedRatio.one := by decide +kernel
+  have half : Equiv (ofSignedRatio code.quadraticCoefficient.toSignedRatio) (ofSignedRatio ⟨1,2,by decide⟩) := by
+    apply (ofSignedRatio_equiv_iff _ _).mpr
+    decide +kernel
+  have closed : Equiv (code.cliqueSavingPolynomial (by decide) d)
+      (add (mul (mul D D) (ofSignedRatio ⟨1,2,by decide⟩)) (mul D (mul D D))) := by
+    refine equiv_trans formula (add_congr (equiv_trans (mul_congr half (equiv_refl _)) (mul_comm _ _)) ?_)
+    exact equiv_trans (mul_congr ((ofSignedRatio_equiv_iff _ _).mpr coefficient) (equiv_refl _)) (one_mul _)
+  have both := twoBitFrontier_taylor rate positive unit small
+  exact ⟨(le_congr (equiv_symm closed) (equiv_refl _)).mp both.1,
+    (le_congr (equiv_refl _) (add_congr (equiv_symm closed) (equiv_refl _))).mp both.2⟩
 
 end Thesis.Probability.Distros.SharedSeedAcceptance

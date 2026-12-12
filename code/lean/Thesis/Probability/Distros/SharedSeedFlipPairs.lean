@@ -160,8 +160,11 @@ namespace Code
 
 variable {n : Nat} (code : Code n)
 
-def twoFlipWords (x : Word n) : List (Word n) :=
-  ((code.flipGraph x).edgePairs (List.finRange n)).map (fun pair => doubleFlip x pair.1 pair.2)
+/-- Accepted double flips of a word, restricted to edges on the declared coordinate list. -/
+def twoFlipWordsOn (x : Word n) (coordinates : List (Fin n)) : List (Word n) :=
+  ((code.flipGraph x).edgePairs coordinates).map (fun pair => doubleFlip x pair.1 pair.2)
+
+def twoFlipWords (x : Word n) : List (Word n) := code.twoFlipWordsOn x (List.finRange n)
 
 private theorem edgeApart {x : Word n} {u v : Fin n} (yes : (code.flipGraph x).edge u v = true) : u ≠ v := by
   intro same
@@ -169,9 +172,10 @@ private theorem edgeApart {x : Word n} {u v : Fin n} (yes : (code.flipGraph x).e
   rw [(code.flipGraph x).loopless] at yes
   cases yes
 
-theorem twoFlipWords_nodup (x : Word n) : (code.twoFlipWords x).Nodup := by
+theorem twoFlipWordsOn_nodup (x : Word n) (coordinates : List (Fin n)) (distinct : coordinates.Nodup) :
+    (code.twoFlipWordsOn x coordinates).Nodup := by
   let graph := code.flipGraph x
-  let slots := graph.edgePairs (List.finRange n)
+  let slots := graph.edgePairs coordinates
   have different (p q : Fin n × Fin n) (first : p ∈ slots) (second : q ∈ slots)
       (unlike : p ≠ q) : doubleFlip x p.1 p.2 ≠ doubleFlip x q.1 q.2 := by
     intro same
@@ -182,11 +186,25 @@ theorem twoFlipWords_nodup (x : Word n) : (code.twoFlipWords x).Nodup := by
     rcases doubleFlip_pair_eq x pi qi same with direct | swapped
     · exact unlike direct
     · have opposed : (j,i) = (u,v) := Prod.ext (congrArg Prod.snd swapped) (congrArg Prod.fst swapped)
-      exact graph.edgePairs_no_reverse (finRange_nodup n) first (opposed ▸ second)
+      exact graph.edgePairs_no_reverse distinct first (opposed ▸ second)
   exact ConstructivePermutation.nodup_map_of_injective_on
     (fun pair : Fin n × Fin n => doubleFlip x pair.1 pair.2) slots
     (fun p listed q included equal => Decidable.byContradiction (fun unlike => different p q listed included unlike equal))
-    (graph.edgePairs_nodup (finRange_nodup n))
+    (graph.edgePairs_nodup distinct)
+
+theorem twoFlipWords_nodup (x : Word n) : (code.twoFlipWords x).Nodup :=
+  code.twoFlipWordsOn_nodup x (List.finRange n) (finRange_nodup n)
+
+/-- Every declared edge gives a moved accepted word. This includes
+arbitrary restricted coordinate lists used for clique witnesses. -/
+theorem twoFlipWordsOn_accepted {x word : Word n} (coordinates : List (Fin n))
+    (listed : word ∈ code.twoFlipWordsOn x coordinates) : code.accept word = true ∧ word ≠ x := by
+  obtain ⟨⟨i,j⟩,active,rfl⟩ := List.mem_map.mp listed
+  have edge := ((code.flipGraph x).mem_edgePairs active).2.2
+  have apart := code.edgeApart edge
+  have accepted : code.accept (doubleFlip x i j) = true := by
+    simpa [flipGraph,apart] using edge
+  exact ⟨accepted, fun same => (doubleFlip_changes x i j i apart).mpr (Or.inl rfl) (congrFun same i)⟩
 
 theorem twoFlipWords_contains (x : Word n) (i j : Fin n) (apart : i ≠ j)
     (accepted : code.accept (doubleFlip x i j) = true) :
@@ -203,22 +221,23 @@ variable {Z : Type u} [DecidableEq Z] (model : Protocol Z n) (z : Z)
 /-- Exact probability of reaching a graph edge from the modal word
 in one independent-product proposal. No assumption on which local
 odds are zero is necessary. -/
-theorem twoFlip_mass :
+theorem twoFlip_mass_on (coordinates : List (Fin n)) (distinct : coordinates.Nodup) :
     let x := model.modalWord z
     let R := model.component z
-    let odds := (List.finRange n).map (fun i => (i, model.flipOdds z i))
-    QProb.Equiv (R.probVal (membershipEvent (code.twoFlipWords x)))
+    let odds := coordinates.map (fun i => (i, model.flipOdds z i))
+    QProb.Equiv (R.probVal (membershipEvent (code.twoFlipWordsOn x coordinates)))
       (QProb.mul (R.probVal (singletonEvent x)) ((code.flipGraph x).rationalObjective odds)) := by
   let x := model.modalWord z
   let R := model.component z
   let graph := code.flipGraph x
   let odds := model.flipOdds z
   let center := R.probVal (singletonEvent x)
-  let slots := graph.edgePairs (List.finRange n)
+  let slots := graph.edgePairs coordinates
   let term := fun p : Fin n × Fin n => QProb.mul (odds p.1) (odds p.2)
-  have event := R.probVal_membership_equiv_listSum (code.twoFlipWords x) (code.twoFlipWords_nodup x)
+  have event := R.probVal_membership_equiv_listSum (code.twoFlipWordsOn x coordinates)
+    (code.twoFlipWordsOn_nodup x coordinates distinct)
   refine QProb.equiv_trans event ?_
-  unfold twoFlipWords
+  unfold twoFlipWordsOn
   rw [List.map_map]
   refine QProb.equiv_trans (qprob_listSum_map_congr_on_mem slots _
     (fun p => QProb.mul center (term p)) (fun p listed => ?_)) ?_
@@ -228,6 +247,15 @@ theorem twoFlip_mass :
     rw [List.map_map] at pull
     exact QProb.equiv_trans (QProb.equiv_symm pull) (QProb.mul_congr (QProb.equiv_refl _)
       (QProb.equiv_symm (graph.rationalObjective_edgePairs _ odds)))
+
+/-- The full-coordinate specialization of the double-flip mass. -/
+theorem twoFlip_mass :
+    let x := model.modalWord z
+    let R := model.component z
+    let odds := (List.finRange n).map (fun i => (i, model.flipOdds z i))
+    QProb.Equiv (R.probVal (membershipEvent (code.twoFlipWords x)))
+      (QProb.mul (R.probVal (singletonEvent x)) ((code.flipGraph x).rationalObjective odds)) :=
+  code.twoFlip_mass_on model z (List.finRange n) (finRange_nodup n)
 
 /-- Exact edge factor of the maximal local clique. The ambient
 coordinate list is inhabited for every nonsingleton code. -/
