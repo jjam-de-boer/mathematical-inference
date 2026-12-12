@@ -76,8 +76,19 @@ The main implemented results are:
   a fixed Hamming-slice test trades acceptance rate against unconditional
   seed entropy per proposal. Certain acceptance and zero seed cost have
   sharp bounds. The two-bit slice has an exact frontier at every positive
-  rational threshold, with rational attaining protocols. Larger slices
-  have a general entropy lower bound and a certified near-certain gap.
+  rational threshold, with rational attaining protocols. For binary
+  acceptance sets excluding single flips, sharp quadratic and cubic
+  terms have explicit quartic error. The converse covers every finite
+  seed law meeting the at-least threshold. Rational witnesses give exact
+  uniformity after acceptance. Given the code size, the exact cubic
+  coefficient determines the largest local double-flip clique. Every
+  input graph with an edge has a polynomial-size encoding of this kind.
+  In a three-bit hard-switch SCM, one seed law serves both settings.
+  For the stated parity targets at certainty, the sharp seed cost rises
+  from `3/2` to `2` bits when the first bit cannot read the switch.
+  Through rejection `1/160`, the restricted cost is at least `7/4` bits.
+  A responsive rational witness costs `3/2` bits and attains that
+  positive rejection rate in both settings.
 - Finite microcanonical, canonical and grand-canonical ensembles, physical
   degeneracy corrections and heat/work variation.
 - Under explicit equilibrium, temperature calibration and a uniform Clausius
