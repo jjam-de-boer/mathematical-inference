@@ -112,4 +112,54 @@ theorem transfer_le_of_dominant (floor : QProb) (positive : 0 < floor.num)
   rw [doubleComplement] at estimate
   exact estimate
 
+/-- If a modal cell's mass exceeds the entire nondominant mass by a
+positive floor, it has a chosen label of at least that weight.
+The proof also returns the exact readout and grid membership needed
+to use the original product law at that label. -/
+theorem exists_dominant_of_room (word : Word n) (floor : QProb) (positive : 0 < floor.num)
+    (room : QProb.LE (QProb.add floor (code.outsideMass model)) (code.modalMass model word)) :
+    ∃ z ∈ model.grid.cells, code.modal model z = word ∧
+      model.seed.dominantLabel (code.modal model) model.grid word = some z ∧ QProb.LE floor (model.seed.pmf z) := by
+  let f := code.modal model
+  let selection := model.seed.dominantLabel f model.grid
+  let loss := model.seed.record.probVal (fibreEvent f (model.seed.nondominant f model.grid) word)
+  have reduced : QProb.LE loss (code.outsideMass model) :=
+    model.seed.record.probVal_mono _ _ (fun _ found => (Bool.and_eq_true_iff.mp found).2)
+  have accounting := model.seed.dominantLabel_mass_split f model.grid word
+  have enough : QProb.LE floor ((selection word).elim QProb.zero model.seed.pmf) :=
+    le_cancel_common (QProb.le_trans (QProb.add_le_add (QProb.le_refl floor) reduced)
+      (QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm accounting) room))
+  have spec := model.seed.dominantLabel_spec f model.grid word
+  change (match selection word with | none => _ | some _ => _) at spec
+  cases decide : selection word with
+  | none =>
+    rw [decide] at enough
+    exact False.elim (Nat.not_lt_zero _ (Nat.lt_of_lt_of_le positive (by simpa [QProb.LE,QProb.zero] using enough)))
+  | some z =>
+    rw [decide] at spec enough
+    have parts := List.mem_filter.mp spec.1
+    exact ⟨z, parts.1, of_decide_eq_true parts.2, decide, enough⟩
+
+/-- At that selected label the uniform-cell comparison charges only the
+mass outside the selected label and the linear modal-readout error. -/
+theorem dominant_mass_linear_lower {threshold : QProb} (fit : code.Feasible model threshold)
+    (word : Word n) (listed : word ∈ code.grid.cells) (z : Z)
+    (selected : model.seed.dominantLabel (code.modal model) model.grid word = some z) :
+    let reference : QProb := ⟨1,code.grid.cells.length,code.positive⟩
+    QProb.LE reference (QProb.add (model.seed.pmf z)
+      (QProb.add (QProb.scale (n+2) (code.rejection model)) (code.outsideMass model))) := by
+  let f := code.modal model
+  let lost := model.seed.record.probVal (fibreEvent f (model.seed.nondominant f model.grid) word)
+  let e := QProb.scale (n+2) (code.rejection model)
+  have split := model.seed.dominantLabel_mass_split f model.grid word
+  change (model.seed.dominantLabel f model.grid word) = some z at selected
+  rw [selected] at split
+  have estimated : QProb.LE lost (code.outsideMass model) :=
+    model.seed.record.probVal_mono _ _ (fun _ present => (Bool.and_eq_true_iff.mp present).2)
+  have lower := (code.modal_pmf_error model fit word listed).2
+  have both := QProb.add_le_add (QProb.add_le_add (QProb.le_refl (model.seed.pmf z)) estimated) (QProb.le_refl e)
+  exact QProb.le_trans lower (QProb.le_congr (QProb.add_congr split (QProb.equiv_refl _))
+    (QProb.equiv_trans (QProb.add_assoc _ _ _) (QProb.add_congr (QProb.equiv_refl _) (QProb.add_comm _ _))) both)
+
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code

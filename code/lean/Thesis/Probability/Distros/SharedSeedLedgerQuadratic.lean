@@ -3,7 +3,7 @@ import Thesis.Probability.ConstructiveRealEntropyTaylorMoments
 import Thesis.Probability.Distros.RationalCovarianceAlgebra
 
 /-!
-The uniform modal distribution is displaced primarily by rejection.
+The uniform modal distribution is normalizedRatio primarily by rejection.
 Replacing the actual modal law by its accepted-cell baseline plus
 the rejection ledger changes each cell by at most the accepted
 transfer budget. The perturbation of a square then costs at most
@@ -23,7 +23,8 @@ private def qreal (p : QProb) : ConstructiveReal := ofSignedRatio p.toSignedRati
 
 private def scaled (size : Nat) (p : QProb) : QProb := QProb.mul (QProb.ofNat size) p
 
-private def displaced (size : Nat) (p : QProb) : SignedRatio :=
+/-- Exact signed ratio for the normalized cell deviation `N p - 1`. -/
+def normalizedRatio (size : Nat) (p : QProb) : SignedRatio :=
   SignedRatio.sub (scaled size p).toSignedRatio SignedRatio.one
 
 private def squareTerm (t : SignedRatio) : ConstructiveReal :=
@@ -42,8 +43,9 @@ private theorem qreal_mul (a b : QProb) : Equiv (mul (qreal a) (qreal b)) (qreal
   rw [QProb.toSignedRatio_mul]
   exact ofSignedRatio_mul _ _
 
-private theorem displaced_real (N : Nat) (p : QProb) :
-    Equiv (ofSignedRatio (displaced N p)) (EntropyTaylor.normalizedDeviation N p) :=
+/-- The signed-ratio and constructive-real normalized deviations agree. -/
+theorem normalizedRatio_real (N : Nat) (p : QProb) :
+    Equiv (ofSignedRatio (normalizedRatio N p)) (EntropyTaylor.normalizedDeviation N p) :=
   equiv_trans (equiv_symm (ofSignedRatio_sub _ _))
     (equiv_trans (add_congr (equiv_symm (qreal_mul (QProb.ofNat N) p)) (equiv_refl _))
       (equiv_symm (EntropyTaylor.normalizedDeviation_formula N p)))
@@ -57,7 +59,7 @@ private theorem rational_difference_bound {p q error : QProb}
     (SignedRatio.toSignedRatio_le_iff _ _).mpr lower⟩
 
 private theorem displaced_pair (N : Nat) (p q : QProb) :
-    SignedRatio.Equiv (SignedRatio.sub (displaced N p) (displaced N q))
+    SignedRatio.Equiv (SignedRatio.sub (normalizedRatio N p) (normalizedRatio N q))
       (SignedRatio.sub (scaled N p).toSignedRatio (scaled N q).toSignedRatio) := by
   apply SignedRatio.equiv_trans (SignedRatio.sub_add_sub _ _ _ _)
   exact SignedRatio.equiv_trans (SignedRatio.add_congr (SignedRatio.equiv_refl _)
@@ -65,7 +67,7 @@ private theorem displaced_pair (N : Nat) (p q : QProb) :
 
 private theorem displaced_close (N : Nat) {p q error : QProb}
     (upper : QProb.LE p (QProb.add q error)) (lower : QProb.LE q (QProb.add p error)) :
-    QProb.LE (SignedRatio.sub (displaced N p) (displaced N q)).magnitude (scaled N error) := by
+    QProb.LE (SignedRatio.sub (normalizedRatio N p) (normalizedRatio N q)).magnitude (scaled N error) := by
   have scaled_le {a b : QProb} (h : QProb.LE a (QProb.add b error)) :
       QProb.LE (scaled N a) (QProb.add (scaled N b) (scaled N error)) :=
     QProb.le_congr (QProb.equiv_refl _) (QProb.mul_add_distrib _ _ _)
@@ -73,14 +75,15 @@ private theorem displaced_close (N : Nat) {p q error : QProb}
   exact QProb.le_congr (QProb.equiv_symm (SignedRatio.magnitude_congr (displaced_pair N p q)))
     (QProb.equiv_refl _) (rational_difference_bound (scaled_le upper) (scaled_le lower))
 
-private theorem displaced_from_uniform (N : Nat) (positive : 0 < N) {p error : QProb}
+/-- A two-sided probability error bounds the signed normalized deviation. -/
+theorem normalizedRatio_from_uniform (N : Nat) (positive : 0 < N) {p error : QProb}
     (upper : QProb.LE p (QProb.add ⟨1,N,positive⟩ error))
     (lower : QProb.LE ⟨1,N,positive⟩ (QProb.add p error)) :
-    QProb.LE (displaced N p).magnitude (scaled N error) := by
+    QProb.LE (normalizedRatio N p).magnitude (scaled N error) := by
   let base : QProb := ⟨1,N,positive⟩
   have unit : QProb.Equiv (scaled N base) QProb.one := by
     simp [scaled, QProb.Equiv, QProb.mul, QProb.ofNat, QProb.one, base]
-  have rewrite : SignedRatio.Equiv (SignedRatio.sub (displaced N p) (displaced N base)) (displaced N p) :=
+  have rewrite : SignedRatio.Equiv (SignedRatio.sub (normalizedRatio N p) (normalizedRatio N base)) (normalizedRatio N p) :=
     SignedRatio.equiv_trans (displaced_pair N p base)
       (SignedRatio.add_congr (SignedRatio.equiv_refl _) (SignedRatio.neg_congr (QProb.toSignedRatio_congr unit)))
   exact QProb.le_congr (SignedRatio.magnitude_congr rewrite) (QProb.equiv_refl _)
@@ -91,7 +94,8 @@ private theorem rejection_budget (word : Word n) (listed : word ∈ code.grid.ce
   QProb.le_congr (QProb.equiv_refl _) (code.rejectionAt_sum model)
     (QProb.le_listSum_of_mem _ (List.mem_map_of_mem listed))
 
-private theorem baseline_complement :
+/-- The uniform accepted baseline, summed over all cells, complements rejection. -/
+theorem baseline_complement :
     QProb.Equiv (QProb.add (scaled code.grid.cells.length (code.baseline model)) (code.rejection model))
       QProb.one := by
   let acceptance := model.proposal.probVal code.accept
@@ -105,7 +109,7 @@ private def accounted (word : Word n) : QProb :=
   QProb.add (code.baseline model) (code.rejectionAt model word)
 
 private theorem accounted_displaced (word : Word n) :
-    SignedRatio.Equiv (displaced code.grid.cells.length (code.accounted model word))
+    SignedRatio.Equiv (normalizedRatio code.grid.cells.length (code.accounted model word))
       (SignedRatio.sub (scaled code.grid.cells.length (code.rejectionAt model word)).toSignedRatio
         (code.rejection model).toSignedRatio) := by
   let base := (scaled code.grid.cells.length (code.baseline model)).toSignedRatio
@@ -116,7 +120,7 @@ private theorem accounted_displaced (word : Word n) :
   have multiply := QProb.toSignedRatio_congr (QProb.mul_add_distrib (QProb.ofNat code.grid.cells.length)
     (code.baseline model) (code.rejectionAt model word))
   rw [QProb.toSignedRatio_add] at multiply
-  have split : SignedRatio.Equiv (displaced code.grid.cells.length (code.accounted model word))
+  have split : SignedRatio.Equiv (normalizedRatio code.grid.cells.length (code.accounted model word))
       (SignedRatio.sub (SignedRatio.add cell base) (SignedRatio.add reject base)) :=
     SignedRatio.add_congr (SignedRatio.equiv_trans multiply (SignedRatio.add_comm _ _))
       (SignedRatio.neg_congr (SignedRatio.equiv_trans (SignedRatio.equiv_symm unit) (SignedRatio.add_comm _ _)))
@@ -125,7 +129,7 @@ private theorem accounted_displaced (word : Word n) :
       ((SignedRatio.sub_equiv_zero_iff _ _).mpr (SignedRatio.equiv_refl _))) (SignedRatio.add_zero _)))
 
 private theorem accounted_bound (word : Word n) (listed : word ∈ code.grid.cells) :
-    QProb.LE (displaced code.grid.cells.length (code.accounted model word)).magnitude
+    QProb.LE (normalizedRatio code.grid.cells.length (code.accounted model word)).magnitude
       (scaled code.grid.cells.length (code.rejection model)) := by
   let d := code.rejection model
   let size := code.grid.cells.length
@@ -159,8 +163,8 @@ theorem modalQuadratic_rejection_bound {threshold : QProb} (fit : code.Feasible 
       (add leading perturbation) := by
   let N := code.grid.cells.length
   let d := code.rejection model
-  let modal := fun word => displaced N (code.modalMass model word)
-  let nominal := fun word => displaced N (code.accounted model word)
+  let modal := fun word => normalizedRatio N (code.modalMass model word)
+  let nominal := fun word => normalizedRatio N (code.accounted model word)
   let actualSize := scaled N (QProb.scale (n+2) d)
   let nominalSize := scaled N d
   let error := scaled N (code.transfer model)
@@ -171,7 +175,7 @@ theorem modalQuadratic_rejection_bound {threshold : QProb} (fit : code.Feasible 
   have actualBounds (word : Word n) (listed : word ∈ code.grid.cells) :
       QProb.LE (modal word).magnitude actualSize := by
     have bounds := code.modal_pmf_error model fit word listed
-    exact displaced_from_uniform N code.positive bounds.1 bounds.2
+    exact normalizedRatio_from_uniform N code.positive bounds.1 bounds.2
   have compared := EntropyTaylor.average_quadratic_le_of_perturbation code.grid.cells code.positive
     modal nominal actualSize nominalSize error actualBounds (code.accounted_bound model) close
   let inverse := ofSignedRatio ⟨1,N,code.positive⟩
@@ -180,7 +184,7 @@ theorem modalQuadratic_rejection_bound {threshold : QProb} (fit : code.Feasible 
     apply mul_congr (equiv_refl inverse)
     apply listSum_map_congr
     intro word _
-    have same := displaced_real N (code.modalMass model word)
+    have same := normalizedRatio_real N (code.modalMass model word)
     exact mul_congr (mul_congr same same) (equiv_refl _)
   have nominalValue (word : Word n) : Equiv (ofSignedRatio (nominal word))
       (sub (mul (qreal (QProb.ofNat N)) (qreal (code.rejectionAt model word))) (qreal d)) :=

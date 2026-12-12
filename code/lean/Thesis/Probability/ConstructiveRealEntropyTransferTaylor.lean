@@ -162,4 +162,52 @@ theorem uniformQuadratic_transfer_identity [DecidableEq A] (grid : EntropyGrid A
     (add_congr (listSum_map_mul rows N (fun cell => mul (R cell) (U cell))) canceled) (add_zero _)))
     (listSum_map_mul rows (mul N H) (fun cell => square (U cell)))
 
+/-- The averaged signed cubic at the normalized rejection profile with
+one occupied fibre. The exceptional coordinate is `(N-1) delta`,
+and each ordinary coordinate is `-delta`. -/
+theorem average_single_cubic [DecidableEq A] (cells : List A) (nonempty : 0 < cells.length)
+    (nodup : cells.Nodup) (peak : A) (listed : peak ∈ cells)
+    (t : A → ConstructiveReal) (delta : ConstructiveReal)
+    (atPeak : Equiv (t peak) (mul (rat (Int.ofNat (cells.length - 1))) delta))
+    (others : ∀ cell ∈ cells, cell ≠ peak → Equiv (t cell) (neg delta)) :
+    let j := rat (Int.ofNat (cells.length - 1))
+    Equiv (average cells nonempty (fun cell => mul (cube (t cell)) (rat 1 6)))
+      (mul (mul (mul j (sub j one)) (rat 1 6)) (cube delta)) := by
+  let j := rat (Int.ofNat (cells.length - 1))
+  let size := rat (Int.ofNat cells.length)
+  let invSize := rat 1 cells.length nonempty
+  let f := fun t => mul (cube t) (rat 1 6)
+  have f_congr {x y : ConstructiveReal} (equal : Equiv x y) : Equiv (f x) (f y) :=
+    mul_congr (mul_congr equal (mul_congr equal equal)) (equiv_refl _)
+  refine equiv_trans (mul_congr (equiv_refl invSize) (sum_one_exception cells nodup peak listed
+    (fun cell => f (t cell)) (f (mul j delta)) (f (neg delta)) (f_congr atPeak)
+    (fun cell member unlike => f_congr (others cell member unlike)))) ?_
+  let p : Expr 2 := .coordinate 0
+  let d : Expr 2 := .coordinate 1
+  let cub := fun (t : Expr 2) => RationalPolynomial.Expression.mul t (sq t)
+  let term := fun (t : Expr 2) => RationalPolynomial.Expression.mul (cub t) (c 2 1 6)
+  let coefficient := RationalPolynomial.Expression.mul (.mul p (.sub p (c 2 1))) (c 2 1 6)
+  let answer := mul (mul (mul j (sub j one)) (rat 1 6)) (cube delta)
+  have expansionRaw : Equiv (add (f (mul j delta)) (mul j (f (sub zero delta))))
+      (mul (add j one) answer) :=
+    RationalPolynomial.Expression.equalityCheck_sound_real
+      (.add (term (.mul p d)) (.mul p (term (.sub (c 2 0) d))))
+      (.mul (.add p (c 2 1)) (.mul coefficient (cub d))) (by decide +kernel)
+      (fun i => if i.val = 0 then j else delta)
+  have sizeEq : Equiv (add j one) size := by
+    refine equiv_trans (ofSignedRatio_add _ _) ((ofSignedRatio_equiv_iff _ _).mpr ?_)
+    simp only [SignedRatio.Equiv, SignedRatio.add, SignedRatio.one, Nat.mul_one, Int.mul_one, Int.natCast_one]
+    simpa only [Int.natCast_add, Int.natCast_one] using
+      congrArg (fun m : Nat => (m : Int)) (Nat.sub_add_cancel (show 1 ≤ cells.length from nonempty))
+  have invNorm : Equiv (mul invSize size) one := by
+    refine equiv_trans (ofSignedRatio_mul _ _) ((ofSignedRatio_equiv_iff _ _).mpr ?_)
+    simp only [SignedRatio.Equiv, SignedRatio.mul, SignedRatio.one, Nat.mul_one, Int.natCast_one,
+      Int.one_mul, Int.mul_one]
+    rfl
+  have expansion := equiv_trans (add_congr (equiv_refl (f (mul j delta))) (mul_congr (equiv_refl j)
+    (f_congr (equiv_symm (zero_add (neg delta)))))) expansionRaw
+  exact equiv_trans (mul_congr (equiv_refl invSize) expansion)
+    (equiv_trans (equiv_symm (mul_assoc _ _ _)) (equiv_trans
+      (mul_congr (equiv_trans (mul_congr (equiv_refl _) sizeEq) invNorm) (equiv_refl _)) (one_mul _)))
+
 end Thesis.Probability.ConstructiveReal.EntropyTaylor

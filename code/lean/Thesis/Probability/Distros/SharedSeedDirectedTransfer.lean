@@ -148,4 +148,82 @@ theorem modal_balance {threshold : QProb} (fit : code.Feasible model threshold)
   exact QProb.equiv_trans (QProb.add_congr outgoingMass (QProb.equiv_refl _)) (QProb.equiv_trans reorder
     (QProb.add_congr (QProb.add_congr (QProb.equiv_symm incomingMass) (QProb.equiv_refl _)) (QProb.equiv_refl _)))
 
+private theorem seed_event_sum (event : Event Z) :
+    QProb.Equiv (QProb.listSum (model.grid.cells.map (fun z => if event z then model.seed.pmf z else QProb.zero)))
+      (model.seed.record.probVal event) := by
+  let W := model.seed.pmf
+  let atom := fun z => QProb.mul (W z) ((model.component z).probVal (fun _ => event z))
+  refine QProb.equiv_trans (QProb.listSum_map_congr model.grid.cells _ atom (fun z => ?_)) ?_
+  · cases h : event z
+    · have zero := QProb.mul_congr (QProb.equiv_refl (W z)) (model.component z).probVal_false
+      have empty : QProb.Equiv (QProb.mul (W z) ((model.component z).probVal (fun _ => false))) QProb.zero := QProb.equiv_trans zero (by simp [QProb.Equiv, QProb.mul, QProb.zero])
+      simpa only [atom, h, Bool.false_eq_true, if_false] using QProb.equiv_symm empty
+    · have full := QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl (W z))
+        (model.component z).normalization) (QProb.mul_one _)
+      simpa only [atom, h, if_true] using QProb.equiv_symm full
+  · exact QProb.equiv_trans (QProb.equiv_symm (model.tagged_event (fun pair => event pair.1)))
+      (model.tagged_seed_marginal event)
+
+private theorem selected_sum (cells : List Z) (distinct : cells.Nodup) (z : Z)
+    (listed : z ∈ cells) (value : QProb) :
+    QProb.Equiv (QProb.listSum (cells.map fun k => if k = z then value else QProb.zero)) value := by
+  apply (QProb.toSignedRatio_equiv_iff _ _).mp
+  rw [QProb.toSignedRatio_listSum, List.map_map]
+  refine SignedRatio.equiv_trans (SignedRatio.listSum_map_congr cells _
+    (fun k => if k = z then value.toSignedRatio else SignedRatio.zero) (fun k => ?_))
+    (SignedRatio.listSum_list_select cells z (fun _ => value.toSignedRatio) distinct listed)
+  by_cases same : k = z
+  · simp only [Function.comp_apply, if_pos same]; exact SignedRatio.equiv_refl _
+  · simp only [Function.comp_apply, if_neg same, QProb.toSignedRatio_zero]; exact SignedRatio.equiv_refl _
+
+/-- All outgoing transfer from a cell comes from its dominant seed
+or from the total mass outside the dominant labels. No other seed
+can be counted as dominant in this cell. -/
+theorem transferFrom_le_dominant (word : Word n) (z : Z)
+    (listed : z ∈ model.grid.cells)
+    (selected : model.seed.dominantLabel (code.modal model) model.grid word = some z) :
+    QProb.LE (code.transferFrom model word)
+      (QProb.add (code.outsideMass model)
+        (QProb.mul (model.seed.pmf z) ((model.component z).probVal (fun w => code.accept w && decide (w ≠ word))))) := by
+  let f := code.modal model
+  let W := model.seed.pmf
+  let N := model.seed.nondominant f model.grid
+  let F := fibreEvent (f ∘ Prod.fst) (code.transferEvent model) word
+  let off : Event (Word n) := fun w => code.accept w && decide (w ≠ word)
+  let value := QProb.mul (W z) ((model.component z).probVal off)
+  let major := fun k : Z => if k = z then value else QProb.zero
+  let minor := fun k : Z => if N k then W k else QProb.zero
+  have point (k : Z) (_ : k ∈ model.grid.cells) :
+      QProb.LE (QProb.mul (W k) ((model.component k).probVal (fun w => F (k,w))))
+        (QProb.add (minor k) (major k)) := by
+    by_cases included : f k = word
+    · have exactEvent : (fun w => F (k,w)) = off := by
+        funext w
+        simp only [F, f, fibreEvent, transferEvent, Function.comp_apply, included, decide_true, Bool.true_and, off]
+      rw [exactEvent]
+      by_cases same : k = z
+      · subst k
+        simpa [major] using QProb.le_add_right value (minor z)
+      · have drop : N k = true := by
+          have narrowed : model.seed.dominantLabel f model.grid (f k) ≠ some k := by
+            rw [included, selected]
+            exact fun bad => same (Option.some.inj bad).symm
+          exact decide_eq_true narrowed
+        have small : QProb.LE (QProb.mul (W k) ((model.component k).probVal off)) (W k) :=
+          QProb.le_congr (QProb.equiv_refl _) (QProb.mul_one _) (QProb.mul_le_mul (QProb.le_refl _) ((model.component k).probVal_le_one _))
+        exact QProb.le_trans small (by rw [show minor k = W k from if_pos drop]; exact QProb.le_add_left _ _)
+    · have empty : (fun w => F (k,w)) = (fun _ => false) := by
+        funext w
+        change (decide (f k = word) && code.transferEvent model (k, w)) = false
+        rw [decide_eq_false included, Bool.false_and]
+      rw [empty]
+      have zero : QProb.Equiv (QProb.mul (W k) ((model.component k).probVal (fun _ => false))) QProb.zero :=
+        QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl (W k)) (model.component k).probVal_false)
+        (by simp [QProb.Equiv, QProb.mul, QProb.zero])
+      exact QProb.le_congr (QProb.equiv_symm zero) (QProb.equiv_refl _) (QProb.zero_le _)
+  have terms := QProb.listSum_map_mono model.grid.cells _ _ point
+  have both := QProb.equiv_trans (QProb.listSum_map_add model.grid.cells minor major)
+    (QProb.add_congr (seed_event_sum model N) (selected_sum model.grid.cells model.grid.distinct z listed value))
+  exact QProb.le_congr (QProb.equiv_symm (model.tagged_event F)) both terms
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code

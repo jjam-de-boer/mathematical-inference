@@ -189,16 +189,18 @@ private theorem has_coordinate (many : 1 < code.grid.cells.length) : 0 < n := by
       have eq : next = head := funext (fun i => Fin.elim0 i)
       exact (List.nodup_cons.mp distinct).1 (eq ▸ List.mem_cons_self ..)
 
-/-- The finite sharp quadratic witness for every nonsingleton code.
-Its declared rejection budget is attained exactly, including zero.
-The lower bound retains the exact cubic correction of this particular
-one-flip construction. -/
-theorem exists_quadratic_witness (budget : QProb) (many : 1 < code.grid.cells.length)
+/-- Exact-rate rational one-flip protocol and its two Taylor bounds.
+The upper enclosure also lets a converse compare exact logarithmic
+costs before invoking any inequality on constructive reals. -/
+theorem exists_oneFlip_enclosure (budget : QProb) (many : 1 < code.grid.cells.length)
     (small : QProb.LE budget code.quadraticRejectionRadius) :
     ∃ witness : Protocol (Word n) n,
       code.Feasible witness (otherMass budget) ∧
       QProb.Equiv (witness.proposal.probVal code.accept) (otherMass budget) ∧
-      LE (code.oneFlipTaylor budget) (code.naturalSaving witness) := by
+      LE (code.oneFlipTaylor budget) (code.naturalSaving witness) ∧
+      LE (code.naturalSaving witness) (add (code.oneFlipTaylor budget)
+        (let r := EntropyTaylor.scaledCell code.grid.cells.length budget
+         mul r (mul r (mul (qreal (QProb.ofNat 32)) (mul r r))))) := by
   let a := otherMass budget
   have withinBudget : QProb.LE budget QProb.one := by
     change budget.num * 1 ≤ 1 * budget.den
@@ -212,9 +214,23 @@ theorem exists_quadratic_witness (budget : QProb) (many : 1 < code.grid.cells.le
   have radius : QProb.LE (QProb.mul ⟨code.grid.cells.length,2,by decide⟩ (otherMass a)) ⟨1,4,by decide⟩ := by
     rw [epsilon]
     exact code.quadraticBudget_witness_radius budget small
-  have exactTaylor := (code.oneFlipWitness_saving_bounds z a posA boundA code.defaultWord_in i radius).1
+  have exactTaylor := (code.oneFlipWitness_saving_bounds z a posA boundA code.defaultWord_in i radius)
   rw [epsilon] at exactTaylor
   exact ⟨witness, code.oneFlipWitness_feasible z a posA boundA code.defaultWord_in i,
     code.oneFlipWitness_rate z a posA boundA code.defaultWord_in i, exactTaylor⟩
+
+
+/-- The finite sharp quadratic witness for every nonsingleton code.
+Its declared rejection budget is attained exactly, including zero.
+The lower bound retains the exact cubic correction of this particular
+one-flip construction. -/
+theorem exists_quadratic_witness (budget : QProb) (many : 1 < code.grid.cells.length)
+    (small : QProb.LE budget code.quadraticRejectionRadius) :
+    ∃ witness : Protocol (Word n) n,
+      code.Feasible witness (otherMass budget) ∧
+      QProb.Equiv (witness.proposal.probVal code.accept) (otherMass budget) ∧
+      LE (code.oneFlipTaylor budget) (code.naturalSaving witness) := by
+  obtain ⟨witness, fit, exactRate, low, _⟩ := code.exists_oneFlip_enclosure budget many small
+  exact ⟨witness,fit,exactRate,low⟩
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code

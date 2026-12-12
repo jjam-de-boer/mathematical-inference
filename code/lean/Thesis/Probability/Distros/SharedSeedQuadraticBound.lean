@@ -29,12 +29,13 @@ private def cq (x : ConstructiveReal) := mul x (mul x x)
 
 private def qwidth : Nat := code.grid.cells.length * (n+2)
 private def qlocal : Nat := n*n*(4*code.grid.cells.length)
-private def qtransfer : Nat := 15 * code.qwidth * code.qwidth + code.qlocal
+/-- Coefficient of the quadratic transfer bound, independent of the seed size. -/
+def quadraticTransferConstant : Nat := 15 * code.qwidth * code.qwidth + code.qlocal
 
 /-- An explicit rational constant (here integral) for the error in
 the finite quadratic converse, in natural entropy units. -/
 def quadraticErrorConstant : Nat :=
-  code.grid.cells.length * (code.qwidth + code.grid.cells.length) * code.qtransfer +
+  code.grid.cells.length * (code.qwidth + code.grid.cells.length) * code.quadraticTransferConstant +
     10 * code.qwidth * code.qwidth * code.qwidth
 
 /-- The quadratic coefficient in natural entropy units is `(N-1)/2`.
@@ -72,7 +73,8 @@ private theorem radius_below_width :
   rw [← Nat.mul_assoc code.grid.cells.length (n+2) d.num]
   exact Nat.mul_le_mul_left _ (by omega)
 
-private theorem radius_small (near : QProb.LE (code.rejection model) code.quadraticRejectionRadius) :
+/-- The normalized error radius fits the entropy Taylor interval. -/
+theorem modal_taylor_radius_small (near : QProb.LE (code.rejection model) code.quadraticRejectionRadius) :
     QProb.LE (code.modalTaylorRadius model) ⟨1,4,by decide⟩ := by
   let N := code.grid.cells.length
   let d := code.rejection model
@@ -89,10 +91,11 @@ private theorem radius_small (near : QProb.LE (code.rejection model) code.quadra
     simpa only [Nat.one_mul, Nat.mul_comm] using large
   exact QProb.le_trans (code.radius_below_width model) simple
 
-private theorem transfer_budget (fit : code.Feasible model threshold)
+/-- Uniform quadratic bound for total accepted transfer in a competitive protocol. -/
+theorem transfer_le_scaled_square (fit : code.Feasible model threshold)
     (competitive : ExactLog.LE model.cost code.logSize)
     (near : QProb.LE (code.rejection model) code.quadraticRejectionRadius) :
-    QProb.LE (code.transfer model) (QProb.scale code.qtransfer (QProb.mul (code.rejection model) (code.rejection model))) := by
+    QProb.LE (code.transfer model) (QProb.scale code.quadraticTransferConstant (QProb.mul (code.rejection model) (code.rejection model))) := by
   let d := code.rejection model
   let r := code.modalTaylorRadius model
   let k := code.qwidth
@@ -102,8 +105,8 @@ private theorem transfer_budget (fit : code.Feasible model threshold)
   have collect : QProb.Equiv
       (QProb.add (QProb.scale 15 (QProb.mul (QProb.scale k d) (QProb.scale k d)))
         (QProb.scale code.qlocal (QProb.mul d d)))
-      (QProb.scale code.qtransfer (QProb.mul d d)) := by
-    simp only [QProb.Equiv, qtransfer, QProb.add, QProb.scale, QProb.mul, Nat.add_mul]
+      (QProb.scale code.quadraticTransferConstant (QProb.mul d d)) := by
+    simp only [QProb.Equiv, quadraticTransferConstant, QProb.add, QProb.scale, QProb.mul, Nat.add_mul]
     simp only [k, Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm]
   exact QProb.le_trans raw (QProb.le_congr (QProb.equiv_refl _) collect
     (QProb.add_le_add enlarge (QProb.le_refl _)))
@@ -181,13 +184,13 @@ theorem modalSaving_le_rejection_moment {threshold : QProb} (fit : code.Feasible
   let d := code.rejection model
   let N := code.grid.cells.length
   let k := code.qwidth
-  let b := code.qtransfer
+  let b := code.quadraticTransferConstant
   let t := code.transfer model
   let r := code.modalTaylorRadius model
   let p := model.seed.map (code.modal model)
   let width := QProb.scale k d
   have taylor := (EntropyTaylor.uniformQuadratic_bounds_of_mass_error code.grid code.positive p
-    (code.modalSupport model) (QProb.scale (n+2) d) (code.radius_small model near)
+    (code.modalSupport model) (QProb.scale (n+2) d) (code.modal_taylor_radius_small model near)
     (code.modal_pmf_error model fit)).2
   have modalBound := code.modalQuadratic_rejection_bound model fit
   let cross := N * (k+N) * b
@@ -196,7 +199,7 @@ theorem modalSaving_le_rejection_moment {threshold : QProb} (fit : code.Feasible
   let raised := QProb.mul (QProb.mul (QProb.ofNat N) (QProb.scale b (QProb.mul d d)))
     (QProb.add (QProb.mul (QProb.ofNat N) (QProb.scale (n+2) d)) (QProb.mul (QProb.ofNat N) d))
   have replaceTransfer : QProb.LE perturb raised :=
-    QProb.mul_le_mul (QProb.mul_le_mul (QProb.le_refl _) (code.transfer_budget model fit competitive near))
+    QProb.mul_le_mul (QProb.mul_le_mul (QProb.le_refl _) (code.transfer_le_scaled_square model fit competitive near))
       (QProb.le_refl _)
   have collectPerturb : QProb.Equiv raised (QProb.scale cross (QProb.mul d (QProb.mul d d))) := by
     simp only [raised, QProb.Equiv, QProb.mul, QProb.ofNat, QProb.add, QProb.scale,

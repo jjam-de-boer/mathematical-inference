@@ -1,4 +1,7 @@
 import Thesis.Probability.Distros.SharedSeedRejectionPeak
+import Thesis.Probability.Distros.SharedSeedCubicConverse
+import Thesis.Probability.Distros.SharedSeedOddsCalibration
+import Thesis.Probability.Distros.SharedSeedOddsPolynomial
 import Thesis.Probability.Distros.SharedSeedDirectedTransfer
 import Thesis.Probability.Distros.SharedSeedOddsProduct
 import Thesis.Probability.ConstructiveRealEntropyTransferTaylor

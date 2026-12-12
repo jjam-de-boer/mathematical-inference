@@ -23,7 +23,8 @@ private def c (n : Nat) (num : Int) (den : Nat := 1) (positive : 0 < den := by d
   .constant ⟨num, den, positive⟩
 private def sq {n : Nat} (x : Expr n) : Expr n := .mul x x
 
-private theorem sum_one_exception [DecidableEq A] (cells : List A) (distinct : cells.Nodup) (favoured : A)
+/-- Sum a constant list with exactly one declared exceptional cell. -/
+theorem sum_one_exception [DecidableEq A] (cells : List A) (distinct : cells.Nodup) (favoured : A)
     (listed : favoured ∈ cells) (term : A → ConstructiveReal) (atFavoured ordinary : ConstructiveReal)
     (first : Equiv (term favoured) atFavoured)
     (rest : ∀ cell ∈ cells, cell ≠ favoured → Equiv (term cell) ordinary) :
