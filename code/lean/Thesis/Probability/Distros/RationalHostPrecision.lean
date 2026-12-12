@@ -125,6 +125,16 @@ private def attainable : LinearFormula (1 + read) :=
 def compiled : ExperimentDesignProblem (1 + read) targetCount old joint :=
   problem.padded.compileWith problem.attainable problem.observations
 
+/-- Report simplexes constrain the inner partitions. Attainability is
+still checked on the outer report domain, including off-image centers. -/
+def lazyObstructions : LinearFormula (1 + read) :=
+  problem.compiled.lazyObstructions problem.centerDomain
+
+theorem lazyObstructions_iff (point : Fin (1 + read) → SignedRatio) :
+    problem.lazyObstructions.Holds point ↔ problem.compiled.obstructions.Holds point :=
+  problem.compiled.lazyObstructions_iff problem.centerDomain
+    (fun p fits => ((intersection_iff _ _ p).mp fits).1) point
+
 theorem attainable_iff (radius : Fin 1 → SignedRatio) (center : Fin read → SignedRatio) :
     problem.compiled.attainable.Holds (Fin.addCases radius center) ↔
       Satisfies problem.centerRows center ∧
@@ -154,14 +164,16 @@ inductive RadiusCheck (radius : SignedRatio) where
       (reads : problem.host.InBand center (fun _ => radius) witness)
       (excludes : ∀ target, ¬ problem.host.ServesOn (problem.host.InBand center (fun _ => radius)) target)
 
-/-- Slice an already computed obstruction formula. The equality is
-erased at runtime, so multiple checks can use the same projection. -/
-def checkRadiusOn (obstructions : LinearFormula (1 + read))
-    (same : obstructions = problem.compiled.obstructions) (radius : SignedRatio) : problem.RadiusCheck radius :=
+/-- Slice any equivalent obstruction formula, reusing the checked
+projection across radius queries. Semantic equivalence allows a
+different partition of the same reports. -/
+def checkRadiusUsing (obstructions : LinearFormula (1 + read))
+    (same : ∀ point, obstructions.Holds point ↔ problem.compiled.obstructions.Holds point)
+    (radius : SignedRatio) : problem.RadiusCheck radius :=
   match (obstructions.fibre (fun _ : Fin 1 => radius)).check with
   | .feasible center member => by
     obtain ⟨admitted, excludes⟩ := (problem.compiled.obstructions_iff _).mp
-      (same ▸ (LinearFormula.fibre_iff _ _ _).mp member)
+      ((same _).mp ((LinearFormula.fibre_iff _ _ _).mp member))
     have compatible := (problem.attainable_iff _ center).mp admitted
     let rows := problem.host.original ++ problem.host.bandRows center (fun _ => radius)
     have rowsIff (p : Fin old → SignedRatio) : Satisfies rows p ↔
@@ -183,11 +195,15 @@ def checkRadiusOn (obstructions : LinearFormula (1 + read))
         (Fin.addCases (fun _ : Fin 1 => radius) center)
       · exact good
       · exact False.elim (noObstruction center ((LinearFormula.fibre_iff _ _ _).mpr
-          (same.symm ▸ (problem.compiled.obstructions_iff _).mpr ⟨(problem.attainable_iff _ _).mpr ⟨valid, fits⟩,
+          ((same _).mpr ((problem.compiled.obstructions_iff _).mpr ⟨(problem.attainable_iff _ _).mpr ⟨valid, fits⟩,
             fun target qualifies => good ((existsSuffix_addCases _ _ _ _).mpr
-              ⟨target, (problem.compiled.qualifies_iff _ _).mpr qualifies⟩)⟩)))
+              ⟨target, (problem.compiled.qualifies_iff _ _).mpr qualifies⟩)⟩))))
     obtain ⟨target, member⟩ := (existsSuffix_addCases _ _ _ _).mp qualifies
     exact ⟨target, (problem.qualifies_iff _ _ _).mp ((problem.compiled.qualifies_iff _ _).mp member)⟩)
+
+def checkRadiusOn (obstructions : LinearFormula (1 + read))
+    (same : obstructions = problem.compiled.obstructions) (radius : SignedRatio) : problem.RadiusCheck radius :=
+  problem.checkRadiusUsing obstructions (fun _ => same ▸ Iff.rfl) radius
 
 def checkRadius (radius : SignedRatio) : problem.RadiusCheck radius :=
   problem.checkRadiusOn problem.compiled.obstructions rfl radius

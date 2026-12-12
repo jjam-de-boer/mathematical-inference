@@ -1,4 +1,4 @@
-import Thesis.Probability.Distros.RationalLinearOpenProjection
+import Thesis.Probability.Distros.RationalLinearLazyCover
 
 /-!
 # Symbolic experiment design for a common safe choice
@@ -125,13 +125,21 @@ theorem qualifies_iff (answer : Fin read → SignedRatio) (candidate : Fin targe
     · exact missing ((existsSuffix_addCases _ _ _ _).mpr extension)
     · exact violates (safe coupling fits)
 
+private def candidatesOn (domain : LinearFormula read) : ExperimentDesignProblem read targetCount old joint :=
+  { problem with candidates := problem.candidates.intersection (leftBlock targetCount domain) }
+
+private theorem candidatesOn_iff (domain : LinearFormula read) (answer : Fin read → SignedRatio)
+    (candidate : Fin targetCount → SignedRatio) (available : domain.Holds answer) :
+    (problem.candidatesOn domain).Qualifies answer candidate ↔ problem.Qualifies answer candidate := by
+  simp only [Qualifies, candidatesOn, intersection_iff, leftBlock_iff, available, and_true]
+
 private def attainableCandidates : ExperimentDesignProblem read targetCount old joint :=
-  { problem with candidates := problem.candidates.intersection (leftBlock targetCount problem.attainable) }
+  problem.candidatesOn problem.attainable
 
 private theorem attainableCandidates_iff (answer : Fin read → SignedRatio)
     (candidate : Fin targetCount → SignedRatio) (available : problem.attainable.Holds answer) :
-    problem.attainableCandidates.Qualifies answer candidate ↔ problem.Qualifies answer candidate := by
-  simp only [Qualifies, attainableCandidates, intersection_iff, leftBlock_iff, available, and_true]
+    problem.attainableCandidates.Qualifies answer candidate ↔ problem.Qualifies answer candidate :=
+  problem.candidatesOn_iff problem.attainable answer candidate available
 
 /-- Only an attainable reading can obstruct a design. Include its domain
 while eliminating original and candidate coordinates, so the declared
@@ -149,6 +157,30 @@ theorem obstructions_iff (answer : Fin read → SignedRatio) :
       (problem.attainableCandidates_iff answer target available)
   exact ⟨fun no target fits => no ⟨target, (signifies target).mpr fits⟩,
     fun no ⟨target, fits⟩ => no target ((signifies target).mp fits)⟩
+
+/-- Keep the full attainable set at the outer search. Inner partitions
+only need the simpler containing domain. This avoids introducing dense
+reachability rows into the original-law failure checks. -/
+def lazyObstructions (envelope : LinearFormula read) : LinearFormula read :=
+  let restricted := problem.candidatesOn envelope
+  problem.attainable.uncovered read targetCount restricted.candidates
+    (existsSuffix _ old restricted.failures)
+
+theorem lazyObstructions_iff (envelope : LinearFormula read)
+    (contains : ∀ answer, problem.attainable.Holds answer → envelope.Holds answer)
+    (answer : Fin read → SignedRatio) :
+    (problem.lazyObstructions envelope).Holds answer ↔ problem.obstructions.Holds answer := by
+  rw [lazyObstructions, LinearFormula.uncovered_iff, obstructions_iff]
+  refine and_congr_right (fun available => ?_)
+  have qualifies (candidate : Fin targetCount → SignedRatio) :
+      ((problem.candidatesOn envelope).candidates.Holds (Fin.addCases answer candidate) ∧
+        ¬ (existsSuffix _ old (problem.candidatesOn envelope).failures).Holds (Fin.addCases answer candidate)) ↔
+      problem.Qualifies answer candidate :=
+    (disjointDifference_iff _ _ _).symm.trans
+      (((problem.candidatesOn envelope).qualifies_iff _ _).trans
+        (problem.candidatesOn_iff envelope _ _ (contains _ available)))
+  exact ⟨fun none candidate good => none ⟨candidate, (qualifies candidate).mpr good⟩,
+    fun none ⟨candidate, good⟩ => none candidate ((qualifies candidate).mp good)⟩
 
 inductive Check (problem : ExperimentDesignProblem read targetCount old joint) where
   | empty (proof : ∀ answer, ¬ problem.attainable.Holds answer)

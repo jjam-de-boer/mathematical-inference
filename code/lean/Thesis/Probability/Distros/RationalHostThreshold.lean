@@ -59,16 +59,28 @@ private theorem passes_iff (radius : SignedRatio) :
     problem.Passes radius ↔ ¬ (failuresFrom problem.compiled.obstructions).Holds (oneValues radius) :=
   (problem.passingFormula_iff radius).symm.trans (prunedComplement_iff _ _)
 
-private def fromInfimum (result : UnitInfimum (failuresFrom problem.compiled.obstructions)) : problem.SharpThreshold where
+private theorem passes_using_iff (obstructions : LinearFormula (1 + read))
+    (same : ∀ point, obstructions.Holds point ↔ problem.compiled.obstructions.Holds point)
+    (radius : SignedRatio) :
+    problem.Passes radius ↔ ¬ (failuresFrom obstructions).Holds (oneValues radius) := by
+  refine (problem.passes_iff radius).trans (not_congr ?_)
+  unfold failuresFrom
+  rw [existsSuffix_addCases, existsSuffix_addCases]
+  exact exists_congr (fun _ => (same _).symm)
+
+private def fromInfimum {obstructions : LinearFormula (1 + read)}
+    (same : ∀ point, obstructions.Holds point ↔ problem.compiled.obstructions.Holds point)
+    (result : UnitInfimum (failuresFrom obstructions)) : problem.SharpThreshold where
   value := result.value
   within := result.within
-  passesBelow := fun radius within below => (problem.passes_iff radius).mpr
+  passesBelow := fun radius within below => (problem.passes_using_iff obstructions same radius).mpr
     (fun fails => below (result.bounds radius ⟨within, fails⟩))
   upperBound := fun radius _ passes => by
     by_cases bounded : LE radius result.value
     · exact bounded
     · obtain ⟨other, fails, below⟩ := result.approximation radius bounded
-      exact False.elim (((problem.passes_iff other).mp (problem.passes_mono below passes)) fails.2)
+      exact False.elim (((problem.passes_using_iff obstructions same other).mp
+        (problem.passes_mono below passes)) fails.2)
 
 inductive Threshold where
   | inconsistent (excludes : ∀ point, ¬ Satisfies problem.host.original point)
@@ -83,28 +95,38 @@ inductive Threshold where
 
 set_option maxHeartbeats 1000000 in
 /-- Inconsistency takes precedence over the vacuous universal design
-condition. The zero-failure branch carries the original obstruction. -/
-def threshold : problem.Threshold :=
+condition. The same projection is reused at zero and at the endpoint. -/
+private def thresholdUsing (obstructions : Unit → LinearFormula (1 + read))
+    (same : ∀ point, (obstructions ()).Holds point ↔ problem.compiled.obstructions.Holds point) :
+    problem.Threshold :=
   match (ofClosed problem.host.original).check with
   | .excluded impossible => .inconsistent (fun p fits => impossible p ((ofClosed_iff _ _).mpr fits))
   | .feasible .. =>
-    let obstructions := problem.compiled.obstructions
-    match problem.checkRadiusOn obstructions rfl zero with
+    let projected := obstructions ()
+    match problem.checkRadiusUsing projected same zero with
     | .fails center valid witness fits reads excludes => .zeroFails center valid witness fits reads excludes
     | .passes atZero =>
-      match unitInfimum (failuresFrom obstructions) with
+      match unitInfimum (failuresFrom projected) with
       | .empty noFailure =>
         have serves (radius : SignedRatio) (within : Radius radius) : problem.Passes radius :=
-          (problem.passes_iff radius).mpr (fun fails => noFailure radius ⟨within, fails⟩)
+          (problem.passes_using_iff projected same radius).mpr (fun fails => noFailure radius ⟨within, fails⟩)
         let sharp : problem.SharpThreshold :=
           ⟨one, ⟨by decide, by decide⟩, fun radius within _ => serves radius within, fun _ within _ => within.2⟩
         .positive sharp (show ¬ LE one zero from by decide) (.passes (serves one ⟨by decide, by decide⟩))
       | .bounded result =>
-        let sharp := problem.fromInfimum result
+        let sharp := problem.fromInfimum same result
         if nonpositive : LE sharp.value zero then
           .zeroOnly atZero (fun radius within positive passes =>
             positive (le_trans (sharp.upperBound radius within passes) nonpositive))
         else
-          .positive sharp nonpositive (problem.checkRadiusOn obstructions rfl sharp.value)
+          .positive sharp nonpositive (problem.checkRadiusUsing projected same sharp.value)
+
+/-- Eager reference threshold. -/
+def threshold : problem.Threshold :=
+  problem.thresholdUsing (fun _ => problem.compiled.obstructions) (fun _ => Iff.rfl)
+
+/-- Exact threshold using the on-demand report coverage partition. -/
+def lazyThreshold : problem.Threshold :=
+  problem.thresholdUsing (fun _ => problem.lazyObstructions) problem.lazyObstructions_iff
 
 end Thesis.Probability.Distros.RationalLinear.HostPrecisionProblem

@@ -256,15 +256,29 @@ inductive PrecisionCheck (protocol : Protocol fine coarse) (tolerance : QProb)
   | verified (valid : protocol.Valid) (ports : install.PortsAgree protocol)
       (threshold : (design.precision protocol tolerance tests).Threshold)
 
-/-- The native entry point checks the intervention and port contract
-before looking for any certified precision guarantee. -/
-def checkPrecision (protocol : Protocol fine coarse) (tolerance : QProb)
-    (tests : Tests I O V J U W E firstWorlds nextWorlds) : design.PrecisionCheck protocol tolerance tests :=
+private def checkPrecisionUsing (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds)
+    (search : Unit → (design.precision protocol tolerance tests).Threshold) :
+    design.PrecisionCheck protocol tolerance tests :=
   if valid : protocol.Valid then
     if ports : install.PortsAgree protocol then
-      .verified valid ports (design.precision protocol tolerance tests).threshold
+      .verified valid ports (search ())
     else .incompatiblePorts ports
   else .invalid valid
+
+/-- Check the intervention and port contract before using the eager
+reference precision search. -/
+def checkPrecision (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds) : design.PrecisionCheck protocol tolerance tests :=
+  design.checkPrecisionUsing protocol tolerance tests (fun _ =>
+    (design.precision protocol tolerance tests).threshold)
+
+/-- The native alternative checks the same intervention and port
+contract before using on-demand report coverage. -/
+def checkPrecisionLazy (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds) : design.PrecisionCheck protocol tolerance tests :=
+  design.checkPrecisionUsing protocol tolerance tests (fun _ =>
+    (design.precision protocol tolerance tests).lazyThreshold)
 
 /-- The native ledger adapter uses the same class as the band check.
 The supplied row equivalence can come from checked cohort counts. -/
