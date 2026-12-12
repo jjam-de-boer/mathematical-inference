@@ -259,10 +259,16 @@ The main implemented results are:
   gives a least-cost successful design, or an obstruction for each option.
   Checked finite-sample reports restrict the original class by bands and
   can leave the synthesis decision unresolved.
+  A native report center and common radius generate clipped bands for
+  every category of each declared trial, including joint categories for
+  paired trials. The ledger admits exactly the original laws in the
+  compiled band and constrains installations through their full old
+  projection. Successful synthesis supplies a macro and a full-law lift.
   The design checker and menu validate the protocol and ports before
-  certifying a design. The safe-witness search also prunes cells forced
-  to zero by the safety constraints. Coverage and violation checks
-  continue to use the full admitted class.
+  certifying a design. The safe-witness search propagates one-signed
+  zero bounds in either direction and reconstructs witnesses on the
+  original grid. Coverage and violation checks use the full admitted
+  class.
   If a retained or linked quantity must match exactly and varies over
   the original class, every strictly positive band at an attainable
   center admits two rational laws with conflicting values. The finite
