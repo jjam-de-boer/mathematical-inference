@@ -74,7 +74,8 @@ def correctedProduct (listed : favoured ∈ code.grid.cells) : Protocol (Word n)
       · exact QProb.zero_le _
       · exact QProb.le_refl _
 
-private theorem correctedComponent_favoured (listed : favoured ∈ code.grid.cells) :
+/-- The preferred label uses exactly the declared independent product. -/
+theorem correctedProduct_component (listed : favoured ∈ code.grid.cells) :
     (correctedProduct code favoured bias bounded listed).component favoured = productProposal bias bounded := by
   unfold Protocol.component productProposal
   apply congrArg (FiniteProduct.record n (fun _ => Bool))
@@ -162,7 +163,7 @@ theorem correctedProduct_accepted_cell (listed : favoured ∈ code.grid.cells)
         · subst word
           simp [fromPatch, difProb, dif, patch, QProb.zero, QProb.Equiv]
         · simpa only [fromPatch, if_neg same] using QProb.equiv_refl QProb.zero
-      rw [show model.component favoured = R from correctedComponent_favoured code favoured bias bounded listed]
+      rw [show model.component favoured = R from correctedProduct_component code favoured bias bounded listed]
       refine QProb.equiv_trans ?_ (QProb.equiv_symm (QProb.equiv_trans (QProb.add_congr (QProb.equiv_refl _) correction)
         (QProb.add_zero _)))
       simp only [if_true, patch, Nat.sub_self, Nat.add_zero, fromProduct]

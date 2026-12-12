@@ -46,7 +46,8 @@ theorem modalBit_error (p : QProb) (bounded : QProb.LE p QProb.one) :
 def Protocol.modalWord [DecidableEq Z] (model : Protocol Z n) (z : Z) : Word n :=
   fun i => modalBit (model.chance z i)
 
-private theorem probVal_union_le (record : FiniteProbRecord A) (first second : Event A) :
+/-- The sum of two event masses bounds their union, with or without overlap. -/
+theorem probVal_union_le (record : FiniteProbRecord A) (first second : Event A) :
     QProb.LE (record.probVal (union first second))
       (QProb.add (record.probVal first) (record.probVal second)) := by
   let c := eventMass record.atoms (union first second)
@@ -65,7 +66,9 @@ private theorem scale_succ_equiv (p : QProb) (k : Nat) :
   refine QProb.equiv_trans (QProb.add_mk_same_den p.den p.den_pos p.num (k * p.num)) ?_
   simp only [QProb.Equiv, QProb.scale, Nat.succ_mul, Nat.add_comm]
 
-private theorem probVal_unionList_map_le (record : FiniteProbRecord W) (events : A → Event W)
+/-- A finite union has mass at most the number of terms times any
+common upper bound on the individual masses. -/
+theorem probVal_unionList_map_le (record : FiniteProbRecord W) (events : A → Event W)
     (indices : List A) (bound : QProb)
     (individually : ∀ i ∈ indices, QProb.LE (record.probVal (events i)) bound) :
     QProb.LE (record.probVal (unionList (indices.map events))) (QProb.scale indices.length bound) := by
@@ -79,7 +82,8 @@ private theorem probVal_unionList_map_le (record : FiniteProbRecord W) (events :
       exact QProb.add_le_add (individually i (List.mem_cons_self ..))
         (ih (fun j present => individually j (List.mem_cons_of_mem _ present)))
 
-private theorem unionList_map_false (events : A → Event W) (values : List A) (w : W) :
+/-- Membership fails for a finite union exactly when every test fails. -/
+theorem unionList_map_false (events : A → Event W) (values : List A) (w : W) :
     unionList (values.map events) w = false ↔ ∀ a ∈ values, events a w = false := by
   induction values with
   | nil => simp only [List.map_nil, unionList, bottomEvent, List.not_mem_nil, false_implies, implies_true]
@@ -94,7 +98,8 @@ private theorem unionList_map_false (events : A → Event W) (values : List A) (
       · intro all
         exact ⟨all a (List.mem_cons_self ..), fun x listed => all x (List.mem_cons_of_mem _ listed)⟩
 
-private theorem modalCoordinate_error [DecidableEq Z] (model : Protocol Z n) (z : Z) (i : Fin n) :
+/-- A mismatch at one coordinate has exactly its Bernoulli minor mass. -/
+theorem modalCoordinate_error [DecidableEq Z] (model : Protocol Z n) (z : Z) (i : Fin n) :
     QProb.Equiv ((model.component z).probVal (fun word => decide (word i ≠ model.modalWord z i)))
       (minorMass (model.chance z i)) := by
   let event : Event Bool := singletonEvent (!model.modalWord z i)
@@ -316,13 +321,10 @@ private theorem record_two_coordinates (recordAt : Fin n → FiniteProbRecord Bo
   refine QProb.equiv_trans (qProduct_pointwise_mul n _ _) ?_
   exact QProb.mul_congr (qProduct_singleton n i _) (qProduct_singleton n j _)
 
-/-- Inside a separated acceptance set, different accepted words disagree
-in two distinct coordinates. If all differences were confined to one
-coordinate, the second word would be the rejected single flip. -/
-private theorem two_different (accept : Event (Word n))
-    (separated : ∀ i w, accept w = true → accept (flipAt i w) = false)
-    (first second : Word n) (a : accept first = true) (b : accept second = true)
-    (different : second ≠ first) :
+/-- An outcome other than the center and its individual bit flips
+must have mismatches at two distinct coordinates. -/
+theorem requires_two_errors (first second : Word n) (different : second ≠ first)
+    (excluded : ∀ i, second ≠ flipAt i first) :
     ∃ i j : Fin n, i ≠ j ∧ second i ≠ first i ∧ second j ≠ first j := by
   have mismatch : ∃ i, second i ≠ first i := by
     by_cases found : ∃ i, second i ≠ first i
@@ -341,32 +343,44 @@ private theorem two_different (accept : Event (Word n))
           first | rfl | exact False.elim (here rfl)
       · rw [flipAt_else _ _ _ position]
         exact Decidable.byContradiction (fun changed => other ⟨j, Ne.symm position, changed⟩)
-    rw [equal, separated i first a] at b
-    cases b
+    exact False.elim (excluded i equal)
 
-/-- If a seed's modal word is accepted, the conditional probability of
-reaching any other accepted word is at most `n²` times its squared
-conditional rejection rate. The estimate counts all pairs of distinct
-mismatches and allows both deterministic factors and zero rejection. -/
-theorem Protocol.modal_transfer_bound [DecidableEq Z] (model : Protocol Z n) (z : Z)
+/-- Inside a separated acceptance set, different accepted words disagree
+in two distinct coordinates. If all differences were confined to one
+coordinate, the second word would be the rejected single flip. -/
+theorem two_different (accept : Event (Word n))
+    (separated : ∀ i w, accept w = true → accept (flipAt i w) = false)
+    (first second : Word n) (a : accept first = true) (b : accept second = true)
+    (different : second ≠ first) :
+    ∃ i j : Fin n, i ≠ j ∧ second i ≠ first i ∧ second j ≠ first j := by
+  apply requires_two_errors first second different
+  intro i same
+  rw [same, separated i first a] at b
+  cases b
+
+/-- A union bound for any event whose occurrence requires at least
+two distinct mismatches from the component mode. Independence
+gives the product of the two minor masses at each tested pair. -/
+theorem Protocol.two_error_event_le_square [DecidableEq Z] (model : Protocol Z n) (z : Z)
     (accept : Event (Word n))
     (separated : ∀ i w, accept w = true → accept (flipAt i w) = false)
-    (accepted : accept (model.modalWord z) = true) :
+    (event : Event (Word n))
+    (requires : ∀ word, event word = true →
+      ∃ i j : Fin n, i ≠ j ∧ word i ≠ model.modalWord z i ∧ word j ≠ model.modalWord z j) :
     let reject := (model.component z).probVal (complement accept)
-    QProb.LE ((model.component z).probVal (fun word => accept word && decide (word ≠ model.modalWord z)))
-      (QProb.scale (n * n) (QProb.mul reject reject)) := by
+    QProb.LE ((model.component z).probVal event)
+      (QProb.scale (n*n) (QProb.mul reject reject)) := by
   let R := model.component z
   let chosen := model.modalWord z
   let reject := R.probVal (complement accept)
   let pairs := (List.finRange n).flatMap (fun i => (List.finRange n).map (fun j => (i,j)))
   let test : Fin n × Fin n → Event (Word n) := fun pair word =>
     decide (pair.1 ≠ pair.2) && (decide (word pair.1 ≠ chosen pair.1) && decide (word pair.2 ≠ chosen pair.2))
-  have inclusion : QProb.LE (R.probVal (fun word => accept word && decide (word ≠ chosen)))
+  have inclusion : QProb.LE (R.probVal event)
       (R.probVal (unionList (pairs.map test))) := by
     apply R.probVal_mono
     intro word kept
-    obtain ⟨i, j, diff, first, second⟩ := two_different accept separated chosen word accepted
-      (Bool.and_eq_true_iff.mp kept).1 (of_decide_eq_true (Bool.and_eq_true_iff.mp kept).2)
+    obtain ⟨i, j, diff, first, second⟩ := requires word kept
     have located : (i,j) ∈ pairs := List.mem_flatMap.mpr
       ⟨i, List.mem_finRange i, List.mem_map_of_mem (List.mem_finRange j)⟩
     -- An explicitly selected true pair rules out the empty union event.
@@ -417,5 +431,21 @@ theorem Protocol.modal_transfer_bound [DecidableEq Z] (model : Protocol Z n) (z 
     rw [length_flatMap_of_length _ _ n (by intro i; rw [List.length_map, List.length_finRange]), List.length_finRange]
   rw [size] at bound
   exact QProb.le_trans inclusion bound
+
+/-- If a seed's modal word is accepted, the conditional probability of
+reaching any other accepted word is at most `n²` times its squared
+conditional rejection rate. The estimate counts all pairs of distinct
+mismatches and allows both deterministic factors and zero rejection. -/
+theorem Protocol.modal_transfer_bound [DecidableEq Z] (model : Protocol Z n) (z : Z)
+    (accept : Event (Word n))
+    (separated : ∀ i w, accept w = true → accept (flipAt i w) = false)
+    (accepted : accept (model.modalWord z) = true) :
+    let reject := (model.component z).probVal (complement accept)
+    QProb.LE ((model.component z).probVal (fun word => accept word && decide (word ≠ model.modalWord z)))
+      (QProb.scale (n * n) (QProb.mul reject reject)) := by
+  apply model.two_error_event_le_square z accept separated
+  intro word kept
+  exact two_different accept separated (model.modalWord z) word accepted (Bool.and_eq_true_iff.mp kept).1
+    (of_decide_eq_true (Bool.and_eq_true_iff.mp kept).2)
 
 end Thesis.Probability.Distros.SharedSeedAcceptance

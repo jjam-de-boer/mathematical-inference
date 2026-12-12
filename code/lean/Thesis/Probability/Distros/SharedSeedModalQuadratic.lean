@@ -84,18 +84,18 @@ def quadraticRejectionRadius : QProb :=
   ⟨1, 60 * size * size * (n + 2),
     Nat.mul_pos (Nat.mul_pos (Nat.mul_pos (by decide) code.positive) code.positive) (by omega)⟩
 
-/-- A quadratic transfer bound for every protocol competitive with the
-uniform deterministic seed. The local component budget is at most
-`4 N delta` and the weighted sum of local budgets is exactly `delta`.
-The other transfers have total mass at most `15 r²`. -/
-theorem transfer_le_quadratic {threshold : QProb} (fit : code.Feasible model threshold)
+/-- The conservative near-certainty radius gives every dominant
+label a positive weight floor and puts its conditional rejection
+below the level possible for a rejected mode. -/
+theorem quadraticDominant_geometry {threshold : QProb} (fit : code.Feasible model threshold)
     (competitive : ExactLog.LE model.cost code.logSize)
     (near : QProb.LE (code.rejection model) code.quadraticRejectionRadius) :
-    let N := code.grid.cells.length
-    let d := code.rejection model
-    let r := code.modalTaylorRadius model
-    QProb.LE (code.transfer model) (QProb.add (QProb.scale 15 (QProb.mul r r))
-      (QProb.scale (n*n*(4*N)) (QProb.mul d d))) := by
+    let floor : QProb := ⟨1,4*code.grid.cells.length,Nat.mul_pos (by decide) code.positive⟩
+    (∀ word ∈ code.grid.cells,
+      QProb.LE (QProb.add floor (code.outsideMass model)) (code.modalMass model word)) ∧
+    QProb.LT (QProb.scale (n+1) (QProb.div (code.rejection model) floor Nat.zero_lt_one)) QProb.one ∧
+    QProb.LE (code.outsideMass model)
+      (QProb.scale 15 (QProb.mul (code.modalTaylorRadius model) (code.modalTaylorRadius model))) := by
   let N := code.grid.cells.length
   let d := code.rejection model
   let e := QProb.scale (n+2) d
@@ -174,6 +174,25 @@ theorem transfer_le_quadratic {threshold : QProb} (fit : code.Feasible model thr
     have positiveDen := d.den_pos
     simp only [Nat.mul_one, Nat.one_mul]
     omega
+  exact ⟨room, small, outside⟩
+
+/-- A quadratic transfer bound for every protocol competitive with the
+uniform deterministic seed. The local component budget is at most
+`4 N delta` and the weighted sum of local budgets is exactly `delta`.
+The other transfers have total mass at most `15 r²`. -/
+theorem transfer_le_quadratic {threshold : QProb} (fit : code.Feasible model threshold)
+    (competitive : ExactLog.LE model.cost code.logSize)
+    (near : QProb.LE (code.rejection model) code.quadraticRejectionRadius) :
+    let N := code.grid.cells.length
+    let d := code.rejection model
+    let r := code.modalTaylorRadius model
+    QProb.LE (code.transfer model) (QProb.add (QProb.scale 15 (QProb.mul r r))
+      (QProb.scale (n*n*(4*N)) (QProb.mul d d))) := by
+  let N := code.grid.cells.length
+  let d := code.rejection model
+  let floor : QProb := ⟨1,4*N,Nat.mul_pos (by decide) code.positive⟩
+  let floorPos : 0 < floor.num := Nat.zero_lt_one
+  obtain ⟨room, small, outside⟩ := code.quadraticDominant_geometry model fit competitive near
   have previous := code.transfer_le_of_dominant model floor floorPos room small
   have controlled : QProb.Equiv (QProb.mul (QProb.scale (n*n) (QProb.div d floor floorPos)) d)
       (QProb.scale (n*n*(4*N)) (QProb.mul d d)) := by
