@@ -694,11 +694,13 @@ consolidate overlaps, and request approval before changing this section.
   models with different conditional values. A rational zero reconstructs
   the model or pair, with no denominator bound.
   Restricted-class and bounded-model procedures do not decide the general case.
-  Evidence: `Thesis.CausalTransport.ProjectionConditionalZeroTests` and
-  `Thesis.Probability.IndependentBooleanObstruction`; the latter is a
-  fixed-mechanism obstruction, not graph-wide impossibility. Revisit with a
-  proved rational feasibility/uniqueness procedure or an impossibility reduction
-  for the stated causal model class.
+  Evidence: `Thesis.CausalTransport.ProjectionConditionalZeroTests`.
+  A rational observed law on a bidirected four-cycle has a finite
+  quadratic-rate realization. No rational model on any finite hidden DAG
+  of that projection fits it (`Thesis.Examples.FourCycleRationalFit`).
+  Real feasibility alone therefore cannot decide rational compatibility.
+  Revisit with a rational feasibility or uniqueness procedure, or an
+  impossibility reduction for the stated causal model class.
 
 ## Local build options
 
