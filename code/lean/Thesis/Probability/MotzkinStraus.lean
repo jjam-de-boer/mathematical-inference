@@ -414,12 +414,13 @@ private theorem objective_fraction (d : Nat) (positive : 0 < d)
         (ih tail))
       (QProb.add_mk_same_den (d * d) (Nat.mul_pos positive positive) _ _)
 
-/-- For nonnegative rational masses summing to one, the largest clique
-bounds the edge objective by `(k - 1) / (2 * k)`. No limit or bound on
-rational denominators is used. -/
-theorem rational_bound (xs : Weights V) (normalized : QProb.Equiv (rationalTotal xs) QProb.one)
+/-- Homogeneous Motzkin–Straus bound for a list of nonnegative rational
+weights. Multiplying the normalized bound by total mass squared
+avoids dividing by zero, and lets the objective act directly on odds. -/
+theorem rational_homogeneous_bound (xs : Weights V)
     (k : Nat) (positive : 0 < k) (cliqueBound : ∀ ys, graph.Clique ys → ys.length ≤ k) :
-    QProb.LE (graph.rationalObjective xs) ⟨k - 1, 2 * k, Nat.mul_pos Nat.zero_lt_two positive⟩ := by
+    QProb.LE (graph.rationalObjective xs) (QProb.mul ⟨k - 1, 2 * k, Nat.mul_pos Nat.zero_lt_two positive⟩
+      (QProb.mul (rationalTotal xs) (rationalTotal xs))) := by
   let d := denominator xs
   have dpos := denominator_pos xs
   let counts := fun x : V × QProb => x.2.num * (d / x.2.den)
@@ -427,13 +428,22 @@ theorem rational_bound (xs : Weights V) (normalized : QProb.Equiv (rationalTotal
   have exactCount (x) (mem : x ∈ xs) : QProb.Equiv x.2 (fraction (counts x) d dpos) := by
     change x.2.num * d = x.2.num * (d / x.2.den) * x.2.den
     rw [Nat.mul_assoc, Nat.div_mul_cancel (divides_denominator xs x mem)]
-  have sameTotal := QProb.equiv_trans (QProb.equiv_symm (total_fraction d dpos counts xs exactCount)) normalized
-  change total cleared * 1 = 1 * d at sameTotal
-  simp only [Nat.one_mul, Nat.mul_one] at sameTotal
-  have bound := graph.ticket_bound cleared k positive cliqueBound
-  rw [sameTotal, Nat.mul_comm (2 * k)] at bound
-  exact QProb.le_congr (QProb.equiv_symm (graph.objective_fraction d dpos counts xs exactCount))
-    (QProb.equiv_refl _) bound
+  have sameTotal := QProb.equiv_symm (total_fraction d dpos counts xs exactCount)
+  have bound := Nat.mul_le_mul_right (d*d) (graph.ticket_bound cleared k positive cliqueBound)
+  refine QProb.le_congr (QProb.equiv_symm (graph.objective_fraction d dpos counts xs exactCount))
+    (QProb.mul_congr (QProb.equiv_refl _) (QProb.mul_congr sameTotal sameTotal)) ?_
+  simpa only [QProb.LE, QProb.mul, fraction, Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm] using bound
+
+/-- For nonnegative rational masses summing to one, the largest clique
+bounds the edge objective by `(k - 1) / (2 * k)`. No limit or bound on
+rational denominators is used. -/
+theorem rational_bound (xs : Weights V) (normalized : QProb.Equiv (rationalTotal xs) QProb.one)
+    (k : Nat) (positive : 0 < k) (cliqueBound : ∀ ys, graph.Clique ys → ys.length ≤ k) :
+    QProb.LE (graph.rationalObjective xs) ⟨k - 1, 2 * k, Nat.mul_pos Nat.zero_lt_two positive⟩ := by
+  let value : QProb := ⟨k - 1, 2 * k, Nat.mul_pos Nat.zero_lt_two positive⟩
+  have simpler := QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl value)
+    (QProb.equiv_trans (QProb.mul_congr normalized normalized) (QProb.mul_one QProb.one))) (QProb.mul_one _)
+  exact QProb.le_congr (QProb.equiv_refl _) simpler (graph.rational_homogeneous_bound xs k positive cliqueBound)
 
 /-- Assign one equal rational mass to each member of a nonempty clique;
 vertices outside this list receive mass zero. -/

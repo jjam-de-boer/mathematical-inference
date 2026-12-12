@@ -118,7 +118,8 @@ private theorem rational_cubic_embedded (factor : Nat) (d : QProb) :
     (qreal_equiv ?_))
   simp only [QProb.Equiv, QProb.mul, QProb.scale, QProb.ofNat, product, Nat.one_mul]
 
-private theorem uniformLeading_formula (d : QProb) :
+/-- The fully concentrated rejection ledger gives the one-flip quadratic. -/
+theorem quadraticLeading_value (d : QProb) :
     Equiv
       (sub (mul (mul (qreal (QProb.ofNat code.grid.cells.length)) halfReal) (mul (qreal d) (qreal d)))
         (mul (mul (qreal d) (qreal d)) halfReal))
@@ -146,6 +147,91 @@ private theorem uniformLeading_formula (d : QProb) :
     (.sub (.mul (.mul (.add a e) h) (.mul b b)) (.mul (.mul b b) h))
     (.mul (.mul a h) (.mul b b)) (by decide +kernel) (fun i => if i.val = 0 then m else x)
 
+/-- Entropy saving in the modal readout, in natural units.
+The conditional entropy lost by passing from the seed to the readout
+has yet to be charged to this saving. -/
+def modalSaving : ConstructiveReal :=
+  mul (ExactLog.sub code.logSize (code.modalEntropy model)).interpret lnTwo
+
+/-- The full rejected second moment, before applying its worst-case
+bound. Preserving it permits a stability argument for near-optimal
+protocols. -/
+def rejectionMoment : ConstructiveReal :=
+  listSum (code.grid.cells.map (fun word =>
+    let mass := qreal (code.rejectionAt model word)
+    mul mass mass))
+
+/-- The centered quadratic rejection term, with no transfer or Taylor
+allowance. -/
+def rejectionLeading : ConstructiveReal :=
+  let d := qreal (code.rejection model)
+  sub (mul (mul (qreal (QProb.ofNat code.grid.cells.length)) halfReal) (code.rejectionMoment model))
+    (mul (mul d d) halfReal)
+
+set_option maxHeartbeats 1300000 in
+/-- The entropy of the modal readout, before charging the lost
+within-fibre entropy, is controlled by the whole rejection second
+moment with explicit cubic error. -/
+theorem modalSaving_le_rejection_moment {threshold : QProb} (fit : code.Feasible model threshold)
+    (competitive : ExactLog.LE model.cost code.logSize)
+    (near : QProb.LE (code.rejection model) code.quadraticRejectionRadius) :
+    let d := code.rejection model
+    LE (code.modalSaving model) (add (code.rejectionLeading model)
+      (mul (qreal (QProb.ofNat code.quadraticErrorConstant)) (cq (qreal d)))) := by
+  let d := code.rejection model
+  let N := code.grid.cells.length
+  let k := code.qwidth
+  let b := code.qtransfer
+  let t := code.transfer model
+  let r := code.modalTaylorRadius model
+  let p := model.seed.map (code.modal model)
+  let width := QProb.scale k d
+  have taylor := (EntropyTaylor.uniformQuadratic_bounds_of_mass_error code.grid code.positive p
+    (code.modalSupport model) (QProb.scale (n+2) d) (code.radius_small model near)
+    (code.modal_pmf_error model fit)).2
+  have modalBound := code.modalQuadratic_rejection_bound model fit
+  let cross := N * (k+N) * b
+  let perturb := QProb.mul (QProb.mul (QProb.ofNat N) t)
+    (QProb.add (QProb.mul (QProb.ofNat N) (QProb.scale (n+2) d)) (QProb.mul (QProb.ofNat N) d))
+  let raised := QProb.mul (QProb.mul (QProb.ofNat N) (QProb.scale b (QProb.mul d d)))
+    (QProb.add (QProb.mul (QProb.ofNat N) (QProb.scale (n+2) d)) (QProb.mul (QProb.ofNat N) d))
+  have replaceTransfer : QProb.LE perturb raised :=
+    QProb.mul_le_mul (QProb.mul_le_mul (QProb.le_refl _) (code.transfer_budget model fit competitive near))
+      (QProb.le_refl _)
+  have collectPerturb : QProb.Equiv raised (QProb.scale cross (QProb.mul d (QProb.mul d d))) := by
+    simp only [raised, QProb.Equiv, QProb.mul, QProb.ofNat, QProb.add, QProb.scale,
+      Nat.one_mul, cross, k, qwidth, N, Nat.add_mul, Nat.mul_add,
+      Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm]
+  have halfLe : LE halfReal one := qreal_le (by decide : QProb.LE ⟨1,2,by decide⟩ QProb.one)
+  have perturbEstimate : LE (mul (qreal perturb) halfReal) (mul (qreal (QProb.ofNat cross)) (cq (qreal d))) :=
+    le_trans ((le_congr (equiv_refl _) (mul_one _)).mp
+      (mul_le_mul_nonnegative (qreal_le (QProb.zero_le perturb)) halfLe))
+      ((le_congr (equiv_refl _) (equiv_symm (rational_cubic_embedded cross d))).mp
+        (qreal_le (QProb.le_congr (QProb.equiv_refl _) collectPerturb replaceTransfer)))
+  let tail := 10*k*k*k
+  have cubeRatio (a : QProb) :
+      Equiv (mul (qreal (QProb.ofNat 10)) (cq (qreal a)))
+        (qreal (QProb.scale 10 (QProb.mul a (QProb.mul a a)))) :=
+    rational_cubic_embedded 10 a
+  have toWidth := code.radius_below_width model
+  have tailOrder := QProb.scale_le_scale 10 (QProb.mul_le_mul toWidth (QProb.mul_le_mul toWidth toWidth))
+  have tailCollect : QProb.Equiv (QProb.scale 10 (QProb.mul width (QProb.mul width width)))
+      (QProb.scale tail (QProb.mul d (QProb.mul d d))) := by
+    simp only [width, tail, QProb.Equiv, QProb.scale, QProb.mul,
+      Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm]
+  have tailEstimate : LE (mul (qreal (QProb.ofNat 10)) (cq (qreal r)))
+      (mul (qreal (QProb.ofNat tail)) (cq (qreal d))) :=
+    (le_congr (equiv_symm (cubeRatio r)) (equiv_symm (rational_cubic_embedded tail d))).mp
+      (qreal_le (QProb.le_congr (QProb.equiv_refl _) tailCollect tailOrder))
+  have merge : Equiv (add (mul (qreal (QProb.ofNat cross)) (cq (qreal d)))
+      (mul (qreal (QProb.ofNat tail)) (cq (qreal d))))
+      (mul (qreal (QProb.ofNat code.quadraticErrorConstant)) (cq (qreal d))) := by
+    refine equiv_trans (equiv_symm (add_mul _ _ _)) (mul_congr (equiv_trans (qreal_add _ _) (qreal_equiv ?_)) (equiv_refl _))
+    simp only [QProb.Equiv, QProb.add, QProb.ofNat, Nat.mul_one, quadraticErrorConstant, cross, tail, k, b, N]
+  have refined := add_le_add (le_trans modalBound (add_le_add (le_refl _) perturbEstimate)) tailEstimate
+  exact le_trans taylor ((le_congr (equiv_refl _) (equiv_trans (add_assoc _ _ _)
+    (add_congr (equiv_refl _) merge))).mp refined)
+
 set_option maxHeartbeats 1300000 in
 /-- Every feasible seed cost has at most the sharp quadratic saving,
 plus a stated cubic allowance at its actual rejection. -/
@@ -156,13 +242,6 @@ theorem naturalSaving_le_quadratic {threshold : QProb} (fit : code.Feasible mode
       (mul (qreal (QProb.ofNat code.quadraticErrorConstant)) (cq (qreal d)))) := by
   let d := code.rejection model
   let N := code.grid.cells.length
-  let k := code.qwidth
-  let b := code.qtransfer
-  let t := code.transfer model
-  let r := code.modalTaylorRadius model
-  let p := model.seed.map (code.modal model)
-  let width := QProb.scale k d
-  let nats := (ExactLog.sub code.logSize (code.modalEntropy model)).interpret
   have lnPos : LE zero lnTwo :=
     le_trans (qreal_le (QProb.zero_le _)) lnTwo_lower
   have dpos : LE zero (qreal d) := qreal_le (QProb.zero_le _)
@@ -174,60 +253,17 @@ theorem naturalSaving_le_quadratic {threshold : QProb} (fit : code.Feasible mode
   · have readout : ExactLog.LE (code.modalEntropy model) model.cost :=
       model.seed.entropy_map_le_supported (code.modal model) model.grid code.grid model.support
         (code.modalSupport model) (fun z _ => code.modal_in model z)
-    have less : LE (code.naturalSaving model) (mul nats lnTwo) :=
+    have less : LE (code.naturalSaving model) (code.modalSaving model) :=
       mul_le_mul_nonnegative_right lnPos (ExactLog.interpret_mono
         (ExactLog.add_le_add (ExactLog.le_refl _) ((ExactLog.neg_le_neg_iff _ _).mpr readout)))
-    have taylor := (EntropyTaylor.uniformQuadratic_bounds_of_mass_error code.grid code.positive p
-      (code.modalSupport model) (QProb.scale (n+2) d) (code.radius_small model near)
-      (code.modal_pmf_error model fit)).2
-    have modalBound := code.modalQuadratic_rejection_bound model fit
     have second := EntropyTaylor.rejection_second_moment_bound code.grid.cells (code.rejectionAt model)
       d (code.rejectionAt_sum model)
     have leading := mul_le_mul_nonnegative (mul_nonnegative (qreal_le (QProb.zero_le (QProb.ofNat N)))
       (qreal_le (QProb.zero_le (⟨1,2,by decide⟩ : QProb)))) second
-    have first := (le_congr (equiv_refl _) (code.uniformLeading_formula d)).mp
+    have first := (le_congr (equiv_refl _) (code.quadraticLeading_value d)).mp
       (add_le_add leading (le_refl (neg (mul (mul (qreal d) (qreal d)) halfReal))))
-    let cross := N * (k+N) * b
-    let perturb := QProb.mul (QProb.mul (QProb.ofNat N) t)
-      (QProb.add (QProb.mul (QProb.ofNat N) (QProb.scale (n+2) d)) (QProb.mul (QProb.ofNat N) d))
-    let raised := QProb.mul (QProb.mul (QProb.ofNat N) (QProb.scale b (QProb.mul d d)))
-      (QProb.add (QProb.mul (QProb.ofNat N) (QProb.scale (n+2) d)) (QProb.mul (QProb.ofNat N) d))
-    have replaceTransfer : QProb.LE perturb raised :=
-      QProb.mul_le_mul (QProb.mul_le_mul (QProb.le_refl _) (code.transfer_budget model fit competitive near))
-        (QProb.le_refl _)
-    have collectPerturb : QProb.Equiv raised (QProb.scale cross (QProb.mul d (QProb.mul d d))) := by
-      simp only [raised, QProb.Equiv, QProb.mul, QProb.ofNat, QProb.add, QProb.scale,
-        Nat.one_mul, cross, k, qwidth, N, Nat.add_mul, Nat.mul_add,
-        Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm]
-    have halfLe : LE halfReal one := qreal_le (by decide : QProb.LE ⟨1,2,by decide⟩ QProb.one)
-    have perturbEstimate : LE (mul (qreal perturb) halfReal) (mul (qreal (QProb.ofNat cross)) (cq (qreal d))) :=
-      le_trans ((le_congr (equiv_refl _) (mul_one _)).mp
-        (mul_le_mul_nonnegative (qreal_le (QProb.zero_le perturb)) halfLe))
-        ((le_congr (equiv_refl _) (equiv_symm (rational_cubic_embedded cross d))).mp
-          (qreal_le (QProb.le_congr (QProb.equiv_refl _) collectPerturb replaceTransfer)))
-    let tail := 10*k*k*k
-    have cubeRatio (a : QProb) :
-        Equiv (mul (qreal (QProb.ofNat 10)) (cq (qreal a)))
-          (qreal (QProb.scale 10 (QProb.mul a (QProb.mul a a)))) :=
-      rational_cubic_embedded 10 a
-    have toWidth := code.radius_below_width model
-    have tailOrder := QProb.scale_le_scale 10 (QProb.mul_le_mul toWidth (QProb.mul_le_mul toWidth toWidth))
-    have tailCollect : QProb.Equiv (QProb.scale 10 (QProb.mul width (QProb.mul width width)))
-        (QProb.scale tail (QProb.mul d (QProb.mul d d))) := by
-      simp only [width, tail, QProb.Equiv, QProb.scale, QProb.mul,
-        Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm]
-    have tailEstimate : LE (mul (qreal (QProb.ofNat 10)) (cq (qreal r)))
-        (mul (qreal (QProb.ofNat tail)) (cq (qreal d))) :=
-      (le_congr (equiv_symm (cubeRatio r)) (equiv_symm (rational_cubic_embedded tail d))).mp
-        (qreal_le (QProb.le_congr (QProb.equiv_refl _) tailCollect tailOrder))
-    have merge : Equiv (add (mul (qreal (QProb.ofNat cross)) (cq (qreal d)))
-        (mul (qreal (QProb.ofNat tail)) (cq (qreal d))))
-        (mul (qreal (QProb.ofNat code.quadraticErrorConstant)) (cq (qreal d))) := by
-      refine equiv_trans (equiv_symm (add_mul _ _ _)) (mul_congr (equiv_trans (qreal_add _ _) (qreal_equiv ?_)) (equiv_refl _))
-      simp only [QProb.Equiv, QProb.add, QProb.ofNat, Nat.mul_one, quadraticErrorConstant, cross, tail, k, b, N]
-    have refined := add_le_add (le_trans modalBound (add_le_add first perturbEstimate)) tailEstimate
-    exact le_trans (le_trans less taylor) ((le_congr (equiv_refl _) (equiv_trans (add_assoc _ _ _)
-      (add_congr (equiv_refl _) merge))).mp refined)
+    exact le_trans less (le_trans (code.modalSaving_le_rejection_moment model fit competitive near)
+      (add_le_add first (le_refl _)))
   · have reverse : ExactLog.LE code.logSize model.cost := by
       rcases ExactLog.le_total model.cost code.logSize with yes | no
       · exact False.elim (competitive yes)
