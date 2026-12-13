@@ -153,6 +153,9 @@ import Thesis.Probability.Distros.RationalLinearStrict
 import Thesis.Probability.Distros.RationalHostDesign
 import Thesis.Probability.Distros.RationalHostBands
 import Thesis.Probability.Distros.RationalHostThreshold
+import Thesis.Probability.Distros.RationalHostReportReduction
+import Thesis.Probability.Distros.RationalHostSmallObstruction
+import Thesis.Probability.Distros.RationalHostVertexLifts
 import Thesis.Probability.Distros.IIDCountSymmetricBands
 import Thesis.Probability.Distros.RationalToleranceBoundarySearch
 import Thesis.Probability.Distros.RationalConditionalNormalization

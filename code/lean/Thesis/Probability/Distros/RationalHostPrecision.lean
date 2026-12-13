@@ -208,6 +208,11 @@ def checkRadiusOn (obstructions : LinearFormula (1 + read))
 def checkRadius (radius : SignedRatio) : problem.RadiusCheck radius :=
   problem.checkRadiusOn problem.compiled.obstructions rfl radius
 
+/-- Check one radius using the same obstruction partition as the lazy
+threshold search. Its failing branch retains a compatible old law. -/
+def checkRadiusLazy (radius : SignedRatio) : problem.RadiusCheck radius :=
+  problem.checkRadiusUsing problem.lazyObstructions problem.lazyObstructions_iff radius
+
 theorem passes_mono {small large : SignedRatio} (order : LE small large)
     (passes : problem.Passes large) : problem.Passes small := by
   intro center allowed fits

@@ -1,14 +1,16 @@
-import Thesis.Examples.WholeHostPrecision
+import Thesis.Examples.WholeHostRepeatedReport
+import Thesis.Examples.WholeHostSmallObstruction
 
 /-!
 # Exact native host precision benchmark
 
 Run from the Lean project with
 `lake env lean --run HostPrecisionBenchmark.lean lazy larger`.
-The first argument selects the solver. Use `eager` for the reference
-or `lazy-regions` and `eager-regions` to count the report regions
-before the final projection. The second argument is `quarter` or
-`larger`. An external resource cap is reported by the caller.
+The first argument selects the solver. Use `eager` for the reference,
+`lazy-regions` and `eager-regions` to count report regions, or
+`reduced larger` to use the verified duplicate-reading reduction.
+`compact quarter` runs the native fixed-radius obstruction replay.
+An external resource cap is reported by the caller.
 -/
 
 open Thesis.Probability Thesis.Probability.Distros.RationalLinear Thesis.Causality.WholeHost
@@ -36,6 +38,15 @@ private def nativeText {selected : ObservationDesign installed}
   | .invalid _ => "invalid protocol"
   | .incompatiblePorts _ => "incompatible ports"
 
+private def obstructionText (checked : Option Thesis.Examples.WholeHostSmallObstruction.Replay) : String :=
+  let vectorText (point : Fin 2 → SignedRatio) :=
+    "[" ++ rationalText (point 0) ++ ", " ++ rationalText (point 1) ++ "]"
+  match checked with
+  | none => "no certificate"
+  | some report =>
+    let rows := report.certificate.populations.map (fun old => vectorText old.val)
+    s!"center {vectorText report.center}, {rows.length} original laws {rows}"
+
 @[noinline] private def runBenchmark (name : String) (run : Unit → String) : IO Unit := do
   IO.println s!"{name} started"
   (← IO.getStdout).flush
@@ -55,4 +66,12 @@ def main (args : List String) : IO Unit := do
   | "lazy" => runBenchmark name (fun _ => nativeText (selected.checkPrecisionLazy protocol tolerance [tagOne]))
   | "eager-regions" => runBenchmark name (fun _ => regionText problem.compiled.obstructions)
   | "lazy-regions" => runBenchmark name (fun _ => regionText problem.lazyObstructions)
-  | _ => throw (IO.userError "Solver must be eager, lazy, eager-regions or lazy-regions")
+  | "reduced" =>
+    if fixture == "larger" then
+      runBenchmark name (fun _ => nativeText Thesis.Examples.WholeHostRepeatedReport.reducedThreshold)
+    else throw (IO.userError "The reduced benchmark requires the larger fixture")
+  | "compact" =>
+    if fixture == "quarter" then
+      runBenchmark name (fun _ => obstructionText Thesis.Examples.WholeHostSmallObstruction.replay)
+    else throw (IO.userError "The compact obstruction uses the binary fixture")
+  | _ => throw (IO.userError "Unknown solver")

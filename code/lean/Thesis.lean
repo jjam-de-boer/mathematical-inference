@@ -30,6 +30,9 @@ import Thesis.Examples.CheckedSampledSynthesis
 import Thesis.Examples.RationalHostDesign
 import Thesis.Examples.WholeHostDesign
 import Thesis.Examples.WholeHostPrecision
+import Thesis.Examples.WholeHostRepeatedReport
+import Thesis.Examples.WholeHostSmallObstruction
+import Thesis.Examples.WholeHostCouplingSensitive
 import Thesis.Examples.RationalHostThreshold
 import Thesis.Examples.HostSafeMacroSelection
 import Thesis.Examples.HostMacroCoverage

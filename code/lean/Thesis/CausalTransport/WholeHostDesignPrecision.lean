@@ -1,5 +1,5 @@
 import Thesis.CausalTransport.WholeHostDesignCertificate
-import Thesis.Probability.Distros.RationalHostThreshold
+import Thesis.Probability.Distros.RationalHostReportReduction
 import Thesis.Probability.FiniteProbabilityPolynomial
 
 /-!
@@ -279,6 +279,18 @@ def checkPrecisionLazy (protocol : Protocol fine coarse) (tolerance : QProb)
     (tests : Tests I O V J U W E firstWorlds nextWorlds) : design.PrecisionCheck protocol tolerance tests :=
   design.checkPrecisionUsing protocol tolerance tests (fun _ =>
     (design.precision protocol tolerance tests).lazyThreshold)
+
+/-- Use the lazy solver on a certified smaller design and transport
+every outcome back to the full design. The native protocol and port
+checks still run before the smaller search. -/
+def checkPrecisionReduced (protocol : Protocol fine coarse) (tolerance : QProb)
+    (tests : Tests I O V J U W E firstWorlds nextWorlds)
+    (smaller : ObservationDesign install)
+    (reduction : HostPrecisionProblem.ReportReduction
+      (design.precision protocol tolerance tests) (smaller.precision protocol tolerance tests)) :
+    design.PrecisionCheck protocol tolerance tests :=
+  design.checkPrecisionUsing protocol tolerance tests (fun _ =>
+    reduction.threshold (smaller.precision protocol tolerance tests).lazyThreshold)
 
 /-- The native ledger adapter uses the same class as the band check.
 The supplied row equivalence can come from checked cohort counts. -/
