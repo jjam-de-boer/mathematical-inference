@@ -61,10 +61,12 @@ private theorem flipSeed_pmf
   · simp only [singletonEvent, decide_eq_false (Ne.symm same), Bool.false_eq_true, if_false, if_neg same,
       Nat.zero_add]
 
-private def retain : QProb :=
-  ⟨rate.num, rate.num + extra code rate, Nat.lt_of_lt_of_le positive (Nat.le_add_right _ _)⟩
+/-- The probability of keeping the favoured label in its one-bit kernel.
+The kernel compares the label's accepted count with its full seed count. -/
+def oneFlipRetention : QProb :=
+  ⟨rate.num, rate.num + code.grid.cells.length * (rate.den - rate.num), Nat.lt_of_lt_of_le positive (Nat.le_add_right _ _)⟩
 
-private theorem retain_bounded : QProb.LE (retain code rate positive) QProb.one := by
+private theorem retain_bounded : QProb.LE (oneFlipRetention code rate positive) QProb.one := by
   change rate.num * 1 ≤ 1 * (rate.num + extra code rate)
   omega
 
@@ -80,7 +82,7 @@ def oneFlipWitness (listed : favoured ∈ code.grid.cells) (pivot : Fin n) : Pro
     · obtain ⟨z, inside, rfl⟩ := List.mem_map.mp rest
       exact inside
   chance := fun z i =>
-    let keeps := if z = favoured ∧ i = pivot then retain code rate positive else QProb.one
+    let keeps := if z = favoured ∧ i = pivot then oneFlipRetention code rate positive else QProb.one
     if z i then keeps else otherMass keeps
   bounded := by
     intro z i
@@ -96,9 +98,9 @@ private theorem local_match (listed : favoured ∈ code.grid.cells) (pivot j : F
     (z : Word n) :
     let model := oneFlipWitness code favoured rate positive bounded listed pivot
     QProb.Equiv ((bitLaw (model.chance z j) (model.bounded z j)).pmf (z j))
-      (if z = favoured ∧ j = pivot then retain code rate positive else QProb.one) := by
+      (if z = favoured ∧ j = pivot then oneFlipRetention code rate positive else QProb.one) := by
   let model := oneFlipWitness code favoured rate positive bounded listed pivot
-  let keep := if z = favoured ∧ j = pivot then retain code rate positive else QProb.one
+  let keep := if z = favoured ∧ j = pivot then oneFlipRetention code rate positive else QProb.one
   have within : QProb.LE keep QProb.one := by
     unfold keep
     split
@@ -141,12 +143,15 @@ private theorem copied_away (listed : favoured ∈ code.grid.cells) (pivot j : F
       · exact False.elim (same (bit.trans target.symm))
     exact False.elim (Nat.not_lt_zero _ ((QProb.equiv_num_pos_iff impossible).mp liveBit))
 
-private theorem component_accepted (listed : favoured ∈ code.grid.cells)
+/-- An accepted output of a one-flip component must equal the seed.
+This uses code separation and applies even when the kernel is reused
+with a different seed law. -/
+theorem oneFlip_component_accepted (listed : favoured ∈ code.grid.cells)
     (pivot : Fin n) (seed word : Word n) (seedIn : seed ∈ code.grid.cells)
     (wordIn : word ∈ code.grid.cells) :
     let model := oneFlipWitness code favoured rate positive bounded listed pivot
     QProb.Equiv ((model.component seed).probVal (singletonEvent word))
-      (if seed = word then (if seed = favoured then retain code rate positive else QProb.one) else QProb.zero) := by
+      (if seed = word then (if seed = favoured then oneFlipRetention code rate positive else QProb.one) else QProb.zero) := by
   let model := oneFlipWitness code favoured rate positive bounded listed pivot
   let record := model.component seed
   let matching : Event Bool := fun bit => decide (bit = seed pivot)
@@ -212,13 +217,13 @@ theorem oneFlip_accepted_pmf (listed : favoured ∈ code.grid.cells) (pivot : Fi
         (if z = word then p else QProb.zero) := by
     rw [show model.seed.pmf z = oneFlipSeedMass code favoured rate z from flipSeed_pmf code favoured rate bounded z included]
     refine QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _)
-      (component_accepted code favoured rate positive bounded listed pivot z word included wordIn)) ?_
+      (oneFlip_component_accepted code favoured rate positive bounded listed pivot z word included wordIn)) ?_
     by_cases same : z = word
     · subst z
       simp only [if_true]
       by_cases special : word = favoured
       · rw [if_pos special]
-        unfold oneFlipSeedMass p oneFlipCellMass retain
+        unfold oneFlipSeedMass p oneFlipCellMass oneFlipRetention
         simp only [if_pos special, QProb.Equiv, QProb.mul]
         ac_rfl
       · rw [if_neg special]
