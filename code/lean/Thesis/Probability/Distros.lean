@@ -17,6 +17,10 @@ import Thesis.Probability.Distros.SharedSeedModal
 import Thesis.Probability.Distros.SharedSeedCubicCoefficient
 import Thesis.Probability.Distros.SharedSeedFrontierBitReduction
 import Thesis.Probability.Distros.SharedSeedParity
+import Thesis.Probability.Distros.SharedSeedParityEntropy
+import Thesis.Probability.Distros.SharedSeedParityFair
+import Thesis.Probability.Distros.SharedSeedParityMixture
+import Thesis.Probability.Distros.SharedSeedParityMask
 import Thesis.Probability.Distros.EntropySelectedReadout
 import Thesis.Probability.Distros.ParentIndexedRecipe
 import Thesis.Probability.Distros.NodeLawRecipe
