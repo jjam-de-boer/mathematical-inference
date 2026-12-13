@@ -491,4 +491,186 @@ theorem restricted_lower [DecidableEq Z] (model : Model Z (k+2)) (fixed : model.
     rw [size_eq,Nat.one_pow,Nat.mul_one,Nat.mul_one,Nat.pow_succ,Nat.mul_comm]
   exact (ExactLog.le_congr card (ExactLog.equiv_refl _)).mp estimate
 
+
+/-- Flip only the last coordinate with the declared rational probability.
+The added randomness belongs to the last coordinate's private table.
+Every such flip crosses the parity boundary, so conditioning leaves
+exactly the same target as in the certain responsive experiment. -/
+def responsiveJitter (k : Nat) (ε : QProb) (bounded : QProb.LE ε QProb.one) : Model (Fin (size k+1)) (k+2) where
+  seed := (responsive k).seed
+  grid := (responsive k).grid
+  support := (responsive k).support
+  canRead := (responsive k).canRead
+  row z i s := if i = Fin.last (k+1) then
+    if responsiveRead k s z i then otherMass ε else ε
+    else bitMass (responsiveRead k s z i)
+  bounded := by
+    intro z i s
+    split
+    · split
+      · exact otherMass_bounded _
+      · exact bounded
+    · cases responsiveRead k s z i <;> decide
+
+theorem responsiveJitter_cost (k : Nat) (ε : QProb) (bounded : QProb.LE ε QProb.one) :
+    ExactLog.Equiv (responsiveJitter k ε bounded).cost (responsiveCost k) := responsive_cost k
+
+private theorem jitter_probability (k : Nat) (ε : QProb) (bounded : QProb.LE ε QProb.one)
+    (s : Bool) (z : Fin (size k+1)) (j : Fin (k+2)) :
+    ((responsiveJitter k ε bounded).atSetting s).chance z j =
+      (if j = Fin.last (k+1) then if responsiveRead k s z j then otherMass ε else ε
+      else bitMass (responsiveRead k s z j)) := by
+  cases s <;> rfl
+
+private theorem responsiveRead_even (k : Nat) (s : Bool) (z : Fin (size k+1)) :
+    Parity.odd (responsiveRead k s z) = false := by
+  refine Fin.cases ?_ (fun i => ?_) z
+  · simp [responsiveRead,fixedWord]
+  · simp [responsiveRead]
+
+private theorem jitter_component (k : Nat) (ε : QProb) (bounded : QProb.LE ε QProb.one)
+    (s : Bool) (z : Fin (size k+1)) (event : Event (Word (k+2))) :
+    let model := (responsiveJitter k ε bounded).atSetting s
+    QProb.Equiv ((model.component z).probVal (fun output => !(Parity.odd output) && event output))
+      (QProb.mul (otherMass ε) (if event (responsiveRead k s z) then QProb.one else QProb.zero)) := by
+  let model := (responsiveJitter k ε bounded).atSetting s
+  let pivot := Fin.last (k+1)
+  let word := responsiveRead k s z
+  let keepBit : Event Bool := singletonEvent (word pivot)
+  have outside (candidate : Word (k+2)) (possible : (model.component z).EventPositive (singletonEvent candidate))
+      (j : Fin (k+2)) (fixed : j ≠ pivot) : candidate j = word j := by
+    have localLive := (model.component_word_positive z candidate).mp possible j
+    have chance : model.chance z j = bitMass (word j) := by rw [jitter_probability,if_neg fixed]
+    cases a : candidate j <;> cases b : word j
+    · rfl
+    · have zero : QProb.Equiv (otherMass (model.chance z j)) QProb.zero := by
+        rw [chance,b]
+        exact QProb.equiv_refl _
+      have off := QProb.equiv_trans (bitLaw_pmf_false (model.chance z j) (model.bounded z j)) zero
+      exact False.elim (Nat.not_lt_zero _ ((QProb.equiv_num_pos_iff off).mp (a ▸ localLive)))
+    · have zero : QProb.Equiv (model.chance z j) QProb.zero := by
+        rw [chance,b]
+        exact QProb.equiv_refl _
+      have off := QProb.equiv_trans (bitLaw_pmf_true (model.chance z j) (model.bounded z j)) zero
+      exact False.elim (Nat.not_lt_zero _ ((QProb.equiv_num_pos_iff off).mp (a ▸ localLive)))
+    · rfl
+  have comparison := (⟨model.component z⟩ : Distro (Word (k+2))).probVal_congr_positive
+    (fun output => !(Parity.odd output) && event output) (fun output => keepBit (output pivot) && event word) (by
+      intro atom listed live
+      have possible := (eventMass_pos_iff_exists_atom (model.component z).atoms (singletonEvent atom.1)).mpr
+        ⟨atom,listed,live,decide_eq_true rfl⟩
+      by_cases last : atom.1 pivot = word pivot
+      · have equal : atom.1 = word := funext (fun i => if h : i = pivot then h.symm ▸ last else outside atom.1 possible i h)
+        rw [equal]
+        have even : Parity.odd word = false := responsiveRead_even k s z
+        simp [even,keepBit,singletonEvent]
+      · have changed : atom.1 = flipAt pivot word := by
+          funext i
+          by_cases h : i = pivot
+          · subst i
+            rw [flipAt_here]
+            cases a : atom.1 pivot <;> cases b : word pivot <;> simp_all
+          · rw [flipAt_else _ _ _ h]
+            exact outside atom.1 possible i h
+        have even : Parity.odd word = false := responsiveRead_even k s z
+        have different : flipAt pivot word pivot ≠ word pivot := fun h => last (changed ▸ h)
+        simp only [keepBit,singletonEvent,Bool.false_and,changed,Parity.odd_flip,even,Bool.not_false,
+          Bool.not_true,decide_eq_false different])
+  refine QProb.equiv_trans comparison ?_
+  cases selected : event word
+  · simp only [selected,Bool.and_false,Bool.false_eq_true,if_false]
+    exact QProb.equiv_trans (model.component z).probVal_false (QProb.equiv_symm (by
+      simp only [QProb.Equiv,QProb.mul,QProb.zero,Nat.mul_zero,Nat.zero_mul]))
+  · simp only [selected,Bool.and_true,if_true]
+    refine QProb.equiv_trans (record_coordinate_probVal (k+2) Bool
+      (fun i => QProb.bernoulliRecord (model.chance z i) (model.bounded z i)) pivot keepBit) ?_
+    refine QProb.equiv_trans ?_ (QProb.equiv_symm (QProb.mul_one _))
+    have localChance : model.chance z pivot = (if word pivot then otherMass ε else ε) := by
+      rw [jitter_probability]
+      simp only [pivot,word,if_true]
+    cases bit : word pivot
+    · simp only [keepBit,bit]
+      change QProb.Equiv ((bitLaw (model.chance z pivot) (model.bounded z pivot)).pmf false) _
+      refine QProb.equiv_trans (bitLaw_pmf_false _ _) ?_
+      rw [localChance,bit]
+      exact QProb.equiv_refl _
+    · simp only [keepBit,bit]
+      change QProb.Equiv ((bitLaw (model.chance z pivot) (model.bounded z pivot)).pmf true) _
+      refine QProb.equiv_trans (bitLaw_pmf_true _ _) ?_
+      rw [localChance,bit]
+      exact QProb.equiv_refl _
+
+private theorem jitter_accepted (k : Nat) (ε : QProb) (bounded : QProb.LE ε QProb.one)
+    (s : Bool) (event : Event (Word (k+2))) :
+    QProb.Equiv (((responsiveJitter k ε bounded).atSetting s).proposal.probVal (fun w => !Parity.odd w && event w))
+      (QProb.mul (otherMass ε) ((target k s).record.probVal event)) := by
+  let p := (responsiveJitter k ε bounded).atSetting s
+  let values := fun z => ((p.component z).probVal (fun w => !Parity.odd w && event w)).toSignedRatio
+  let indicator := fun z => (if event (responsiveRead k s z) then QProb.one else QProb.zero).toSignedRatio
+  let keep := (otherMass ε).toSignedRatio
+  apply (QProb.toSignedRatio_equiv_iff _ _).mp
+  refine SignedRatio.equiv_trans (RecordMixture.ofSelector_event _ _ _) ?_
+  refine SignedRatio.equiv_trans (p.seed.rationalExpectation_congr values (fun z => SignedRatio.mul keep (indicator z)) (fun z => by
+    refine SignedRatio.equiv_trans (QProb.toSignedRatio_congr (jitter_component k ε bounded s z event)) ?_
+    rw [QProb.toSignedRatio_mul]
+    exact SignedRatio.equiv_refl _)) ?_
+  refine SignedRatio.equiv_trans (p.seed.rationalExpectation_mul_left keep indicator) ?_
+  rw [QProb.toSignedRatio_mul]
+  apply SignedRatio.mul_congr (SignedRatio.equiv_refl _)
+  have evaluated := p.seed.rationalExpectation_indicator (fun z => event (responsiveRead k s z))
+  have eqIndicator : indicator = (fun z => if event (responsiveRead k s z) then SignedRatio.one else SignedRatio.zero) := by
+    funext z
+    cases h : event (responsiveRead k s z) <;> simp only [indicator,h,Bool.false_eq_true,if_false,if_true,QProb.toSignedRatio_zero,QProb.toSignedRatio_one]
+  rw [eqIndicator]
+  refine SignedRatio.equiv_trans evaluated ?_
+  exact QProb.toSignedRatio_congr (QProb.equiv_trans
+    (QProb.equiv_symm (p.seed.record.map_probVal (responsiveRead k s) event)) (responsive_seed_law k s event))
+
+/-- The probability of actual rejection under native surgery is exactly
+`ε`, rather than merely bounded by it. -/
+theorem responsiveJitter_rejection (k : Nat) (ε : QProb) (bounded : QProb.LE ε QProb.one) (s : Bool) :
+    QProb.Equiv ((nativeProposal (responsiveJitter k ε bounded) s).probVal Parity.odd) ε := by
+  let p := (responsiveJitter k ε bounded).atSetting s
+  have accepted := jitter_accepted k ε bounded s topEvent
+  simp only [topEvent,Bool.and_true] at accepted
+  have even := QProb.equiv_trans accepted (QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) (target k s).record.normalization) (QProb.mul_one _))
+  refine QProb.equiv_trans (nativeProposal_sameLaw (responsiveJitter k ε bounded) s Parity.odd) ?_
+  let a := eventMass p.proposal.atoms (fun w => !Parity.odd w)
+  let r := eventMass p.proposal.atoms Parity.odd
+  have split : r+a = p.proposal.den := (eventMass_add_complement _ Parity.odd).trans p.proposal.total_mass
+  change a*ε.den = (ε.den-ε.num)*p.proposal.den at even
+  change r*ε.den = ε.num*p.proposal.den
+  have unit : ε.num ≤ ε.den := by simpa only [QProb.LE,QProb.one,Nat.mul_one,Nat.one_mul] using bounded
+  rw [Nat.sub_mul] at even
+  have products := congrArg (fun x => x*ε.den) split
+  change (r+a)*ε.den = p.proposal.den*ε.den at products
+  rw [Nat.add_mul, Nat.mul_comm p.proposal.den ε.den] at products
+  have fits := Nat.mul_le_mul_right p.proposal.den unit
+  omega
+
+/-- The declared target law is exactly the law on supported accepted
+native records. No equality is asserted when `ε=1` makes the test null. -/
+theorem responsiveJitter_accepted_law (k : Nat) (ε : QProb) (strict : ε.num < ε.den) (s : Bool) :
+    let model := responsiveJitter k ε (by simpa only [QProb.LE,QProb.one,Nat.mul_one,Nat.one_mul] using Nat.le_of_lt strict)
+    let source := nativeProposal model s
+    ∃ support : source.EventPositive (fun w => !Parity.odd w),
+      (⟨source.conditionOn (fun w => !Parity.odd w) support⟩ : Distro (Word (k+2))).SameLaw (target k s) := by
+  let bounded : QProb.LE ε QProb.one := by simpa only [QProb.LE,QProb.one,Nat.mul_one,Nat.one_mul] using Nat.le_of_lt strict
+  let model := responsiveJitter k ε bounded
+  let source := nativeProposal model s
+  let retain := otherMass ε
+  have live : 0 < retain.num := Nat.sub_pos_of_lt strict
+  have accepted := jitter_accepted k ε bounded s topEvent
+  simp only [topEvent,Bool.and_true] at accepted
+  have rate := QProb.equiv_trans (nativeProposal_sameLaw model s (fun w => !Parity.odd w))
+    (QProb.equiv_trans accepted (QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) (target k s).record.normalization) (QProb.mul_one _)))
+  have support : source.EventPositive (fun w => !Parity.odd w) := (QProb.equiv_num_pos_iff rate).mpr live
+  refine ⟨support,fun event => ?_⟩
+  refine QProb.equiv_trans (source.conditionOn_probVal _ event support) ?_
+  have numerator := QProb.equiv_trans (nativeProposal_sameLaw model s (fun w => !Parity.odd w && event w))
+    (jitter_accepted k ε bounded s event)
+  refine QProb.equiv_trans (QProb.div_congr numerator rate support live) ?_
+  simp only [QProb.Equiv,QProb.div,QProb.mul]
+  ac_rfl
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Interventions.GrowingParity
