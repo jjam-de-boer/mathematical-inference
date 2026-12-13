@@ -155,6 +155,51 @@ theorem zero_in : (zeroWord : Word n) ∈ words graph := (mem_words graph _).mpr
 private theorem pair_at_first (a b : Fin n) : pairWord a b a = true := by simp [pairWord]
 private theorem pair_at_second (a b : Fin n) : pairWord a b b = true := by simp [pairWord]
 
+private theorem ordered_pair_injective (a b c d : Fin n) (ab : a < b) (cd : c < d)
+    (equal : pairWord a b = pairWord c d) : (a,b) = (c,d) := by
+  have first : a = c ∨ a = d := of_decide_eq_true ((congrFun equal a).symm.trans (pair_at_first _ _))
+  have second : b = c ∨ b = d := of_decide_eq_true ((congrFun equal b).symm.trans (pair_at_second _ _))
+  have different := Fin.ne_of_lt ab
+  rcases first with rfl | rfl <;> rcases second with rfl | rfl
+  · exact False.elim (different rfl)
+  · rfl
+  · exact False.elim (Nat.not_lt_of_ge (Nat.le_of_lt cd) ab)
+  · exact False.elim (different rfl)
+
+/-- The order on the two endpoints makes each generated indicator unique.
+The zero word also has distinct support. Thus a serializer can write
+these words immediately without invoking the abstract deduplicator. -/
+theorem words_direct : words graph = zeroWord :: (edges graph).map (fun p => pairWord p.1 p.2) := by
+  apply dedupIdentity
+  apply List.nodup_cons.mpr
+  constructor
+  · intro appears
+    obtain ⟨⟨a,b⟩, _, equal⟩ := List.mem_map.mp appears
+    have check := congrFun equal a
+    rw [pair_at_first] at check
+    cases check
+  · apply ConstructivePermutation.nodup_map_of_injective_on _ _
+    · intro ⟨a,b⟩ first ⟨c,d⟩ second equal
+      exact ordered_pair_injective a b c d ((mem_edges graph a b).mp first).1
+        ((mem_edges graph c d).mp second).1 equal
+    · apply List.Pairwise.filter
+      have flatten (rows : List (Fin n)) :
+          rows.flatMap (fun a => (List.finRange n).map (fun b => (a,b))) =
+            ConstructivePermutation.pairList rows (List.finRange n) := by
+        induction rows with
+        | nil => rfl
+        | cons a rest ih => simp only [List.flatMap_cons, ConstructivePermutation.pairList, ih]
+      rw [flatten]
+      exact ConstructivePermutation.pairList_nodup _ _ (finRange_nodup n) (finRange_nodup n)
+where
+  dedupIdentity (items : List (Word n)) (distinct : items.Nodup) : deduplicate items = items := by
+    induction items with
+    | nil => rfl
+    | cons word rest ih =>
+      have separated := List.nodup_cons.mp distinct
+      rw [deduplicate, ih separated.2, if_neg separated.1]
+
+
 theorem mem_pair (a b : Fin n) (distinct : a ≠ b) : pairWord a b ∈ words graph ↔ graph.edge a b = true := by
   constructor
   · intro listed
