@@ -241,6 +241,7 @@ import Thesis.CausalTransport.NativeQueryDemand
 import Thesis.CausalTransport.NativeQueryPaths
 import Thesis.CausalTransport.NativePointGuard
 import Thesis.CausalTransport.NativeTraceCertificates
+import Thesis.CausalTransport.NativeTerminalFormulaSelection
 import Thesis.CausalTransport.NativeCertificateCheck
 import Thesis.CausalTransport.NativeGuardCompilation
 import Thesis.CausalTransport.NativeProofEnumeration
