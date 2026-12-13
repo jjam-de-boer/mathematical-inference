@@ -287,6 +287,15 @@ The main implemented results are:
   declared center domain. It returns an exact supremum of passing radii
   in the unit interval, tests the endpoint, and returns a compatible
   center and a no-common-macro certificate when a radius fails.
+  The on-demand search projects qualifying regions as needed. Checked
+  restriction and reproduction of reports can shorten the search while
+  replaying its certificates on the full declared report domain.
+  At a fixed compatible band, checked affine risk forms on the full old
+  and macro margins give a convex search. In `d` affine coordinates,
+  at most `d + 1` compatible original laws suffice to refute all common
+  macros whenever the band has no solution. In a native parity example
+  with coupling-sensitive risk, every coupling at either vertex meets
+  the tolerance, while a coupling at their midpoint violates it.
   The native checker uses the product of the declared categorical
   simplexes and agrees with exact design checking at radius zero.
   For one declared IID cohort at a passing precision, the confidence
