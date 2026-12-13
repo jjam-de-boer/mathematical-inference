@@ -707,7 +707,11 @@ consolidate overlaps, and request approval before changing this section.
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
   of that projection fits it (`Thesis.Examples.FourCycleRationalFit`).
-  Real feasibility alone therefore cannot decide rational compatibility.
+  At every positive rational tolerance, a finite rational model
+  approximates all observed events simultaneously and has exactly the
+  same null events (`Thesis.Examples.FourCycleApproximation`).
+  Real feasibility and arbitrary-precision, support-preserving rational
+  approximation are insufficient for exact rational compatibility.
   Revisit with a rational feasibility or uniqueness procedure, or an
   impossibility reduction for the stated causal model class.
 
