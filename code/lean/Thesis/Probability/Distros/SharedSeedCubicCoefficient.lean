@@ -29,6 +29,41 @@ def normalizedCubic (size width : Nat) (positive : 0 < width) : SignedRatio :=
   SignedRatio.sub (SignedRatio.mul ⟨Int.ofNat (size * size), 2, by decide⟩
     (cliqueSignal width positive)) (cubicShift size)
 
+/-- The gap between two ordered candidate cubic values. The quadratic
+part of the frontier does not enter this calculation, and the same
+one-flip cubic shift cancels on both sides. For consecutive widths
+this gives `size² / (2 * low * (low + 1))`. -/
+theorem normalizedCubic_gap (size low high : Nat) (positive : 0 < low) (order : low ≤ high) :
+    let highPos := Nat.lt_of_lt_of_le positive order
+    let gap : QProb := ⟨size * size * (high-low), 2 * low * high,
+      Nat.mul_pos (Nat.mul_pos (by decide) positive) highPos⟩
+    SignedRatio.Equiv (SignedRatio.sub (normalizedCubic size high highPos)
+      (normalizedCubic size low positive)) gap.toSignedRatio := by
+  let highPos := Nat.lt_of_lt_of_le positive order
+  let k : SignedRatio := ⟨Int.ofNat (size*size),2,by decide⟩
+  let shift := cubicShift size
+  let a := cliqueSignal high highPos
+  let b := cliqueSignal low positive
+  let diff : SignedRatio := ⟨Int.ofNat (high-low),low*high,Nat.mul_pos positive highPos⟩
+  have canceled : SignedRatio.Equiv (SignedRatio.sub (SignedRatio.sub (SignedRatio.mul k a) shift)
+      (SignedRatio.sub (SignedRatio.mul k b) shift)) (SignedRatio.sub (SignedRatio.mul k a) (SignedRatio.mul k b)) :=
+    SignedRatio.equiv_trans (SignedRatio.sub_add_sub _ _ _ _)
+      (SignedRatio.equiv_trans (SignedRatio.add_congr (SignedRatio.equiv_refl _)
+        ((SignedRatio.sub_equiv_zero_iff _ _).mpr (SignedRatio.equiv_refl _))) (SignedRatio.add_zero _))
+  have signal : SignedRatio.Equiv (SignedRatio.sub a b) diff := by
+    change (((high-1 : Nat) : Int)*(low : Int) + (-((low-1 : Nat) : Int))*(high : Int)) *
+      ((low*high : Nat) : Int) = ((high-low : Nat) : Int)*((high*low : Nat) : Int)
+    rw [Int.natCast_sub (show 1 ≤ high from highPos), Int.natCast_sub (show 1 ≤ low from positive),
+      Int.natCast_sub order, Nat.mul_comm high low]
+    simp only [Int.natCast_one, Int.sub_mul, Int.neg_mul, Int.one_mul, Int.mul_comm (high : Int) (low : Int)]
+    have numerator : (low : Int) * high - low + -((low : Int) * high - high) = (high : Int) - low := by omega
+    rw [numerator, Int.sub_mul]
+  refine SignedRatio.equiv_trans canceled (SignedRatio.equiv_trans (SignedRatio.equiv_symm (SignedRatio.mul_sub _ _ _))
+    (SignedRatio.equiv_trans (SignedRatio.mul_congr (SignedRatio.equiv_refl _) signal) ?_))
+  change ((↑(size*size) : Int)*↑(high-low))*↑(2*low*high : Nat) =
+    (↑(size*size*(high-low)) : Int)*↑(2*(low*high) : Nat)
+  rw [Int.natCast_mul (size*size) (high-low), Nat.mul_assoc]
+
 /-- Undo the shift and the positive scale, using exact signed arithmetic. -/
 def extractCliqueSignal (size : Nat) (positive : 0 < size) (coefficient : SignedRatio) : SignedRatio :=
   SignedRatio.mul ⟨2, size * size, Nat.mul_pos positive positive⟩
