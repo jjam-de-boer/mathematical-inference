@@ -1,6 +1,8 @@
 import Thesis.Probability.Distros.SharedSeedNonuniformWitness
 import Thesis.Probability.Distros.EntropyMixture
 import Thesis.Probability.Distros.CrossEntropy
+import Thesis.Probability.Distros.RelativeEntropyQuadratic
+import Thesis.Probability.Distros.SharedSeedBinaryAverage
 
 /-!
 # Entropy saving of the one-flip witness for a nonuniform law
@@ -189,5 +191,129 @@ theorem nonuniformOneFlip_saving_identity (listed : favoured ∈ code.grid.cells
   exact ExactLog.equiv_trans joined (ExactLog.add_congr (ExactLog.equiv_trans exactCross (ExactLog.equiv_symm linear))
     (ExactLog.equiv_symm div))
 
+
+
+/-- The linear coefficient in bits for putting all rejection into the
+declared seed cell. Its probability is positive; other cells need no
+positive-domain assumption to define this score. -/
+def nonuniformSavingSlope (code : Code n) (target : Distro (Word n))
+    (targetSupport : target.AlmostSurely (fun z => z ∈ code.grid.cells))
+    (word : Word n) (live : 0 < (target.pmf word).num) : ExactLog :=
+  ExactLog.add (target.entropy code.grid targetSupport)
+    (ExactLog.log ⟨(target.pmf word).num,(target.pmf word).den,live,(target.pmf word).den_pos⟩)
+
+/-- The heaviest cells maximize the linear coefficient among all
+single-cell one-flip witnesses. In particular equal heaviest masses
+give equivalent coefficient values, regardless of the tie breaking. -/
+theorem nonuniformSavingSlope_mono (first second : Word n)
+    (firstLive : 0 < (target.pmf first).num) (secondLive : 0 < (target.pmf second).num)
+    (ordered : QProb.LE (target.pmf first) (target.pmf second)) :
+    ExactLog.LE (nonuniformSavingSlope code target targetSupport first firstLive)
+      (nonuniformSavingSlope code target targetSupport second secondLive) :=
+  ExactLog.add_le_add (ExactLog.le_refl _) ((ExactLog.log_le_log_iff _ _).mpr ordered)
+
+/-- Under a uniform target the linear term cancels, including the
+single-cell case. The first nonzero term then depends on higher-order
+changes of the seed law. -/
+theorem nonuniformSavingSlope_uniform (word : Word n) (listed : word ∈ code.grid.cells)
+    (live : 0 < ((code.grid.uniform code.positive).pmf word).num) :
+    ExactLog.Equiv (nonuniformSavingSlope code (code.grid.uniform code.positive)
+      (code.grid.uniform_support code.positive) word live) ExactLog.zero := by
+  let size := PositiveRatio.ofNat code.grid.cells.length code.positive
+  have pmf := code.grid.uniform_pmf code.positive word listed
+  have reciprocal : PositiveRatio.Equiv
+      ⟨((code.grid.uniform code.positive).pmf word).num,((code.grid.uniform code.positive).pmf word).den,
+        live,((code.grid.uniform code.positive).pmf word).den_pos⟩ size.inv := by
+    change ((code.grid.uniform code.positive).pmf word).num * code.grid.cells.length =
+      1 * ((code.grid.uniform code.positive).pmf word).den
+    rw [pmf]
+  have entropy := code.grid.uniform_entropy code.positive
+  have log := (ExactLog.log_equiv_log_iff _ _).mpr reciprocal
+  rw [ExactLog.log_inv] at log
+  exact ExactLog.equiv_trans (ExactLog.add_congr entropy log) (ExactLog.add_neg (ExactLog.log size))
+
+open ConstructiveReal
+
+/-- At sufficiently small rejection, the rational witness realizes the
+declared linear saving with a nonnegative quadratic error. The radius
+is one reciprocal target denominator, a lower bound for every live
+target cell. The explicit error coefficient uses the number of cells
+times the same denominator. This bound is for the witness's actual
+seed cost, measured in natural units. -/
+theorem nonuniformOneFlip_quadratic (listed : favoured ∈ code.grid.cells) (pivot : Fin n)
+    (allPositive : target.GridPositive code.grid)
+    (near : QProb.LE (otherMass rate) ⟨1,target.record.den,target.record.den_pos⟩) :
+    let model := nonuniformOneFlip code favoured rate positive bounded target targetSupport favouredLive listed pivot
+    let H := target.entropy code.grid targetSupport
+    let logCell := ExactLog.log ⟨(target.pmf favoured).num,(target.pmf favoured).den,
+      favouredLive,(target.pmf favoured).den_pos⟩
+    let δ := otherMass rate
+    let linear := mul (ExactLog.scaleRatio δ (ExactLog.add H logCell)).interpret lnTwo
+    let saving := mul (ExactLog.sub H model.cost).interpret lnTwo
+    let error := QProb.scale (code.grid.cells.length*target.record.den) (QProb.mul δ δ)
+    LE linear saving ∧ LE saving (add linear (ofSignedRatio error.toSignedRatio)) := by
+  let model := nonuniformOneFlip code favoured rate positive bounded target targetSupport favouredLive listed pivot
+  let δ := otherMass rate
+  let H := target.entropy code.grid targetSupport
+  let logCell := ExactLog.log ⟨(target.pmf favoured).num,(target.pmf favoured).den,
+    favouredLive,(target.pmf favoured).den_pos⟩
+  let linearBits := ExactLog.scaleRatio δ (ExactLog.add H logCell)
+  let KL := model.seed.relativeEntropy target code.grid model.support targetSupport allPositive
+  let error := QProb.scale (code.grid.cells.length*target.record.den) (QProb.mul δ δ)
+  have close (z : Word n) (_ : z ∈ code.grid.cells) :
+      QProb.LE (model.seed.pmf z) (QProb.add (target.pmf z) δ) ∧
+        QProb.LE (target.pmf z) (QProb.add (model.seed.pmf z) δ) := by
+    let q := target.pmf z
+    let kept := QProb.mul rate q
+    let extra := if z = favoured then δ else QProb.zero
+    have profile := nonuniformOneFlip_seed_pmf code favoured rate positive bounded target targetSupport
+      favouredLive listed pivot z
+    have within : QProb.LE q QProb.one := target.record.probVal_le_one (singletonEvent z)
+    have retained : QProb.LE kept q := QProb.le_congr (QProb.equiv_refl _) (QProb.one_mul _)
+      (QProb.mul_le_mul bounded (QProb.le_refl q))
+    have cap : QProb.LE extra δ := by
+      unfold extra
+      split
+      · exact QProb.le_refl _
+      · exact QProb.zero_le _
+    have actualKept : QProb.LE kept (model.seed.pmf z) :=
+      QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm profile) (QProb.le_add_left _ _)
+    have split : QProb.Equiv (QProb.add kept (QProb.mul δ q)) q :=
+      QProb.equiv_trans (QProb.equiv_symm (QProb.add_mul_distrib _ _ _))
+        (QProb.equiv_trans (QProb.mul_congr (otherMass_add rate bounded) (QProb.equiv_refl _)) (QProb.one_mul _))
+    exact ⟨QProb.le_congr (QProb.equiv_symm profile) (QProb.equiv_refl _) (QProb.add_le_add retained cap),
+      QProb.le_congr split (QProb.equiv_refl _) (QProb.add_le_add actualKept
+        (QProb.le_congr (QProb.equiv_refl _) (QProb.mul_one δ) (QProb.mul_le_mul (QProb.le_refl δ) within)))⟩
+  have observedCap (z : Word n) (member : z ∈ code.grid.cells) :
+      QProb.LE (model.seed.pmf z) (QProb.scale 2 (target.pmf z)) := by
+    let q := target.pmf z
+    have floor : QProb.LE (⟨1,target.record.den,target.record.den_pos⟩ : QProb) q :=
+      QProb.le_of_same_den rfl (allPositive z member)
+    have twice : QProb.Equiv (QProb.add q q) (QProb.scale 2 q) := by
+      change (q.num*q.den+q.num*q.den)*q.den = (2*q.num)*(q.den*q.den)
+      rw [← Nat.add_mul,← Nat.two_mul,Nat.mul_assoc]
+    exact QProb.le_trans (close z member).1 (QProb.le_congr (QProb.equiv_refl _) twice
+      (QProb.add_le_add (QProb.le_refl q) (QProb.le_trans near floor)))
+  have inv (z : Word n) (member : z ∈ code.grid.cells) :
+      (target.pmf z).den ≤ target.record.den*(target.pmf z).num :=
+    Nat.le_mul_of_pos_right _ (allPositive z member)
+  have remainder : LE (mul KL.interpret lnTwo) (ofSignedRatio error.toSignedRatio) :=
+    model.seed.relativeEntropy_natural_le_quadratic target code.grid model.support targetSupport allPositive
+      δ target.record.den observedCap inv close
+  have lnPos : LE zero lnTwo :=
+    le_trans ((ofSignedRatio_le_iff _ _).mpr ((SignedRatio.zero_le_iff_nonnegative _).mpr
+      RationalLogSecant.limit.positiveInverseLower.signed_nonnegative)) lnTwo_lower
+  have nonneg : LE zero (mul KL.interpret lnTwo) := by
+    have bitNonneg := ExactLog.interpret_mono
+      (model.seed.relativeEntropy_nonnegative target code.grid model.support targetSupport allPositive)
+    exact mul_nonnegative ((le_congr (ExactLog.interpret_ofSignedRatio SignedRatio.zero) (equiv_refl _)).mp bitNonneg) lnPos
+  have exactValue := nonuniformOneFlip_saving_identity code favoured rate positive bounded target targetSupport
+    favouredLive listed pivot allPositive
+  have expanded : Equiv (mul (ExactLog.sub H model.cost).interpret lnTwo)
+      (add (mul linearBits.interpret lnTwo) (mul KL.interpret lnTwo)) :=
+    equiv_trans (mul_congr (ExactLog.interpret_congr exactValue) (equiv_refl _))
+      (equiv_trans (mul_congr (ExactLog.interpret_add _ _) (equiv_refl _)) (add_mul _ _ _))
+  exact ⟨(le_congr (add_zero _) (equiv_symm expanded)).mp (add_le_add (le_refl _) nonneg),
+    (le_congr (equiv_symm expanded) (equiv_refl _)).mp (add_le_add (le_refl _) remainder)⟩
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code
