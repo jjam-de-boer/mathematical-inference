@@ -22,6 +22,8 @@ import Thesis.Probability.Distros.SharedSeedParityFair
 import Thesis.Probability.Distros.SharedSeedParityMixture
 import Thesis.Probability.Distros.SharedSeedParityMask
 import Thesis.Probability.Distros.EntropySelectedReadout
+import Thesis.Probability.Distros.SharedSeedParityCoupling
+import Thesis.Probability.Distros.EntropyFibreConditioning
 import Thesis.Probability.Distros.ParentIndexedRecipe
 import Thesis.Probability.Distros.NodeLawRecipe
 import Thesis.Probability.Distros.UncertaintyCharacterization
