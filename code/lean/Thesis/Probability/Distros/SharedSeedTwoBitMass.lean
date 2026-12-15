@@ -184,4 +184,77 @@ theorem Protocol.twoBit_seed_cap [DecidableEq Z] (model : Protocol Z 2)
     (QProb.mul_congr (QProb.equiv_refl _) (QProb.mul_congr acceptSame (model.tagged_seed z listed)))
     (QProb.equiv_refl _) transported
 
+/-- Two-bit seed cap in terms of actual unconditional masses of the
+heavier accepted word and the entire rejected event. The expression
+expands to `heavy + rejected + rejected²/(4*heavy)`. -/
+def twoBitGeometryCap (heavy rejected : QProb) (live : 0 < heavy.num) : QProb :=
+  let twice := QProb.add (QProb.scale 2 heavy) rejected
+  QProb.div (QProb.mul twice twice) (QProb.scale 4 heavy) (Nat.mul_pos (by decide) live)
+
+theorem twoBitGeometryCap_congr {heavy heavy' rejected rejected' : QProb}
+    (heavySame : QProb.Equiv heavy heavy') (rejectSame : QProb.Equiv rejected rejected')
+    (live : 0 < heavy.num) (live' : 0 < heavy'.num) :
+    QProb.Equiv (twoBitGeometryCap heavy rejected live) (twoBitGeometryCap heavy' rejected' live') := by
+  have pair := QProb.add_congr (QProb.scale_congr 2 heavySame) rejectSame
+  exact QProb.div_congr (QProb.mul_congr pair pair) (QProb.scale_congr 4 heavySame)
+    (Nat.mul_pos (by decide) live) (Nat.mul_pos (by decide) live')
+
+theorem Protocol.twoBit_nonuniform_seed_cap [DecidableEq Z] (model : Protocol Z 2)
+    (heavier : QProb.LE (model.proposal.probVal (singletonEvent (bitWord true false)))
+      (model.proposal.probVal (singletonEvent (bitWord false true))))
+    (supported : 0 < (model.proposal.probVal (singletonEvent (bitWord false true))).num)
+    (z : Z) (listed : z ∈ model.grid.cells) :
+    QProb.LE (model.seed.pmf z) (twoBitGeometryCap
+      (model.proposal.probVal (singletonEvent (bitWord false true)))
+      (model.proposal.probVal (complement (sliceEvent 2 weightOne))) supported) := by
+  let joint := model.tagged
+  let heavyEvent := fun pair : Z × Word 2 => singletonEvent (bitWord false true) pair.2
+  let lightEvent := fun pair : Z × Word 2 => singletonEvent (bitWord true false) pair.2
+  let reject := fun pair : Z × Word 2 => !(sliceEvent 2 weightOne pair.2)
+  let H := eventMass joint.atoms heavyEvent
+  let R := eventMass joint.atoms reject
+  let a := cellCount joint z false true
+  let b := cellCount joint z true false
+  let c := cellCount joint z false false
+  let d := cellCount joint z true true
+  have heavySame := model.tagged_output (singletonEvent (bitWord false true))
+  have rejectSame := model.tagged_output (complement (sliceEvent 2 weightOne))
+  have lightSame := model.tagged_output (singletonEvent (bitWord true false))
+  have live : 0 < H := (QProb.equiv_num_pos_iff heavySame).mpr supported
+  have capS (left right : Bool) :
+      cellCount joint z left right ≤ eventMass joint.atoms (fun pair => singletonEvent (bitWord left right) pair.2) :=
+    eventMass_mono _ _ _ (fun pair yes => (Bool.and_eq_true_iff.mp yes).2)
+  have lightBelow := QProb.le_congr (QProb.equiv_symm lightSame) (QProb.equiv_symm heavySame) heavier
+  have lightMass : eventMass joint.atoms lightEvent ≤ H := Nat.le_of_mul_le_mul_right lightBelow joint.den_pos
+  have rejectedCount : eventMass joint.atoms (seedEvent z (fun word => !sliceEvent 2 weightOne word)) = c+d := by
+    rw [split_seed_cells]
+    change 0+(0+(c+(d+0))) = c+d
+    omega
+  have rejectBound : c+d ≤ R := by
+    rw [← rejectedCount]
+    exact eventMass_mono _ _ _ (fun pair yes => (Bool.and_eq_true_iff.mp yes).2)
+  have cells : eventMass joint.atoms (fun pair => singletonEvent z pair.1) = a+b+c+d := by
+    have split := split_seed_cells joint z topEvent
+    have same : seedEvent z topEvent = (fun pair : Z × Word 2 => singletonEvent z pair.1) := by
+      funext pair
+      simp only [seedEvent,topEvent,Bool.and_true]
+    rw [same] at split
+    rw [split]
+    change a+(b+(c+(d+0))) = a+b+c+d
+    omega
+  have bounded := twoBit_seed_cap_heaviest_counts (capS false true) (Nat.le_trans (capS true false) lightMass)
+    (rectangle_identity model z listed) rejectBound
+  let cap : QProb := ⟨(2*H+R)*(2*H+R),4*H*joint.den,Nat.mul_pos (Nat.mul_pos (by decide) live) joint.den_pos⟩
+  have localBound : QProb.LE (joint.probVal (fun pair => singletonEvent z pair.1)) cap := by
+    change eventMass joint.atoms (fun pair => singletonEvent z pair.1)*(4*H*joint.den) ≤ (2*H+R)*(2*H+R)*joint.den
+    rw [cells,← Nat.mul_assoc,Nat.mul_comm (a+b+c+d)]
+    exact Nat.mul_le_mul_right _ bounded
+  have exactCap : QProb.Equiv cap (twoBitGeometryCap (joint.probVal heavyEvent) (joint.probVal reject) live) := by
+    change ((2*H+R)*(2*H+R))*((joint.den*joint.den)*(joint.den*joint.den)*(4*H)) =
+      (((2*H)*joint.den+R*joint.den)*((2*H)*joint.den+R*joint.den)*joint.den)*(4*H*joint.den)
+    rw [← Nat.add_mul]
+    ac_rfl
+  have transported := twoBitGeometryCap_congr heavySame rejectSame live supported
+  exact QProb.le_congr (model.tagged_seed z listed) (QProb.equiv_trans exactCap transported) localBound
+
 end Thesis.Probability.Distros.SharedSeedAcceptance

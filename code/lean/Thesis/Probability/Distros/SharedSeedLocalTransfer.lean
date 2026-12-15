@@ -199,11 +199,61 @@ private theorem transfer_partition (code : Code n) (center : Word n) (d : Nat)
       ExchangeableCountEntropy.binaryGrid_complete,true_and,code.accepts_iff]
   exact ((keep ▸ drop ▸ List.filter_append_perm (fun word => decide (distance center word = d)) reached)).trans perm
 
-/-- On the measured accepted-transfer event, the exact leading term is
-the component's center probability times its homogeneous objective.
-Every farther accepted destination contributes nonnegative mass, with a
-common explicit degree-`d+1` error. This theorem concerns a single
-independent component of the existing corrected protocol. -/
+/-- The measured transfer into other accepted cells consists of the
+homogeneous degree-`d` term and a nonnegative higher-degree remainder.
+A likelihood identity supplies the underlying product law. This common
+step works both for constructed witnesses and for actual modal components. -/
+private theorem transfer_bounds_of_likelihood (code : Code n) (center : Word n) (d : Nat)
+    (centerIn : center ∈ code.grid.cells) (positive : 0 < d) (separated : SeparatedAt code d)
+    (weights : Weights n) (scale : QProb) (small : QProb.LE scale QProb.one)
+    (record : FiniteProbRecord (Word n)) (physicalOdds : Fin n → QProb)
+    (oddsSame : ∀ i, QProb.Equiv (physicalOdds i) (QProb.mul scale (weights.prob i)))
+    (likelihood : QProb.Equiv (record.probVal (transferEvent code center))
+      (QProb.mul (record.probVal (FiniteProbRecord.singletonEvent center))
+        (Code.oddsEventSum center physicalOdds (transferEvent code center)))) :
+    let peakMass := record.probVal (FiniteProbRecord.singletonEvent center)
+    let leading := QProb.mul (oddsPower scale d) (objective (hyperedges code center d) weights)
+    let farCount := (code.grid.cells.filter (fun word => decide (d < distance center word))).length
+    QProb.LE (QProb.mul peakMass leading) (record.probVal (transferEvent code center)) ∧
+      QProb.LE (record.probVal (transferEvent code center))
+        (QProb.mul peakMass (QProb.add leading (QProb.scale farCount (oddsPower scale (d+1))))) := by
+  let odds := fun i => QProb.mul scale (weights.prob i)
+  let peakMass := record.probVal (FiniteProbRecord.singletonEvent center)
+  let leading := QProb.mul (oddsPower scale d) (objective (hyperedges code center d) weights)
+  let equalDegree := code.grid.cells.filter (fun word => decide (distance center word = d))
+  let far := code.grid.cells.filter (fun word => decide (d < distance center word))
+  let mon := Code.oddsMonomial center odds
+  let tail := QProb.listSum (far.map mon)
+  have bounded (i : Fin n) : QProb.LE (odds i) scale :=
+    QProb.le_congr (QProb.equiv_refl _) (QProb.mul_one _) (QProb.mul_le_mul (QProb.le_refl _) (weights.bounded i))
+  have monomialSame (word : Word n) :
+      QProb.Equiv (Code.oddsMonomial center physicalOdds word) (mon word) := by
+    apply qProduct_congr
+    intro i
+    by_cases same : word i = center i
+    · rw [if_pos same,if_pos same]
+      exact QProb.equiv_refl _
+    · simpa only [if_neg same] using oddsSame i
+  have degree : QProb.Equiv (QProb.listSum (equalDegree.map mon)) leading := by
+    refine QProb.equiv_trans (QProb.listSum_map_congr equalDegree _ _
+      (fun word => oddsMonomial_support center word odds)) ?_
+    have exactPart := exact_degree code center d weights scale
+    simpa only [hyperedges,List.map_map,Function.comp_def] using exactPart
+  have sum := QProb.listSum_perm ((transfer_partition code center d centerIn positive separated).map mon)
+  rw [List.map_append] at sum
+  have split := QProb.equiv_trans (QProb.equiv_symm sum) (QProb.equiv_trans (QProb.listSum_append _ _)
+    (QProb.add_congr degree (QProb.equiv_refl tail)))
+  have exactEvent := QProb.equiv_trans likelihood (QProb.mul_congr (QProb.equiv_refl peakMass)
+    (QProb.equiv_trans (QProb.listSum_map_congr _ _ _ (fun word => monomialSame word)) split))
+  have base := QProb.le_congr (QProb.add_zero _) (QProb.equiv_refl _) (QProb.add_le_add (QProb.le_refl leading) (QProb.zero_le tail))
+  have cap := higher_degree_bound code center d odds scale small bounded
+  exact ⟨QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm exactEvent)
+      (QProb.mul_le_mul (QProb.le_refl peakMass) base),
+    QProb.le_congr (QProb.equiv_symm exactEvent) (QProb.equiv_refl _)
+      (QProb.mul_le_mul (QProb.le_refl peakMass) (QProb.add_le_add (QProb.le_refl leading) cap))⟩
+
+/-- The chosen corrected protocol realizes the local degree-`d` term
+up to a uniform degree-`d+1` error, measured before conditioning. -/
 theorem transfer_event_bounds (code : Code n) (center : Word n) (d : Nat)
     (centerIn : center ∈ code.grid.cells) (positive : 0 < d) (separated : SeparatedAt code d)
     (weights : Weights n) (scale : QProb) (small : QProb.LT scale QProb.one) :
@@ -216,41 +266,50 @@ theorem transfer_event_bounds (code : Code n) (center : Word n) (d : Nat)
       QProb.LE (record.probVal (transferEvent code center))
         (QProb.mul peakMass (QProb.add leading (QProb.scale farCount (oddsPower scale (d+1))))) := by
   let odds := fun i => QProb.mul scale (weights.prob i)
-  let record := (code.oddsProduct center odds centerIn).component center
+  have unit := Nat.le_of_lt small
+  refine transfer_bounds_of_likelihood code center d centerIn positive separated weights scale unit
+    _ odds (fun _ => QProb.equiv_refl _) ?_
+  apply code.oddsProduct_event_likelihood center odds centerIn
+  intro i
+  have coordinate : weights.num i ≤ weights.den := by
+    simpa only [Weights.prob,QProb.LE,QProb.one,Nat.mul_one,Nat.one_mul] using weights.bounded i
+  have scaleBelow : scale.num < scale.den := by
+    simpa only [QProb.LT,QProb.one,Nat.mul_one,Nat.one_mul] using small
+  change scale.num * weights.num i * 1 < 1 * (scale.den * weights.den)
+  simp only [Nat.mul_one,Nat.one_mul]
+  exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left scale.num coordinate)
+    (Nat.mul_lt_mul_of_pos_right scaleBelow weights.positive)
+
+/-- Any actual live component whose modal word is accepted has the same
+degree-`d` transfer and tail bounds. Repeated seed tickets and zero
+coordinate odds are admissible. The scale and weights describe the
+actual component rather than parameters of a substitute sampler. -/
+theorem modal_transfer_event_bounds {Z : Type u} [DecidableEq Z] (model : Protocol Z n) (z : Z)
+    (code : Code n) (d : Nat) (centerIn : model.modalWord z ∈ code.grid.cells)
+    (positive : 0 < d) (separated : SeparatedAt code d)
+    (weights : Weights n) (scale : QProb) (small : QProb.LE scale QProb.one)
+    (normalization : ∀ i, QProb.Equiv (model.flipOdds z i) (QProb.mul scale (weights.prob i))) :
+    let center := model.modalWord z
+    let record := model.component z
+    let peakMass := record.probVal (FiniteProbRecord.singletonEvent center)
+    let leading := QProb.mul (oddsPower scale d) (objective (hyperedges code center d) weights)
+    let farCount := (code.grid.cells.filter (fun word => decide (d < distance center word))).length
+    QProb.LE (QProb.mul peakMass leading) (record.probVal (transferEvent code center)) ∧
+      QProb.LE (record.probVal (transferEvent code center))
+        (QProb.mul peakMass (QProb.add leading (QProb.scale farCount (oddsPower scale (d+1))))) := by
+  let center := model.modalWord z
+  let record := model.component z
   let peakMass := record.probVal (FiniteProbRecord.singletonEvent center)
-  let leading := QProb.mul (oddsPower scale d) (objective (hyperedges code center d) weights)
-  let equalDegree := code.grid.cells.filter (fun word => decide (distance center word = d))
-  let far := code.grid.cells.filter (fun word => decide (d < distance center word))
   let event := transferEvent code center
-  let mon := Code.oddsMonomial center odds
-  let tail := QProb.listSum (far.map mon)
-  have bounded (i : Fin n) : QProb.LE (odds i) scale :=
-    QProb.le_congr (QProb.equiv_refl _) (QProb.mul_one _) (QProb.mul_le_mul (QProb.le_refl _) (weights.bounded i))
-  have likelihood := code.oddsProduct_event_likelihood center odds centerIn
-    (fun i => by
-      have coordinate : weights.num i ≤ weights.den := by
-        simpa only [Weights.prob,QProb.LE,QProb.one,Nat.mul_one,Nat.one_mul] using weights.bounded i
-      have scaleBelow : scale.num < scale.den := by
-        simpa only [QProb.LT,QProb.one,Nat.mul_one,Nat.one_mul] using small
-      change scale.num * weights.num i * 1 < 1 * (scale.den * weights.den)
-      simp only [Nat.mul_one,Nat.one_mul]
-      exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left scale.num coordinate)
-        (Nat.mul_lt_mul_of_pos_right scaleBelow weights.positive)) event
-  have degree : QProb.Equiv (QProb.listSum (equalDegree.map mon)) leading := by
-    refine QProb.equiv_trans (QProb.listSum_map_congr equalDegree _ _
-      (fun word => oddsMonomial_support center word odds)) ?_
-    have exactPart := exact_degree code center d weights scale
-    simpa only [hyperedges,List.map_map,Function.comp_def] using exactPart
-  have sum := QProb.listSum_perm ((transfer_partition code center d centerIn positive separated).map mon)
-  rw [List.map_append] at sum
-  have split := QProb.equiv_trans (QProb.equiv_symm sum) (QProb.equiv_trans (QProb.listSum_append _ _)
-    (QProb.add_congr degree (QProb.equiv_refl tail)))
-  have exactEvent := QProb.equiv_trans likelihood (QProb.mul_congr (QProb.equiv_refl peakMass) split)
-  have base := QProb.le_congr (QProb.add_zero _) (QProb.equiv_refl _) (QProb.add_le_add (QProb.le_refl leading) (QProb.zero_le tail))
-  have cap := higher_degree_bound code center d odds scale (Nat.le_of_lt small) bounded
-  exact ⟨QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm exactEvent)
-      (QProb.mul_le_mul (QProb.le_refl peakMass) base),
-    QProb.le_congr (QProb.equiv_symm exactEvent) (QProb.equiv_refl _)
-      (QProb.mul_le_mul (QProb.le_refl peakMass) (QProb.add_le_add (QProb.le_refl leading) cap))⟩
+  let grid := ExchangeableCountEntropy.binaryGrid n
+  let words := grid.cells.filter event
+  refine transfer_bounds_of_likelihood code center d centerIn positive separated weights scale small
+    record (model.flipOdds z) normalization ?_
+  have eventSum := record.probVal_equiv_listSum_singletons grid.cells grid.distinct
+    (ExchangeableCountEntropy.binaryGrid_complete n) event
+  have entries := QProb.listSum_map_congr words _ _ (model.mode_likelihood z)
+  have factor := QProb.mul_listSum peakMass (words.map (Code.oddsMonomial center (model.flipOdds z)))
+  rw [List.map_map] at factor
+  exact QProb.equiv_trans eventSum (QProb.equiv_trans entries (QProb.equiv_symm factor))
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.Distance

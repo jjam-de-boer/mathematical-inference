@@ -73,4 +73,16 @@ theorem twoBit_seed_cap_counts {e d A B C D : Nat}
     _ = (e + (C + D)) * (e + (C + D)) := expand.symm
     _ ≤ d * d := Nat.mul_le_mul rejected rejected
 
+/-- For nonuniform accepted counts bounded by `heaviest`, the total
+component count is bounded by the rational expression
+`(2*heaviest + rejected)^2/(4*heaviest)` when the heaviest count
+is positive. The cross-multiplied statement also permits a zero cap. -/
+theorem twoBit_seed_cap_heaviest_counts {heaviest rejected A B C D : Nat}
+    (capA : A ≤ heaviest) (capB : B ≤ heaviest)
+    (rectangle : A*B = C*D) (rejection : C+D ≤ rejected) :
+    4*heaviest*(A+B+C+D) ≤ (2*heaviest+rejected)*(2*heaviest+rejected) := by
+  have cap := twoBit_seed_cap_counts (e := 2*heaviest) (d := 2*heaviest+rejected)
+    (Nat.mul_le_mul_left 2 capA) (Nat.mul_le_mul_left 2 capB) rectangle (Nat.add_le_add_left rejection _)
+  simpa only [← Nat.mul_assoc,show 2*2 = 4 from rfl] using cap
+
 end Thesis.Probability.Distros.SharedSeedAcceptance
