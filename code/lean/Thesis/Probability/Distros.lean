@@ -17,7 +17,7 @@ import Thesis.Probability.Distros.SharedSeedModal
 import Thesis.Probability.Distros.SharedSeedCubicCoefficient
 import Thesis.Probability.Distros.SharedSeedFrontierBitReduction
 import Thesis.Probability.Distros.SharedSeedLocalTransfer
-import Thesis.Probability.Distros.SharedSeedNonuniformSaving
+import Thesis.Probability.Distros.SharedSeedNonuniformConverse
 import Thesis.Probability.Distros.SharedSeedParity
 import Thesis.Probability.Distros.SharedSeedParityEntropy
 import Thesis.Probability.Distros.SharedSeedParityFair

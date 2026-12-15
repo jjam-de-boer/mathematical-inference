@@ -1,0 +1,463 @@
+import Thesis.Probability.Distros.SharedSeedNonuniformLedger
+import Thesis.Probability.Distros.SharedSeedNonuniformSaving
+import Thesis.Probability.Distros.EntropyFibreConditioning
+
+/-!
+# Near-certain entropy converse for a positive target law
+
+The transfer ledger compares cross entropy with the accepted target
+and the rejected mass. Near certainty, a competitive protocol has a
+dominant seed for each code word. Other labels have small within-fibre
+probabilities and their conditional seed entropy pays for their entire
+possible contribution to accepted transfers. The dominant labels'
+remaining transfers, and the relative entropy of the modal law, both
+have explicit quadratic bounds.
+-/
+
+namespace Thesis.Probability.Distros.SharedSeedAcceptance.Code
+
+open FiniteProbRecord FiniteProduct ConstructiveReal
+
+local instance targetConverseWordDecEq (n : Nat) : DecidableEq (Word n) :=
+  assignmentDecidableEq n (fun _ => Bool) (fun _ => inferInstance)
+
+variable {Z : Type u} [DecidableEq Z] {n : Nat} (code : Code n) (model : Protocol Z n)
+variable {target : Distro (Word n)} {threshold : QProb}
+
+private def qreal (x : QProb) : ConstructiveReal := ofSignedRatio x.toSignedRatio
+
+private def smallLoss (target : Distro A) : QProb :=
+  ⟨1,4*target.record.den*target.record.den,Nat.mul_pos (Nat.mul_pos (by decide) target.record.den_pos) target.record.den_pos⟩
+
+private def probabilityFloor (target : Distro A) : QProb :=
+  ⟨1,4*target.record.den,Nat.mul_pos (by decide) target.record.den_pos⟩
+
+private def modalFloor (target : Distro A) : QProb :=
+  ⟨1,2*target.record.den,Nat.mul_pos (by decide) target.record.den_pos⟩
+
+private def targetFloor (target : Distro A) : PositiveRatio :=
+  ⟨1,target.record.den,Nat.zero_lt_one,target.record.den_pos⟩
+
+/-- Two explicit rational tests of a promised rejection budget. The
+first makes the entropy loss of a competitive protocol small enough
+to pay for rare labels. The second keeps the modal probabilities away
+from zero and makes every retained component's rejection small. -/
+def NonuniformNear (target : Distro (Word n)) (budget : QProb) : Prop :=
+  QProb.LE (QProb.scale (n+2) budget) (code.grid.continuityThreshold (smallLoss target)) ∧
+  QProb.LE (QProb.scale (n+2) budget) ⟨1,8*target.record.den,Nat.mul_pos (by decide) target.record.den_pos⟩
+
+/-- A positive rational radius satisfying both near-certainty tests.
+Combining the two denominators by addition avoids a comparison of
+rational endpoints when constructing the radius. -/
+def nonuniformRejectionRadius (target : Distro (Word n)) : QProb :=
+  let continuity := code.grid.continuityThreshold (smallLoss target)
+  let safety := 8*target.record.den
+  ⟨1,(n+2)*(continuity.den+safety),
+    Nat.mul_pos (by omega) (Nat.add_pos_left continuity.den_pos _)⟩
+
+theorem nonuniformNear_of_radius (budget : QProb)
+    (small : QProb.LE budget (code.nonuniformRejectionRadius target)) : code.NonuniformNear target budget := by
+  let C := (code.grid.continuityThreshold (smallLoss target)).den
+  let D := target.record.den
+  have limit : budget.num*((n+2)*(C+8*D)) ≤ budget.den := by
+    change budget.num*((n+2)*(C+8*D)) ≤ 1*budget.den at small
+    simpa only [Nat.one_mul] using small
+  have side (m : Nat) (bounded : m ≤ C+8*D) : (n+2)*budget.num*m ≤ budget.den := by
+    have widen := Nat.mul_le_mul_left ((n+2)*budget.num) bounded
+    apply Nat.le_trans widen
+    simpa only [Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using limit
+  exact ⟨by
+    change (n+2)*budget.num*C ≤ 1*budget.den
+    simpa only [Nat.one_mul] using side C (Nat.le_add_right _ _),
+    by
+      change (n+2)*budget.num*(8*D) ≤ 1*budget.den
+      simpa only [Nat.one_mul] using side (8*D) (Nat.le_add_left _ _)⟩
+
+private theorem targetFloor_le (target : Distro (Word n)) (word : Word n) (live : 0 < (target.pmf word).num) :
+    QProb.LE (targetFloor target).toQProb (target.pmf word) :=
+  QProb.le_of_same_den rfl live
+
+private theorem floor_compare (target : Distro A) :
+    QProb.LE (smallLoss target) (probabilityFloor target) := by
+  change 1*(4*target.record.den) ≤ 1*(4*target.record.den*target.record.den)
+  simp only [Nat.one_mul]
+  exact Nat.le_mul_of_pos_right _ target.record.den_pos
+
+private theorem modal_lower (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
+    (word : Word n) (live : 0 < (target.pmf word).num) :
+    QProb.LE (modalFloor target) (code.modalMass model word) := by
+  let D := target.record.den
+  let e := QProb.scale (n+2) budget
+  let f := modalFloor target
+  have enough : QProb.LE e f := QProb.le_trans near.2 (by
+    change 1*(2*D) ≤ 1*(8*D)
+    simp only [Nat.one_mul]
+    exact Nat.mul_le_mul_right _ (by decide))
+  have raw := QProb.le_trans (fit.modal_close code model word).2
+    (QProb.add_le_add (QProb.le_refl _) (QProb.le_trans (QProb.scale_le_scale (n+2) actual) enough))
+  have doubled : QProb.Equiv (QProb.add f f) (targetFloor target).toQProb := by
+    change (1*(2*D)+1*(2*D))*D = 1*((2*D)*(2*D))
+    simp only [Nat.one_mul,← Nat.two_mul,Nat.mul_assoc]
+    ac_rfl
+  exact le_cancel_common (QProb.le_congr (QProb.equiv_symm doubled) (QProb.equiv_refl _)
+    (QProb.le_trans (targetFloor_le target word live) raw))
+
+private theorem outside_small (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
+    (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
+    (competitive : ExactLog.LE model.cost (target.entropy code.grid targetSupport)) :
+    QProb.LE (code.outsideMass model) (smallLoss target) := by
+  let tol := smallLoss target
+  let H := target.entropy code.grid targetSupport
+  let readout := model.seed.map (code.modal model)
+  let allowance := ExactLog.ofSignedRatio tol.toSignedRatio
+  -- Uniform continuity only supplies the small fixed mass ceiling.
+  -- The quadratic error below comes from the transfer and KL estimates.
+  have all := QProb.le_trans (QProb.scale_le_scale (n+2) actual) near.1
+  have continuity := (target.entropy_uniform_continuity readout code.grid targetSupport (code.modalSupport model)
+    tol Nat.zero_lt_one
+    (fun word _ => QProb.le_trans (fit.modal_close code model word).2 (QProb.add_le_add (QProb.le_refl _) all))
+    (fun word _ => QProb.le_trans (fit.modal_close code model word).1 (QProb.add_le_add (QProb.le_refl _) all))).1
+  have part : ExactLog.LE (code.modalLoss model) allowance := by
+    apply (ExactLog.add_le_add_left_iff _ _ (code.modalEntropy model)).mp
+    exact (ExactLog.le_congr (code.modal_entropy_chain model) (ExactLog.equiv_refl _)).mp
+      (ExactLog.le_trans competitive continuity)
+  have bound := le_trans (code.outsideMass_le_modalLoss model)
+    ((le_congr (equiv_refl _) (ExactLog.interpret_ofSignedRatio tol.toSignedRatio)).mp (ExactLog.interpret_mono part))
+  exact (SignedRatio.toSignedRatio_le_iff _ _).mp ((ofSignedRatio_le_iff _ _).mp bound)
+
+private theorem loss_ge_outside_score (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
+    (positive : target.GridPositive code.grid)
+    (outside : QProb.LE (code.outsideMass model) (smallLoss target)) :
+    ExactLog.LE (ExactLog.scaleRatio (code.outsideMass model) (targetScoreCap target)) (code.modalLoss model) := by
+  let f := code.modal model
+  let gate := model.seed.nondominant f model.grid
+  let cap := targetFloor target
+  -- A discarded label's full mass is bounded by the discarded event.
+  -- The modal fibre has a uniform floor, so normalizing that label
+  -- still gives mass at most one reciprocal target denominator.
+  have capBelow (z : Z) (_ : z ∈ model.grid.cells) (selected : gate z = true) :
+      QProb.LE (model.seed.pmf z) (QProb.mul cap.toQProb (model.seed.record.probVal (fibreEvidence f (f z)))) := by
+    have mass := model.seed.record.probVal_mono (singletonEvent z) gate (fun z' h => by
+      change decide (z'=z) = true at h
+      rw [of_decide_eq_true h]
+      exact selected)
+    have fibreMass := model.seed.record.map_probVal f (singletonEvent (f z))
+    have plenty := modal_lower code model budget near actual fit (f z) (positive _ (code.modal_in model z))
+    have tail : QProb.LE (smallLoss target) (QProb.mul cap.toQProb (modalFloor target)) := by
+      change 1*(target.record.den*(2*target.record.den)) ≤ (1*1)*(4*target.record.den*target.record.den)
+      simp only [Nat.one_mul]
+      have wider := Nat.mul_le_mul_right (target.record.den*target.record.den) (show 2 ≤ 4 by decide)
+      simpa only [Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using wider
+    exact QProb.le_trans mass (QProb.le_trans outside (QProb.le_trans tail
+      (QProb.le_congr (QProb.equiv_refl _) (QProb.mul_congr (QProb.equiv_refl _) fibreMass)
+        (QProb.mul_le_mul (QProb.le_refl _) plenty))))
+  exact model.seed.conditionalEntropyMap_ge_gate_score f model.grid code.grid model.support
+    (code.modal_in model) gate cap capBelow
+
+private theorem transfer_quadratic (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
+    (positive : target.GridPositive code.grid)
+    (outside : QProb.LE (code.outsideMass model) (smallLoss target)) :
+    QProb.LE (code.transfer model) (QProb.add (code.outsideMass model)
+      (QProb.scale (4*target.record.den*(n*n)) (QProb.mul budget budget))) := by
+  let D := target.record.den
+  let δ := code.rejection model
+  let floor := probabilityFloor target
+  let cap := QProb.div δ floor Nat.zero_lt_one
+  -- Every retained seed has positive room after discarding all the
+  -- nondominant mass. Use that floor in the component transfer bound.
+  have room (word : Word n) (inside : word ∈ code.grid.cells) :
+      QProb.LE (QProb.add floor (code.outsideMass model)) (code.modalMass model word) := by
+    have twice : QProb.Equiv (QProb.add floor floor) (modalFloor target) := by
+      change (1*(4*D)+1*(4*D))*(2*D) = 1*((4*D)*(4*D))
+      simp only [Nat.one_mul,← Nat.two_mul,Nat.mul_assoc]
+      ac_rfl
+    exact QProb.le_trans (QProb.le_congr (QProb.equiv_refl _) twice
+      (QProb.add_le_add (QProb.le_refl _) (QProb.le_trans outside (floor_compare target))))
+      (modal_lower code model budget near actual fit word (positive word inside))
+  have strict : QProb.LT (QProb.scale (n+1) cap) QProb.one := by
+    let x := (n+1)*(δ.num*(4*D))
+    have nearAct := QProb.le_trans (QProb.scale_le_scale (n+2) actual) near.2
+    change ((n+2)*δ.num)*(8*D) ≤ 1*δ.den at nearAct
+    have enough : 2*x ≤ δ.den := by
+      have first := Nat.mul_le_mul_right (δ.num*(8*D)) (show n+1 ≤ n+2 by omega)
+      exact Nat.le_trans (show 2*x ≤ ((n+2)*δ.num)*(8*D) from by
+        simpa only [x,Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm,show 8 = 2*4 from rfl] using first)
+        (by simpa only [Nat.one_mul] using nearAct)
+    change x*1 < 1*(δ.den*1)
+    have pos := δ.den_pos
+    simp only [Nat.one_mul,Nat.mul_one]
+    omega
+  have estimate := code.transfer_le_of_dominant model floor Nat.zero_lt_one room strict
+  have possible : QProb.Equiv (QProb.mul (QProb.scale (n*n) cap) δ)
+      (QProb.scale (4*D*(n*n)) (QProb.mul δ δ)) := by
+    simp only [QProb.Equiv,QProb.mul,QProb.scale,QProb.div,cap,floor,probabilityFloor,D,Nat.mul_one]
+    ac_rfl
+  have farther := QProb.scale_le_scale (4*D*(n*n)) (QProb.mul_le_mul actual actual)
+  exact QProb.le_trans (QProb.le_congr (QProb.equiv_refl _) (QProb.add_congr (QProb.equiv_refl _) possible) estimate)
+    (QProb.add_le_add (QProb.le_refl _) farther)
+
+
+private theorem accept_reject (code : Code n) (model : Protocol Z n) :
+    QProb.Equiv (QProb.add (model.proposal.probVal code.accept) (code.rejection model)) QProb.one := by
+  simp only [QProb.Equiv,QProb.add,QProb.one,Code.rejection,probVal,Nat.one_mul,Nat.mul_one,← Nat.add_mul]
+  change (eventMass model.proposal.atoms code.accept + eventMass model.proposal.atoms (fun v => !code.accept v)) *
+    model.proposal.den = model.proposal.den*model.proposal.den
+  rw [eventMass_add_complement,model.proposal.total_mass]
+
+private theorem sub_score (x y : ExactLog) (q : QProb) :
+    ExactLog.Equiv (ExactLog.scaleRatio q (ExactLog.sub x y))
+      (ExactLog.sub (ExactLog.scaleRatio q x) (ExactLog.scaleRatio q y)) := by
+  have linear := ExactLog.scaleRatio_add_value q x (ExactLog.neg y)
+  rw [ExactLog.scaleRatio_neg] at linear
+  exact linear
+
+private def linearSaving (code : Code n) (target : Distro (Word n))
+    (support : target.AlmostSurely (fun w => w ∈ code.grid.cells)) (heavy : Word n) : ExactLog :=
+  ExactLog.sub (target.entropy code.grid support) (targetScore target heavy)
+
+private theorem competitive_bits_bound (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
+    (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
+    (positive : target.GridPositive code.grid) (heavy : Word n) (listed : heavy ∈ code.grid.cells)
+    (maximal : ∀ w ∈ code.grid.cells, QProb.LE (target.pmf w) (target.pmf heavy))
+    (competitive : ExactLog.LE model.cost (target.entropy code.grid targetSupport)) :
+    let readout := model.seed.map (code.modal model)
+    let KL := readout.relativeEntropy target code.grid (code.modalSupport model) targetSupport positive
+    let transferErr := QProb.scale (4*target.record.den*(n*n)) (QProb.mul budget budget)
+    ExactLog.LE (ExactLog.sub (target.entropy code.grid targetSupport) model.cost)
+      (ExactLog.add (ExactLog.scaleRatio budget (linearSaving code target targetSupport heavy))
+        (ExactLog.add KL (ExactLog.scaleRatio transferErr (targetScoreCap target)))) := by
+  let H := target.entropy code.grid targetSupport
+  let score := targetScore target heavy
+  let slope := linearSaving code target targetSupport heavy
+  let capScore := targetScoreCap target
+  let error := QProb.scale (4*target.record.den*(n*n)) (QProb.mul budget budget)
+  let modal := model.seed.map (code.modal model)
+  let CE := modal.crossEntropy target code.grid (code.modalSupport model) targetSupport positive
+  let KL := modal.relativeEntropy target code.grid (code.modalSupport model) targetSupport positive
+  let δ := code.rejection model
+  let a := model.proposal.probVal code.accept
+  let t := code.transfer model
+  let B := code.outsideMass model
+  have outside := outside_small code model budget near actual fit targetSupport competitive
+  have penalty := loss_ge_outside_score code model budget near actual fit positive outside
+  have transfer := transfer_quadratic code model budget near actual fit positive outside
+  have ledger := fit.cross_lower code model targetSupport positive heavy listed maximal
+  have capNonneg : ExactLog.LE ExactLog.zero capScore :=
+    ExactLog.le_trans (targetScore_nonneg target heavy (positive heavy listed))
+      (targetScore_le_cap target heavy (positive heavy listed))
+  have transferScore := ExactLog.scaleRatio_weight_mono transfer capScore capNonneg
+  -- The within-fibre entropy pays for the worst possible transfers from
+  -- all discarded labels. Only the quadratic allowance remains.
+  have transferred := ExactLog.le_trans
+    ((ExactLog.le_congr (ExactLog.equiv_refl _) (ExactLog.scaleRatio_add_weight B error capScore)).mp transferScore)
+    (ExactLog.add_le_add penalty (ExactLog.le_refl (ExactLog.scaleRatio error capScore)))
+  have slopeNonneg : ExactLog.LE ExactLog.zero slope :=
+    (ExactLog.zero_le_sub_iff H score).mpr (targetScore_min_le_entropy code target targetSupport positive heavy listed maximal)
+  have larger := ExactLog.scaleRatio_weight_mono actual slope slopeNonneg
+  have hsplit : ExactLog.Equiv (ExactLog.add (ExactLog.scaleRatio a H) (ExactLog.scaleRatio δ H)) H := by
+    refine ExactLog.equiv_trans (ExactLog.equiv_symm (ExactLog.scaleRatio_add_weight a δ H)) ?_
+    have unit := ExactLog.scaleRatio_weight_congr (accept_reject code model) H
+    rw [ExactLog.scaleRatio_one] at unit
+    exact unit
+  have lhs : ExactLog.Equiv
+      (ExactLog.add (ExactLog.add (ExactLog.scaleRatio a H) (ExactLog.scaleRatio δ score)) (ExactLog.scaleRatio δ slope)) H := by
+    rw [ExactLog.add_assoc]
+    exact ExactLog.equiv_trans (ExactLog.add_congr (ExactLog.equiv_refl _) (ExactLog.equiv_trans
+      (ExactLog.add_congr (ExactLog.equiv_refl _) (sub_score H score δ)) (ExactLog.add_sub_cancel _ _))) hsplit
+  have ce : ExactLog.Equiv CE (ExactLog.add (code.modalEntropy model) KL) :=
+    ExactLog.equiv_symm (ExactLog.equiv_trans
+      (ExactLog.add_congr (ExactLog.equiv_refl _) (modal.relativeEntropy_cross_sub target code.grid
+        (code.modalSupport model) targetSupport positive)) (ExactLog.add_sub_cancel _ _))
+  have rhs : ExactLog.Equiv
+      (ExactLog.add (ExactLog.add (ExactLog.add (code.modalEntropy model) KL)
+        (ExactLog.add (code.modalLoss model) (ExactLog.scaleRatio error capScore))) (ExactLog.scaleRatio budget slope))
+      (ExactLog.add model.cost (ExactLog.add (ExactLog.scaleRatio budget slope)
+        (ExactLog.add KL (ExactLog.scaleRatio error capScore)))) := by
+    refine ExactLog.equiv_trans (ExactLog.add_congr (ExactLog.add_four _ _ _ _) (ExactLog.equiv_refl _)) ?_
+    refine ExactLog.equiv_trans (ExactLog.add_congr
+      (ExactLog.add_congr (ExactLog.equiv_symm (code.modal_entropy_chain model)) (ExactLog.equiv_refl _))
+      (ExactLog.equiv_refl _)) ?_
+    rw [ExactLog.add_assoc]
+    exact ExactLog.add_congr (ExactLog.equiv_refl _) (ExactLog.add_comm _ _)
+  have lifted := ExactLog.add_le_add (ExactLog.le_trans ledger (ExactLog.add_le_add (ExactLog.le_refl CE) transferred)) larger
+  have reduced := (ExactLog.le_congr lhs (ExactLog.equiv_trans
+    (ExactLog.add_congr (ExactLog.add_congr ce (ExactLog.equiv_refl _)) (ExactLog.equiv_refl _)) rhs)).mp lifted
+  apply (ExactLog.add_le_add_left_iff _ _ model.cost).mp
+  exact (ExactLog.le_congr (ExactLog.add_sub_cancel H model.cost) (ExactLog.equiv_refl _)).mpr reduced
+
+
+private theorem qreal_le {a b : QProb} (order : QProb.LE a b) : LE (qreal a) (qreal b) :=
+  (ofSignedRatio_le_iff _ _).mpr ((SignedRatio.toSignedRatio_le_iff _ _).mpr order)
+
+private theorem lnTwo_nonneg : LE zero lnTwo :=
+  le_trans ((ofSignedRatio_le_iff _ _).mpr ((SignedRatio.zero_le_iff_nonnegative _).mpr
+    RationalLogSecant.limit.positiveInverseLower.signed_nonnegative)) lnTwo_lower
+
+private theorem natural_mono {a b : ExactLog} (order : ExactLog.LE a b) :
+    LE (mul a.interpret lnTwo) (mul b.interpret lnTwo) :=
+  mul_le_mul_nonnegative_right lnTwo_nonneg (ExactLog.interpret_mono order)
+
+private theorem natural_nonnegative {a : ExactLog} (order : ExactLog.LE ExactLog.zero a) :
+    LE zero (mul a.interpret lnTwo) :=
+  (le_congr (equiv_trans (mul_congr (ExactLog.interpret_ofSignedRatio SignedRatio.zero) (equiv_refl _))
+    (zero_mul _)) (equiv_refl _)).mp (natural_mono order)
+
+private theorem real_add_nonnegative {a b : ConstructiveReal} (first : LE zero a) (second : LE zero b) :
+    LE zero (add a b) :=
+  (le_congr (zero_add zero) (equiv_refl _)).mp (add_le_add first second)
+
+private theorem natural_add (a b : ExactLog) :
+    Equiv (mul (ExactLog.add a b).interpret lnTwo) (add (mul a.interpret lnTwo) (mul b.interpret lnTwo)) :=
+  equiv_trans (mul_congr (ExactLog.interpret_add _ _) (equiv_refl _)) (add_mul _ _ _)
+
+private theorem slope_eq (target : Distro (Word n))
+    (support : target.AlmostSurely (fun w => w ∈ code.grid.cells)) (heavy : Word n) (live : 0 < (target.pmf heavy).num) :
+    linearSaving code target support heavy = nonuniformSavingSlope code target support heavy live := by
+  unfold linearSaving nonuniformSavingSlope
+  rw [targetScore_value target heavy live,ExactLog.log_inv,ExactLog.sub,ExactLog.neg_neg]
+
+/-- A common quadratic error for arbitrary protocols, in natural
+units. The first term bounds the modal KL by a sum of squares. The
+second is the dominant-label transfer allowance times the largest
+reference score. For target denominator `D` it is
+`(N D (n+2)^2 + 4 D n² ln(D)) ε²`. -/
+def nonuniformUpperError (target : Distro (Word n)) (budget : QProb) : ConstructiveReal :=
+  let D := target.record.den
+  let e := QProb.scale (n+2) budget
+  add (qreal (QProb.scale (code.grid.cells.length*D) (QProb.mul e e)))
+    (mul (ExactLog.scaleRatio (QProb.scale (4*D*(n*n)) (QProb.mul budget budget))
+      (targetScoreCap target)).interpret lnTwo)
+
+private theorem modal_natural_KL (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
+    (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
+    (positive : target.GridPositive code.grid) :
+    let modal := model.seed.map (code.modal model)
+    let e := QProb.scale (n+2) budget
+    LE (mul (modal.relativeEntropy target code.grid (code.modalSupport model) targetSupport positive).interpret lnTwo)
+      (qreal (QProb.scale (code.grid.cells.length*target.record.den) (QProb.mul e e))) := by
+  let modal := model.seed.map (code.modal model)
+  let e := QProb.scale (n+2) budget
+  have observedClose (word : Word n) (_ : word ∈ code.grid.cells) :
+      QProb.LE (modal.pmf word) (QProb.add (target.pmf word) e) ∧
+        QProb.LE (target.pmf word) (QProb.add (modal.pmf word) e) :=
+    ⟨QProb.le_trans (fit.modal_close code model word).1
+      (QProb.add_le_add (QProb.le_refl _) (QProb.scale_le_scale (n+2) actual)),
+     QProb.le_trans (fit.modal_close code model word).2
+      (QProb.add_le_add (QProb.le_refl _) (QProb.scale_le_scale (n+2) actual))⟩
+  have eSmall : QProb.LE e (targetFloor target).toQProb :=
+    QProb.le_trans near.2 (by
+      change 1*target.record.den ≤ 1*(8*target.record.den)
+      simp only [Nat.one_mul]
+      exact Nat.le_mul_of_pos_left _ (by decide))
+  have cap (word : Word n) (listed : word ∈ code.grid.cells) :
+      QProb.LE (modal.pmf word) (QProb.scale 2 (target.pmf word)) := by
+    let q := target.pmf word
+    have twice : QProb.Equiv (QProb.add q q) (QProb.scale 2 q) := by
+      change (q.num*q.den+q.num*q.den)*q.den = (2*q.num)*(q.den*q.den)
+      rw [← Nat.add_mul,← Nat.two_mul,Nat.mul_assoc]
+    exact QProb.le_trans (observedClose word listed).1 (QProb.le_congr (QProb.equiv_refl _) twice
+      (QProb.add_le_add (QProb.le_refl _) (QProb.le_trans eSmall (targetFloor_le target word (positive word listed)))))
+  exact modal.relativeEntropy_natural_le_quadratic target code.grid (code.modalSupport model) targetSupport positive
+    e target.record.den cap (fun word listed => Nat.le_mul_of_pos_right _ (positive word listed)) observedClose
+
+/-- Universal upper bound on the natural-unit saving for a strictly
+positive rational target. It covers arbitrarily many seed labels,
+an actual rejection smaller than the promised budget, and ties
+among the heaviest cells. A matching first-order witness is
+`nonuniformOneFlip_quadratic`. -/
+theorem TargetFeasible.saving_upper (fit : TargetFeasible code model target threshold)
+    (budget : QProb) (near : code.NonuniformNear target budget) (actual : QProb.LE (code.rejection model) budget)
+    (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
+    (positive : target.GridPositive code.grid) (heavy : Word n) (listed : heavy ∈ code.grid.cells)
+    (maximal : ∀ w ∈ code.grid.cells, QProb.LE (target.pmf w) (target.pmf heavy)) :
+    LE (mul (ExactLog.sub (target.entropy code.grid targetSupport) model.cost).interpret lnTwo)
+      (add (mul (ExactLog.scaleRatio budget
+        (nonuniformSavingSlope code target targetSupport heavy (positive heavy listed))).interpret lnTwo)
+        (code.nonuniformUpperError target budget)) := by
+  let H := target.entropy code.grid targetSupport
+  let slope := linearSaving code target targetSupport heavy
+  let linearBits := ExactLog.scaleRatio budget slope
+  let factor := QProb.scale (4*target.record.den*(n*n)) (QProb.mul budget budget)
+  let shift := ExactLog.scaleRatio factor (targetScoreCap target)
+  let modal := model.seed.map (code.modal model)
+  let KL := modal.relativeEntropy target code.grid (code.modalSupport model) targetSupport positive
+  have same := slope_eq code target targetSupport heavy (positive heavy listed)
+  rw [← same]
+  -- The cost cap is used solely to control the nondominant mass.
+  -- A seed already more expensive than the target has nonpositive saving.
+  by_cases competitive : ExactLog.LE model.cost H
+  · have bits := competitive_bits_bound code model budget near actual fit targetSupport positive heavy listed maximal competitive
+    have shape := equiv_trans (natural_add linearBits (ExactLog.add KL shift))
+      (add_congr (equiv_refl _) (natural_add KL shift))
+    have error := modal_natural_KL code model budget near actual fit targetSupport positive
+    exact le_trans ((le_congr (equiv_refl _) shape).mp (natural_mono bits))
+      (add_le_add (le_refl _) (add_le_add error (le_refl _)))
+  · have worse : ExactLog.LE H model.cost := (ExactLog.le_total _ _).resolve_left competitive
+    have low := (ExactLog.sub_le_zero_iff _ _).mpr worse
+    have sign := (le_congr (equiv_refl _) (equiv_trans
+      (mul_congr (ExactLog.interpret_ofSignedRatio SignedRatio.zero) (equiv_refl _)) (zero_mul _))).mp (natural_mono low)
+    have slopeNonneg : ExactLog.LE ExactLog.zero slope :=
+      (ExactLog.zero_le_sub_iff _ _).mpr (targetScore_min_le_entropy code target targetSupport positive heavy listed maximal)
+    have capNonneg : ExactLog.LE ExactLog.zero (targetScoreCap target) :=
+      ExactLog.le_trans (targetScore_nonneg target heavy (positive heavy listed))
+        (targetScore_le_cap target heavy (positive heavy listed))
+    have upper : LE zero (add (mul linearBits.interpret lnTwo) (code.nonuniformUpperError target budget)) :=
+      real_add_nonnegative (natural_nonnegative (ExactLog.scaleRatio_nonnegative budget slopeNonneg))
+      (real_add_nonnegative (qreal_le (QProb.zero_le _))
+        (natural_nonnegative (ExactLog.scaleRatio_nonnegative factor capNonneg)))
+    exact le_trans sign upper
+
+
+private theorem TargetFeasible.rejection_bound (fit : TargetFeasible code model target threshold)
+    (unit : QProb.LE threshold QProb.one) : QProb.LE (code.rejection model) (otherMass threshold) := by
+  let p := model.proposal.probVal code.accept
+  have partition := (eventMass_add_complement model.proposal.atoms code.accept).trans model.proposal.total_mass
+  have split : p.num + (code.rejection model).num = p.den := partition
+  have actual : QProb.Equiv (code.rejection model) (otherMass p) := by
+    change (code.rejection model).num * p.den = (p.den-p.num)*p.den
+    rw [show p.den-p.num = (code.rejection model).num by omega]
+  exact QProb.le_congr (QProb.equiv_symm actual) (QProb.equiv_refl _)
+    (otherMass_antitone fit.rate unit (model.proposal.probVal_le_one code.accept))
+
+/-- The nonuniform witness and the universal converse use the same
+linear term at the promised rejection budget. The converse covers any
+protocol whose actual acceptance meets the promise, and the witness
+achieves that promise exactly. The coefficient is
+`ln(q_heaviest) - ∑ q_x ln(q_x)` in natural units. -/
+theorem nonuniform_frontier_first_order (rate : QProb) (ratePositive : 0 < rate.num) (unit : QProb.LE rate QProb.one)
+    (radius : QProb.LE (otherMass rate) (code.nonuniformRejectionRadius target))
+    (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
+    (positive : target.GridPositive code.grid) (heavy : Word n) (listed : heavy ∈ code.grid.cells)
+    (maximal : ∀ w ∈ code.grid.cells, QProb.LE (target.pmf w) (target.pmf heavy)) (pivot : Fin n)
+    (fit : TargetFeasible code model target rate) :
+    let budget := otherMass rate
+    let H := target.entropy code.grid targetSupport
+    let linear := mul (ExactLog.scaleRatio budget
+      (nonuniformSavingSlope code target targetSupport heavy (positive heavy listed))).interpret lnTwo
+    let witness := nonuniformOneFlip code heavy rate ratePositive unit target targetSupport (positive heavy listed) listed pivot
+    LE linear (mul (ExactLog.sub H witness.cost).interpret lnTwo) ∧
+      LE (mul (ExactLog.sub H model.cost).interpret lnTwo) (add linear (code.nonuniformUpperError target budget)) := by
+  let D := target.record.den
+  let budget := otherMass rate
+  have near := code.nonuniformNear_of_radius budget radius
+  have tiny : QProb.LE budget ⟨1,D,target.record.den_pos⟩ := by
+    have compare : QProb.LE budget (QProb.scale (n+2) budget) := by
+      change budget.num*budget.den ≤ ((n+2)*budget.num)*budget.den
+      exact Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ (by omega))
+    have cap : QProb.LE (⟨1,8*D,Nat.mul_pos (by decide) target.record.den_pos⟩ : QProb)
+        ⟨1,D,target.record.den_pos⟩ := by
+      change 1*D ≤ 1*(8*D)
+      simp only [Nat.one_mul]
+      exact Nat.le_mul_of_pos_left _ (by decide)
+    exact QProb.le_trans compare (QProb.le_trans near.2 cap)
+  exact ⟨(nonuniformOneFlip_quadratic code heavy rate ratePositive unit target targetSupport
+    (positive heavy listed) listed pivot positive tiny).1,
+    fit.saving_upper code model budget near (fit.rejection_bound code model unit) targetSupport positive heavy listed maximal⟩
+
+end Thesis.Probability.Distros.SharedSeedAcceptance.Code

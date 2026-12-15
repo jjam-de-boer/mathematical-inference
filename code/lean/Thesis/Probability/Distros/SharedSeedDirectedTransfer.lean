@@ -60,13 +60,13 @@ theorem transferTo_le (word : Word n) :
     QProb.LE (code.transferTo model word) (code.transfer model) :=
   model.tagged.probVal_mono _ _ (fun _ h => (Bool.and_eq_true_iff.mp h).2)
 
-/-- The modal cell plus incoming transfer equals the uniform accepted
-baseline plus its rejected mass and outgoing transfer. All four
-terms can be zero. No conditional has been formed on a transfer event. -/
-theorem modal_balance {threshold : QProb} (fit : code.Feasible model threshold)
-    (word : Word n) (listed : word ∈ code.grid.cells) :
+/-- The modal cell plus incoming transfer equals the actual accepted
+singleton mass plus its rejected mass and outgoing transfer. This is
+pure mass accounting on the joint proposal record. -/
+theorem modal_balance_actual (word : Word n) (listed : word ∈ code.grid.cells) :
     QProb.Equiv (QProb.add (code.modalMass model word) (code.transferTo model word))
-      (QProb.add (QProb.add (code.baseline model) (code.rejectionAt model word)) (code.transferFrom model word)) := by
+      (QProb.add (QProb.add (model.proposal.probVal (singletonEvent word)) (code.rejectionAt model word))
+        (code.transferFrom model word)) := by
   let R := model.tagged
   let read : Event (Z × Word n) := fun pair => singletonEvent word (code.modal model pair.1)
   let seen : Event (Z × Word n) := fun pair => singletonEvent word pair.2
@@ -106,10 +106,9 @@ theorem modal_balance {threshold : QProb} (fit : code.Feasible model threshold)
     · have passed := (code.accepts_iff word).mpr listed
       simp only [good, seen, inter, accept, same, passed, Bool.and_true]
     · simp only [good, seen, inter, singletonEvent, decide_eq_false same, Bool.false_and]
-  have target : QProb.Equiv (code.baseline model) (R.probVal good) := by
+  have target : QProb.Equiv (model.proposal.probVal (singletonEvent word)) (R.probVal good) := by
     rw [goodEq]
-    exact QProb.equiv_symm (QProb.equiv_trans (model.tagged_output (singletonEvent word))
-      (code.proposal_accepted_mass model fit word listed))
+    exact QProb.equiv_symm (model.tagged_output (singletonEvent word))
   have fromEq : outgoing = fibreEvent (code.modal model ∘ Prod.fst) (code.transferEvent model) word := by
     funext pair
     by_cases sameReadout : code.modal model pair.1 = word
@@ -134,7 +133,7 @@ theorem modal_balance {threshold : QProb} (fit : code.Feasible model threshold)
   let o := code.transferFrom model word
   let i := code.transferTo model word
   let both := R.probVal stay
-  have incomingMass : QProb.Equiv (code.baseline model) (QProb.add both i) := by
+  have incomingMass : QProb.Equiv (model.proposal.probVal (singletonEvent word)) (QProb.add both i) := by
     rw [toEq] at into
     exact QProb.equiv_trans target into
   have outgoingMass : QProb.Equiv (code.modalMass model word) (QProb.add (QProb.add both o) r) := by
@@ -149,6 +148,16 @@ theorem modal_balance {threshold : QProb} (fit : code.Feasible model threshold)
       (exchange _ _ _))
   exact QProb.equiv_trans (QProb.add_congr outgoingMass (QProb.equiv_refl _)) (QProb.equiv_trans reorder
     (QProb.add_congr (QProb.add_congr (QProb.equiv_symm incomingMass) (QProb.equiv_refl _)) (QProb.equiv_refl _)))
+
+/-- For a uniform accepted law, the actual singleton mass in the
+transfer balance is the common baseline. -/
+theorem modal_balance {threshold : QProb} (fit : code.Feasible model threshold)
+    (word : Word n) (listed : word ∈ code.grid.cells) :
+    QProb.Equiv (QProb.add (code.modalMass model word) (code.transferTo model word))
+      (QProb.add (QProb.add (code.baseline model) (code.rejectionAt model word)) (code.transferFrom model word)) :=
+  QProb.equiv_trans (code.modal_balance_actual model word listed)
+    (QProb.add_congr (QProb.add_congr (code.proposal_accepted_mass model fit word listed) (QProb.equiv_refl _))
+      (QProb.equiv_refl _))
 
 private theorem seed_event_sum (event : Event Z) :
     QProb.Equiv (QProb.listSum (model.grid.cells.map (fun z => if event z then model.seed.pmf z else QProb.zero)))
