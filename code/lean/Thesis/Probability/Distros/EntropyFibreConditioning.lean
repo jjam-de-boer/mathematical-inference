@@ -18,15 +18,17 @@ open FiniteProbRecord
 private def fibreGrid [DecidableEq B] (grid : EntropyGrid A) (f : A → B) (b : B) : EntropyGrid A :=
   ⟨grid.fiber f b,List.Pairwise.filter _ grid.distinct⟩
 
-private def inFibre [DecidableEq B] (f : A → B) (b : B) : Event A := fun a => decide (f a = b)
+/-- Pull a singleton readout back to the source sample space. -/
+def fibreEvidence [DecidableEq B] (f : A → B) (b : B) : Event A := fun a => decide (f a = b)
 
-private def conditionalFibre [DecidableEq B] (μ : Distro A) (f : A → B) (b : B)
-    (live : μ.record.EventPositive (inFibre f b)) : Distro A := ⟨μ.record.conditionOn (inFibre f b) live⟩
+/-- Take the conditional law of a readout with strictly positive mass. -/
+def fibreConditional [DecidableEq B] (μ : Distro A) (f : A → B) (b : B)
+    (live : μ.record.EventPositive (fibreEvidence f b)) : Distro A := ⟨μ.record.conditionOn (fibreEvidence f b) live⟩
 
-private theorem conditionalFibre_support [DecidableEq B] (μ : Distro A) (f : A → B)
+private theorem fibreConditional_support [DecidableEq B] (μ : Distro A) (f : A → B)
     (grid : EntropyGrid A) (support : μ.AlmostSurely (fun a => a ∈ grid.cells)) (b : B)
-    (live : μ.record.EventPositive (inFibre f b)) :
-    (conditionalFibre μ f b live).AlmostSurely (fun a => a ∈ (fibreGrid grid f b).cells) := by
+    (live : μ.record.EventPositive (fibreEvidence f b)) :
+    (fibreConditional μ f b live).AlmostSurely (fun a => a ∈ (fibreGrid grid f b).cells) := by
   intro atom seen mass
   obtain ⟨listed,there⟩ := List.mem_filter.mp seen
   exact List.mem_filter.mpr ⟨support atom listed mass,there⟩
@@ -35,26 +37,26 @@ private theorem conditionalFibre_support [DecidableEq B] (μ : Distro A) (f : A 
 coefficient and the conditional are determined by the record. -/
 def Distro.withinFibreEntropy [DecidableEq A] [DecidableEq B] (μ : Distro A) (f : A → B)
     (grid : EntropyGrid A) (support : μ.AlmostSurely (fun a => a ∈ grid.cells)) (b : B) : ExactLog :=
-  if live : μ.record.EventPositive (inFibre f b) then
-    ExactLog.scaleRatio (μ.record.probVal (inFibre f b))
-      ((conditionalFibre μ f b live).entropy (fibreGrid grid f b) (conditionalFibre_support μ f grid support b live))
+  if live : μ.record.EventPositive (fibreEvidence f b) then
+    ExactLog.scaleRatio (μ.record.probVal (fibreEvidence f b))
+      ((fibreConditional μ f b live).entropy (fibreGrid grid f b) (fibreConditional_support μ f grid support b live))
   else ExactLog.zero
 
 private theorem fibre_probability [DecidableEq A] [DecidableEq B] (μ : Distro A) (f : A → B)
     (grid : EntropyGrid A) (support : μ.AlmostSurely (fun a => a ∈ grid.cells)) (b : B) :
-    QProb.Equiv (QProb.listSum ((grid.fiber f b).map μ.pmf)) (μ.record.probVal (inFibre f b)) :=
+    QProb.Equiv (QProb.listSum ((grid.fiber f b).map μ.pmf)) (μ.record.probVal (fibreEvidence f b)) :=
   QProb.equiv_trans (QProb.equiv_symm (μ.map_pmf_fiber_supported f grid support b))
     (by
       refine QProb.equiv_trans (μ.record.map_probVal f (singletonEvent b)) ?_
       exact QProb.equiv_refl _)
 
 private theorem fibre_event_eq [DecidableEq A] [DecidableEq B] (f : A → B) (b : B) (a : A)
-    (equal : f a = b) : (fun x => inFibre f b x && singletonEvent a x) = singletonEvent a := by
+    (equal : f a = b) : (fun x => fibreEvidence f b x && singletonEvent a x) = singletonEvent a := by
   funext x
   by_cases same : x = a
   · subst x
-    simp [inFibre,equal,singletonEvent]
-  · simp [inFibre,singletonEvent,same]
+    simp [fibreEvidence,equal,singletonEvent]
+  · simp [fibreEvidence,singletonEvent,same]
 
 private theorem fibre_rest [DecidableEq A] [DecidableEq B] (μ : Distro A) (f : A → B)
     (grid : EntropyGrid A) (support : μ.AlmostSurely (fun a => a ∈ grid.cells)) (b : B) :
@@ -62,22 +64,22 @@ private theorem fibre_rest [DecidableEq A] [DecidableEq B] (μ : Distro A) (f : 
       (entropyTerm (QProb.listSum ((grid.fiber f b).map μ.pmf)))) (μ.withinFibreEntropy f grid support b) := by
   let source := grid.fiber f b
   let raw := source.map μ.pmf
-  let p := μ.record.probVal (inFibre f b)
+  let p := μ.record.probVal (fibreEvidence f b)
   have mass := fibre_probability μ f grid support b
-  by_cases live : μ.record.EventPositive (inFibre f b)
-  · let ν := conditionalFibre μ f b live
+  by_cases live : μ.record.EventPositive (fibreEvidence f b)
+  · let ν := fibreConditional μ f b live
     let norm := source.map ν.pmf
     have cond (a : A) (listed : a ∈ source) : QProb.Equiv (μ.pmf a) (QProb.mul p (ν.pmf a)) := by
       have equal : f a = b := of_decide_eq_true (List.mem_filter.mp listed).2
-      change QProb.Equiv (μ.pmf a) (QProb.mul p (((μ.record.conditionOn (inFibre f b) live).probVal (singletonEvent a))))
+      change QProb.Equiv (μ.pmf a) (QProb.mul p (((μ.record.conditionOn (fibreEvidence f b) live).probVal (singletonEvent a))))
       refine QProb.equiv_trans ?_ (QProb.equiv_symm (QProb.mul_congr (QProb.equiv_refl p)
-        (μ.record.conditionOn_probVal (inFibre f b) (singletonEvent a) live)))
+        (μ.record.conditionOn_probVal (fibreEvidence f b) (singletonEvent a) live)))
       rw [fibre_event_eq f b a equal]
       simp only [QProb.Equiv,QProb.mul,QProb.div,p,Distro.pmf]
       ac_rfl
     have parallel := entropySum_map_congr source μ.pmf (fun a => QProb.mul p (ν.pmf a)) cond
     have unit : QProb.Equiv (QProb.listSum norm) QProb.one :=
-      ν.pmf_grid_normalization (fibreGrid grid f b) (conditionalFibre_support μ f grid support b live)
+      ν.pmf_grid_normalization (fibreGrid grid f b) (fibreConditional_support μ f grid support b live)
     have expanded := entropySum_scale_normalized p norm unit
     simp only [norm,List.map_map,Function.comp_def] at expanded
     have group := ExactLog.equiv_trans parallel (ExactLog.equiv_trans expanded
@@ -91,7 +93,7 @@ private theorem fibre_rest [DecidableEq A] [DecidableEq B] (μ : Distro A) (f : 
       rw [zero,Nat.zero_mul,Nat.zero_mul]
     have all (a : A) (listed : a ∈ source) : QProb.Equiv (μ.pmf a) QProb.zero := by
       have equal : f a = b := of_decide_eq_true (List.mem_filter.mp listed).2
-      have bounded := μ.record.probVal_mono (singletonEvent a) (inFibre f b) (fun x h => by
+      have bounded := μ.record.probVal_mono (singletonEvent a) (fibreEvidence f b) (fun x h => by
         change decide (x=a) = true at h
         rw [of_decide_eq_true h]
         exact decide_eq_true equal)
@@ -137,5 +139,39 @@ theorem Distro.entropy_complete_grid [DecidableEq A] (μ : Distro A) (small full
   obtain ⟨atom,there,live,matchAtom⟩ := (eventMass_pos_iff_exists_atom μ.record.atoms (singletonEvent a)).mp positive
   have inSmall : a ∈ small.cells := (of_decide_eq_true matchAtom : atom.1 = a) ▸ support atom there live
   exact of_decide_eq_false absent inSmall
+
+theorem fibreConditional_readout [DecidableEq B] (law : Distro A) (readout : A → B) (value : B)
+    (live : law.record.EventPositive (fibreEvidence readout value)) :
+    (fibreConditional law readout value live).AlmostSurely (fun a => readout a = value) :=
+  fun _ seen _ => of_decide_eq_true (List.mem_filter.mp seen).2
+
+/-- Entropy disintegrates into the readout entropy and the average
+conditional entropy. Complete grids keep all finite outcomes available
+when the conditional law is independently supplied. -/
+theorem fibre_entropy_chain [DecidableEq A] [DecidableEq B] (law : Distro A) (readout : A → B)
+    (source : EntropyGrid A) (sourceComplete : ∀ a, a ∈ source.cells)
+    (target : EntropyGrid B) (targetComplete : ∀ b, b ∈ target.cells) :
+    ExactLog.Equiv (law.entropy source (fun atom _ _ => sourceComplete atom.1))
+      (ExactLog.add ((law.map readout).entropy target (fun atom _ _ => targetComplete atom.1))
+        (ExactLog.listSum (target.cells.map (fun b =>
+          if live : law.record.EventPositive (fibreEvidence readout b) then
+            ExactLog.scaleRatio (law.record.probVal (fibreEvidence readout b))
+              ((fibreConditional law readout b live).entropy source (fun atom _ _ => sourceComplete atom.1))
+          else ExactLog.zero)))) := by
+  let support := fun (atom : A × Nat) (_ : atom ∈ law.record.atoms) (_ : 0 < atom.2) => sourceComplete atom.1
+  refine ExactLog.equiv_trans (law.entropy_map_chain readout source target support
+    (fun atom _ _ => targetComplete atom.1) sourceComplete targetComplete) ?_
+  refine ExactLog.add_congr (ExactLog.equiv_refl _) (ExactLog.equiv_trans
+    (law.conditionalEntropyMap_fibres readout source target support) ?_)
+  apply ExactLog.listSum_map_congr
+  intro b _
+  by_cases live : law.record.EventPositive (fibreEvidence readout b)
+  · unfold Distro.withinFibreEntropy
+    rw [dif_pos live,dif_pos live]
+    apply ExactLog.scaleRatio_value_congr
+    apply Distro.entropy_complete_grid
+  · unfold Distro.withinFibreEntropy
+    rw [dif_neg live,dif_neg live]
+    exact ExactLog.equiv_refl _
 
 end Thesis.Probability.Distros

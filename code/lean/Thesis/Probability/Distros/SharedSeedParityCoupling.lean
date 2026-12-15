@@ -46,12 +46,13 @@ variable {read : Fin n → Bool} {targets : Bool → Distro (Word n)}
 def InvariantCoupling.cost (coupling : InvariantCoupling read targets) : ExactLog :=
   coupling.law.entropy coupling.grid coupling.support
 
-private def fullGrid (n : Nat) : EntropyGrid (Word n × Word n) :=
+/-- The complete finite alphabet of responses to the two settings. -/
+def pairGrid (n : Nat) : EntropyGrid (Word n × Word n) :=
   let words := ExchangeableCountEntropy.binaryGrid n
   ⟨ConstructivePermutation.pairList words.cells words.cells,
     ConstructivePermutation.pairList_nodup _ _ words.distinct words.distinct⟩
 
-private theorem fullGrid_complete (words : Word n × Word n) : words ∈ (fullGrid n).cells := by
+theorem pairGrid_complete (words : Word n × Word n) : words ∈ (pairGrid n).cells := by
   obtain ⟨a,b⟩ := words
   exact (ConstructivePermutation.mem_pairList _ _ _ _).mpr
     ⟨ExchangeableCountEntropy.binaryGrid_complete _ a,ExchangeableCountEntropy.binaryGrid_complete _ b⟩
@@ -92,8 +93,8 @@ settings, so fixed coordinates agree even at a tie. -/
 def fromModel [DecidableEq Z] (model : Model Z n) (targets : Bool → Distro (Word n)) (fit : Fits model targets) :
     InvariantCoupling model.canRead targets where
   law := model.seed.map (modalPair model)
-  grid := fullGrid n
-  support := fun atom _ _ => fullGrid_complete atom.1
+  grid := pairGrid n
+  support := fun atom _ _ => pairGrid_complete atom.1
   same s := by
     rw [Distro.map_comp]
     have projection : (fun z => pick (modalPair model z) s) = (model.atSetting s).modalWord := by
@@ -107,8 +108,8 @@ def fromModel [DecidableEq Z] (model : Model Z n) (targets : Bool → Distro (Wo
 
 theorem fromModel_cost [DecidableEq Z] (model : Model Z n) (targets : Bool → Distro (Word n)) (fit : Fits model targets) :
     ExactLog.LE (fromModel model targets fit).cost model.cost :=
-  model.seed.entropy_map_le_supported (modalPair model) model.grid (fullGrid n) model.support
-    (fun atom _ _ => fullGrid_complete atom.1) (fun z _ => fullGrid_complete (modalPair model z))
+  model.seed.entropy_map_le_supported (modalPair model) model.grid (pairGrid n) model.support
+    (fun atom _ _ => pairGrid_complete atom.1) (fun z _ => pairGrid_complete (modalPair model z))
 
 /-- Use a pair as a shared seed and copy its setting-specific word.
 The actual mechanism can only inspect a supplied switch parent. -/
