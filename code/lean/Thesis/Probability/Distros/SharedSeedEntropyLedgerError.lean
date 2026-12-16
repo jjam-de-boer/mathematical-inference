@@ -494,6 +494,36 @@ private theorem listSum_one_at {A : Type u} [DecidableEq A] (row : A) (regular s
       conv => rhs; rw [← size]
       exact equiv_refl _
 
+/-- The actual entropy of the one-flip seed depends only on the accepted
+rate and the code size. The favoured label and the flipped coordinate
+select a realization of the same entropy profile. -/
+theorem oneFlipWitness_cost_center (a : QProb) (live : 0 < a.num) (unit : QProb.LE a QProb.one)
+    (first second : Word n) (inFirst : first ∈ code.grid.cells) (inSecond : second ∈ code.grid.cells)
+    (i j : Fin n) :
+    Equiv (code.oneFlipWitness first a live unit inFirst i).cost.interpret
+      (code.oneFlipWitness second a live unit inSecond j).cost.interpret := by
+  let N := code.grid.cells.length
+  let light := rationalEntropyTerm (⟨a.num,N*a.den,Nat.mul_pos code.positive a.den_pos⟩ : QProb)
+  let heavy := rationalEntropyTerm (⟨N*(a.den-a.num)+a.num,N*a.den,Nat.mul_pos code.positive a.den_pos⟩ : QProb)
+  have read (x : Word n) (inX : x ∈ code.grid.cells) (pivot : Fin n) :
+      Equiv (code.oneFlipWitness x a live unit inX pivot).cost.interpret
+        (add (scaleNat (N-1) light) heavy) := by
+    have form := ExactLog.interpret_congr (code.oneFlipWitness_cost x a live unit inX pivot)
+    have terms := ExactLog.interpret_listSum (code.grid.cells.map (fun z => entropyTerm (code.oneFlipSeedMass x a z)))
+    rw [List.map_map] at terms
+    have cell (z : Word n) : Equiv (rationalEntropyTerm (code.oneFlipSeedMass x a z))
+        (if z = x then heavy else light) := by
+      by_cases same : z = x
+      · subst z
+        rw [if_pos rfl,code.oneFlipSeedMass_favoured]
+        exact equiv_refl _
+      · rw [if_neg same,code.oneFlipSeedMass_other x a z same]
+        exact equiv_refl _
+    exact equiv_trans form (equiv_trans terms (equiv_trans
+      (listSum_map_congr code.grid.cells _ _ (fun z _ => cell z))
+      (listSum_one_at x light heavy code.grid.cells code.grid.distinct inX)))
+  exact equiv_trans (read first inFirst i) (equiv_symm (read second inSecond j))
+
 /-- The concentrated reference entropy is exactly the entropy of an
 actual rational one-flip sampler at the proposal's measured rate.
 Every declared choice of centre and pivot gives this same entropy. -/
