@@ -113,6 +113,8 @@ import Thesis.Causality.LatentRootDAG
 import Thesis.Causality.LatentRootProjection
 import Thesis.Causality.CliqueRootGraph
 import Thesis.Causality.LatentRootGrouping
+import Thesis.Causality.ParitySourceFactorization
+import Thesis.Causality.ParitySourceSupport
 import Thesis.Causality.CliqueDistrictFitting
 import Thesis.Causality.PairRoot
 import Thesis.Causality.PairRootUniqueness

@@ -175,6 +175,8 @@ import Thesis.CausalTransport.LatentRootNativeEvaluation
 import Thesis.CausalTransport.CliqueRootNative
 import Thesis.CausalTransport.CliqueDistrictNative
 import Thesis.CausalTransport.CliqueDistrictFeasibility
+import Thesis.CausalTransport.ProjectedParityFactorization
+import Thesis.CausalTransport.CliqueParityFitting
 import Thesis.CausalTransport.CliqueDistrictEventBounds
 import Thesis.CausalTransport.CliqueDistrictConditionalBounds
 import Thesis.CausalTransport.ProjectedHiddenDAGModels
