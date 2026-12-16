@@ -350,6 +350,50 @@ private theorem oddsPower_mono {a b : QProb} (order : QProb.LE a b) :
   | 0 => QProb.le_refl _
   | k+1 => QProb.mul_le_mul order (oddsPower_mono order k)
 
+/-- Powers preserve a relative small-scale error. When both inputs are
+bounded by `cap`, moving the input upward by at most `err` costs
+at most `(k+1) · cap^k · err` at degree `k+1`. Retaining this
+factor of the actual scale is essential above cubic order. -/
+theorem oddsPower_le_add {a b cap err : QProb} (aBound : QProb.LE a cap)
+    (bBound : QProb.LE b cap) (difference : QProb.LE b (QProb.add a err)) (k : Nat) :
+    QProb.LE (oddsPower b (k+1))
+      (QProb.add (oddsPower a (k+1)) (QProb.scale (k+1) (QProb.mul (oddsPower cap k) err))) := by
+  induction k with
+  | zero =>
+    have right : QProb.Equiv (QProb.add a err)
+        (QProb.add (oddsPower a (0+1)) (QProb.scale (0+1) (QProb.mul (oddsPower cap 0) err))) := by
+      exact QProb.add_congr (QProb.equiv_symm (QProb.mul_one a)) (by
+        simp only [QProb.Equiv,oddsPower,QProb.scale,QProb.mul,QProb.one,Nat.zero_add,Nat.one_mul])
+    exact QProb.le_congr (QProb.equiv_symm (QProb.mul_one b)) right difference
+  | succ k ih =>
+    let A := oddsPower a (k+1)
+    let B := oddsPower b (k+1)
+    let E := QProb.scale (k+1) (QProb.mul (oddsPower cap k) err)
+    let Q := oddsPower cap (k+1)
+    let L := QProb.mul Q err
+    have product : QProb.LE (QProb.mul b B) (QProb.mul b (QProb.add A E)) :=
+      QProb.mul_le_mul (QProb.le_refl _) ih
+    have expand := QProb.le_congr (QProb.equiv_refl _) (QProb.mul_add_distrib _ _ _) product
+    have first := QProb.le_congr (QProb.equiv_refl _) (QProb.add_mul_distrib _ _ _)
+      (QProb.mul_le_mul difference (QProb.le_refl A))
+    have second : QProb.LE (QProb.mul b E) (QProb.scale (k+1) L) := by
+      have move : QProb.Equiv (QProb.mul cap E) (QProb.scale (k+1) L) := by
+        simp only [E,L,Q,oddsPower,QProb.Equiv,QProb.scale,QProb.mul]
+        ac_rfl
+      exact QProb.le_congr (QProb.equiv_refl _) move (QProb.mul_le_mul bBound (QProb.le_refl E))
+    have term : QProb.LE (QProb.mul err A) L :=
+      QProb.le_congr (QProb.equiv_refl _) (QProb.mul_comm _ _)
+        (QProb.mul_le_mul (QProb.le_refl err) (oddsPower_mono aBound (k+1)))
+    have upper := QProb.le_trans expand (QProb.add_le_add (QProb.le_trans first
+      (QProb.add_le_add (QProb.le_refl _) term)) second)
+    have collect : QProb.Equiv (QProb.add (QProb.add (QProb.mul a A) L) (QProb.scale (k+1) L))
+        (QProb.add (QProb.mul a A) (QProb.scale (k+1+1) L)) := by
+      refine QProb.equiv_trans (QProb.add_assoc _ _ _) (QProb.add_congr (QProb.equiv_refl _) ?_)
+      refine QProb.equiv_trans (QProb.add_mk_same_den L.den L.den_pos L.num ((k+1)*L.num)) ?_
+      change (L.num+(k+1)*L.num)*L.den = ((k+1+1)*L.num)*L.den
+      simp only [Nat.succ_mul,Nat.add_left_comm,Nat.add_comm]
+    exact QProb.le_congr (QProb.equiv_refl _) collect upper
+
 private theorem monomial_tally (words : List A) (value : QProb) :
     QProb.Equiv (QProb.listSum (words.map (fun _ => value))) (QProb.scale words.length value) := by
   induction words with

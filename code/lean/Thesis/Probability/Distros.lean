@@ -20,6 +20,8 @@ import Thesis.Probability.Distros.SharedSeedLocalTransfer
 import Thesis.Probability.Distros.SharedSeedExactRejectionConcentration
 import Thesis.Probability.Distros.SharedSeedEntropyLedgerError
 import Thesis.Probability.Distros.SharedSeedDistanceCalibration
+import Thesis.Probability.Distros.SharedSeedDistanceWitness
+import Thesis.Probability.Distros.SharedSeedLagrangianValue
 import Thesis.Probability.Distros.SharedSeedNonuniformConverse
 import Thesis.Probability.Distros.SharedSeedNonuniformTwoBit
 import Thesis.Probability.Distros.SharedSeedParity
