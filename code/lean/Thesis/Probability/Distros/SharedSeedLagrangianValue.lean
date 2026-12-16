@@ -114,4 +114,28 @@ theorem codeLagrangian_witness (precision : PositiveRatio) :
   exact le_trans upper (le_trans ((ofSignedRatio_le_iff _ _).mpr interval)
     (ofSignedRatio_add _ _).2)
 
+/-- The upper end of the computed enclosure is a single rational flip
+objective bound valid at every accepted cell. Its overestimate is at most
+the requested precision. The bound can therefore be used on all sections of
+a transfer ledger without making any comparison of arbitrary real values. -/
+theorem codeLagrangian_rational_upper (precision : PositiveRatio) :
+    ∃ upper : QProb,
+      (∀ center ∈ code.grid.cells, ∀ weights : Weights n,
+        QProb.LE (objective (hyperedges code center d) weights) upper) ∧
+      LE (ofSignedRatio upper.toSignedRatio)
+        (add (codeLagrangian code d initial listed pivot) (ofSignedRatio precision.toSignedRatio)) := by
+  let score := precisionScore code d initial pivot precision
+  let error := precisionError code d precision
+  obtain ⟨inside, all⟩ := universal_precision code d initial listed pivot precision
+  refine ⟨QProb.add score error, all, ?_⟩
+  have lower := (codeLagrangian_is_least_upper_bound code d initial listed pivot).1 _ inside
+    (precisionWeights code d initial pivot precision)
+  have extend := add_le_add lower ((ofSignedRatio_le_iff _ _).mpr
+    ((SignedRatio.toSignedRatio_le_iff _ _).mpr (precisionError_bounded code d precision)))
+  have read : Equiv (add (ofSignedRatio score.toSignedRatio) (ofSignedRatio error.toSignedRatio))
+      (ofSignedRatio (QProb.add score error).toSignedRatio) := by
+    rw [QProb.toSignedRatio_add]
+    exact ofSignedRatio_add _ _
+  exact (le_congr read (equiv_refl _)).mp extend
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Distance
