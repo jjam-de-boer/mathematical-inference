@@ -1,5 +1,6 @@
 import Thesis.Probability.Distros.SharedSeedDistanceGeometry
 import Thesis.Probability.FiniteLinearResponse
+import Thesis.Probability.Distros.RationalPolya
 
 /-!
 # Rational grid approximation of a local hypergraph Lagrangian
@@ -25,6 +26,45 @@ structure Weights (n : Nat) where
   total : ((List.finRange n).map num).sum = den
 
 def Weights.prob (w : Weights n) (i : Fin n) : QProb := ⟨w.num i,w.den,w.positive⟩
+
+/-- The actual sum of arbitrary coordinate odds. This can exceed one
+before the near-certainty bounds are applied. -/
+def oddsTotal (odds : Fin n → QProb) : QProb :=
+  QProb.listSum ((List.finRange n).map odds)
+
+private theorem oddsTickets_seq (odds : Fin n → QProb) :
+    let tickets := rationalUrnWeights ((List.finRange n).map odds)
+    ((List.finRange n).map (fun i => tickets.getD i.val 0)) = tickets := by
+  let tickets := rationalUrnWeights ((List.finRange n).map odds)
+  have length : tickets.length = n := by
+    simp only [tickets,rationalUrnWeights_length,List.length_map,List.length_finRange]
+  apply List.ext_getElem
+  · simpa only [List.length_map,List.length_finRange] using length.symm
+  · intro j left right
+    rw [List.getElem_map,List.getElem_finRange,List.getElem_eq_getD]
+    rfl
+
+/-- Clear all actual flip-odds denominators together, then normalize by
+their ticket total. This uses the same finite representation as the
+grid theorem and permits zero odds at any coordinate. -/
+def normalizeOdds (odds : Fin n → QProb) (positive : 0 < (oddsTotal odds).num) : Weights n :=
+  ⟨fun i => (rationalUrnWeights ((List.finRange n).map odds)).getD i.val 0,
+    (oddsTotal odds).num,positive,(congrArg List.sum (oddsTickets_seq odds)).trans (rationalUrnWeights_sum _)⟩
+
+/-- Multiplying each normalized weight by the actual total odds
+recovers the original coordinate odds, including deterministic bits. -/
+theorem normalizeOdds_recovers (odds : Fin n → QProb) (positive : 0 < (oddsTotal odds).num) (i : Fin n) :
+    QProb.Equiv (odds i) (QProb.mul (oddsTotal odds) ((normalizeOdds odds positive).prob i)) := by
+  let oddsList := (List.finRange n).map odds
+  let tickets := rationalUrnWeights oddsList
+  let total := oddsTotal odds
+  have within : i.val < oddsList.length := by simpa only [oddsList,List.length_map,List.length_finRange] using i.isLt
+  have row := rationalUrnWeights_parameter oddsList i.val
+  rw [← List.getElem_eq_getD (h := within),List.getElem_map,List.getElem_finRange] at row
+  have raw : QProb.Equiv ⟨tickets.getD i.val 0,total.den,total.den_pos⟩ (odds i) := row
+  refine QProb.equiv_trans (QProb.equiv_symm raw) ?_
+  change tickets.getD i.val 0*(total.den*total.num) = (total.num*tickets.getD i.val 0)*total.den
+  ac_rfl
 
 private theorem sum_bound {xs : List A} (f g : A → Nat) (pointwise : ∀ a ∈ xs, f a ≤ g a) :
     (xs.map f).sum ≤ (xs.map g).sum := by

@@ -199,6 +199,57 @@ theorem twoBitGeometryCap_congr {heavy heavy' rejected rejected' : QProb}
   exact QProb.div_congr (QProb.mul_congr pair pair) (QProb.scale_congr 4 heavySame)
     (Nat.mul_pos (by decide) live) (Nat.mul_pos (by decide) live')
 
+/-- The determinant cap consists of an affine mass term and the
+largest possible geometric transfer. This expansion makes monotonic
+comparison possible even though the accepted heavy mass and rejection
+move in opposite directions. -/
+theorem twoBitGeometryCap_expands (heavy rejected : QProb) (live : 0 < heavy.num) :
+    QProb.Equiv (twoBitGeometryCap heavy rejected live)
+      (QProb.add (QProb.add heavy rejected)
+        (QProb.div (QProb.mul rejected rejected) (QProb.scale 4 heavy) (Nat.mul_pos (by decide) live))) := by
+  let H := heavy.num*rejected.den
+  let R := rejected.num*heavy.den
+  have square : (2*H+R)*(2*H+R) = 4*H*(H+R)+R*R := by
+    have copy : (2*H)*R+R*(2*H) = (4*H)*R := by
+      calc
+        _ = 2*((2*H)*R) := by
+          rw [Nat.mul_comm R (2*H)]
+          exact (Nat.two_mul _).symm
+        _ = _ := by change _ = (2*2)*H*R; ac_rfl
+    calc
+      _ = (2*H)*(2*H)+((2*H)*R+R*(2*H))+R*R := by
+        simp only [Nat.mul_add,Nat.add_mul]
+        ac_rfl
+      _ = _ := by
+        rw [copy,Nat.mul_add]
+        change (2*H)*(2*H)+((2*2)*H)*R+R*R = ((2*2)*H)*H+((2*2)*H)*R+R*R
+        ac_rfl
+  simp only [twoBitGeometryCap,QProb.Equiv,QProb.div,QProb.mul,QProb.scale,QProb.add]
+  rw [show 2*heavy.num*rejected.den = 2*H by unfold H; ac_rfl]
+  change ((2*H+R)*(2*H+R)*heavy.den) * _ = _
+  rw [square]
+  unfold H R
+  simp only [Nat.add_mul,Nat.mul_add]
+  ac_rfl
+
+/-- Decreasing the available rejection and increasing the heavy cell
+can only decrease the quadratic transfer cap. -/
+theorem twoBitGeometryTransfer_mono (heavy heavy' rejected rejected' : QProb)
+    (live : 0 < heavy.num) (live' : 0 < heavy'.num)
+    (high : QProb.LE heavy heavy') (low : QProb.LE rejected' rejected) :
+    QProb.LE
+      (QProb.div (QProb.mul rejected' rejected') (QProb.scale 4 heavy') (Nat.mul_pos (by decide) live'))
+      (QProb.div (QProb.mul rejected rejected) (QProb.scale 4 heavy) (Nat.mul_pos (by decide) live)) := by
+  have reciprocal : QProb.LE
+      (⟨heavy'.den,4*heavy'.num,Nat.mul_pos (by decide) live'⟩ : QProb)
+      ⟨heavy.den,4*heavy.num,Nat.mul_pos (by decide) live⟩ := by
+    change heavy'.den*(4*heavy.num) ≤ heavy.den*(4*heavy'.num)
+    calc
+      _ = 4*(heavy.num*heavy'.den) := by ac_rfl
+      _ ≤ 4*(heavy'.num*heavy.den) := Nat.mul_le_mul_left _ high
+      _ = _ := by ac_rfl
+  exact QProb.mul_le_mul (QProb.mul_le_mul low low) reciprocal
+
 theorem Protocol.twoBit_nonuniform_seed_cap [DecidableEq Z] (model : Protocol Z 2)
     (heavier : QProb.LE (model.proposal.probVal (singletonEvent (bitWord true false)))
       (model.proposal.probVal (singletonEvent (bitWord false true))))

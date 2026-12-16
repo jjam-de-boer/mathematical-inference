@@ -372,6 +372,129 @@ theorem witness_le_oneFlip_profile :
   exact (ExactLog.le_congr (ExactLog.equiv_symm (bitLaw_entropy (seedMass p) (seedMass_bounded p)))
     (ExactLog.equiv_refl _)).mp antitone
 
+private def baselineLaw : Distro Bool := bitLaw (oneFlipSeedMass p) (oneFlipSeedMass_bounded p)
+
+private theorem baselineSupport : (baselineLaw p).AlmostSurely (fun z => z ∈ bitGrid.cells) :=
+  fun atom _ _ => bitGrid_complete atom.1
+
+private theorem baselineHeavy_live : 0 < (oneFlipSeedMass p).num :=
+  Nat.add_pos_left (acceptedCell_live p) _
+
+private theorem baselineLight_live : 0 < (otherMass (oneFlipSeedMass p)).num := by
+  have light := Nat.mul_pos p.lightPositive (Nat.mul_pos p.denominatorPositive p.denominatorPositive)
+  change 0 < total p-(counts p p.heavy+2*rejectCount p)
+  change 0 < counts p p.light at light
+  unfold total
+  omega
+
+private theorem baselineGrid_live : (baselineLaw p).GridPositive bitGrid := by
+  intro b _
+  cases b
+  · exact (QProb.equiv_num_pos_iff (bitLaw_pmf_false _ _)).mpr (baselineLight_live p)
+  · exact (QProb.equiv_num_pos_iff (bitLaw_pmf_true _ _)).mpr (baselineHeavy_live p)
+
+/-- The coefficient of the accepted transfer is the log odds of the
+one-flip seed. Its light probability is positive even at a parameter
+where the optimal tilted witness has no light seed. -/
+def baselineLogOdds : ExactLog :=
+  let b := oneFlipSeedMass p
+  let c := otherMass b
+  ExactLog.sub
+    (ExactLog.log (PositiveRatio.inv ⟨c.num,c.den,baselineLight_live p,c.den_pos⟩))
+    (ExactLog.log (PositiveRatio.inv ⟨b.num,b.den,baselineHeavy_live p,b.den_pos⟩))
+
+private theorem light_mass_shift :
+    QProb.Equiv (QProb.add (otherMass (seedMass p)) (acceptedTransfer p)) (otherMass (oneFlipSeedMass p)) := by
+  have patch : transferCount p ≤ counts p p.light := p.fits
+  have baselineLight : (otherMass (oneFlipSeedMass p)).num = counts p p.light := by
+    change total p-(counts p p.heavy+2*rejectCount p) = counts p p.light
+    unfold total
+    omega
+  change ((otherMass (seedMass p)).num*total p+transferCount p*total p)*total p =
+    (otherMass (oneFlipSeedMass p)).num*(total p*total p)
+  rw [baselineLight,otherSeed_num,← Nat.add_mul,Nat.sub_add_cancel patch,Nat.mul_assoc]
+
+/-- The extra saving over the equal-rate one-flip profile is the
+accepted transfer times a log mass ratio, plus a nonnegative KL
+residual. This gives the weighted geometric term exactly in bits and
+allows zero mass at the correction label of the optimal protocol. -/
+theorem witness_geometry_identity :
+    ExactLog.Equiv (ExactLog.sub (binaryEntropy (oneFlipSeedMass p)) (witness p).cost)
+      (ExactLog.add (ExactLog.scaleRatio (acceptedTransfer p) (baselineLogOdds p))
+        ((witness p).seed.relativeEntropy (baselineLaw p) bitGrid (witness p).support
+          (baselineSupport p) (baselineGrid_live p))) := by
+  let base := baselineLaw p
+  let seed := (witness p).seed
+  let tr := acceptedTransfer p
+  let sx := ExactLog.log (PositiveRatio.inv
+    ⟨(oneFlipSeedMass p).num,(oneFlipSeedMass p).den,baselineHeavy_live p,(oneFlipSeedMass p).den_pos⟩)
+  let sy := ExactLog.log (PositiveRatio.inv
+    ⟨(otherMass (oneFlipSeedMass p)).num,(otherMass (oneFlipSeedMass p)).den,
+      baselineLight_live p,(otherMass (oneFlipSeedMass p)).den_pos⟩)
+  let terms := fun (q : QProb) => ExactLog.add (ExactLog.scaleRatio q sx) (ExactLog.scaleRatio (otherMass q) sy)
+  have read (q : QProb) (unit : QProb.LE q QProb.one) :
+      ExactLog.Equiv ((bitLaw q unit).crossEntropy base bitGrid (fun atom _ _ => bitGrid_complete atom.1)
+        (baselineSupport p) (baselineGrid_live p)) (terms q) := by
+    have left := crossEntropyTerm_congr (bitLaw_pmf_true q unit)
+      (bitLaw_pmf_true (oneFlipSeedMass p) (oneFlipSeedMass_bounded p))
+      (baselineGrid_live p true (bitGrid_complete true)) (baselineHeavy_live p)
+    have right := crossEntropyTerm_congr (bitLaw_pmf_false q unit)
+      (bitLaw_pmf_false (oneFlipSeedMass p) (oneFlipSeedMass_bounded p))
+      (baselineGrid_live p false (bitGrid_complete false)) (baselineLight_live p)
+    unfold Distro.crossEntropy
+    change ExactLog.Equiv (ExactLog.add _ (ExactLog.add _ ExactLog.zero)) (terms q)
+    rw [ExactLog.add_zero]
+    exact ExactLog.add_congr left right
+  let cross := seed.crossEntropy base bitGrid (witness p).support (baselineSupport p) (baselineGrid_live p)
+  let H := binaryEntropy (oneFlipSeedMass p)
+  let K := seed.relativeEntropy base bitGrid (witness p).support (baselineSupport p) (baselineGrid_live p)
+  let hx := ExactLog.scaleRatio (oneFlipSeedMass p) sx
+  let hy := ExactLog.scaleRatio (otherMass (oneFlipSeedMass p)) sy
+  let kx := ExactLog.scaleRatio (seedMass p) sx
+  let ky := ExactLog.scaleRatio (otherMass (seedMass p)) sy
+  let tx := ExactLog.scaleRatio tr sx
+  let ty := ExactLog.scaleRatio tr sy
+  have xBalance : ExactLog.Equiv (ExactLog.add hx tx) kx :=
+    ExactLog.equiv_trans (ExactLog.equiv_symm (ExactLog.scaleRatio_add_weight _ _ _))
+      (ExactLog.scaleRatio_weight_congr (seed_mass_shift p) sx)
+  have yBalance : ExactLog.Equiv (ExactLog.add ky ty) hy :=
+    ExactLog.equiv_trans (ExactLog.equiv_symm (ExactLog.scaleRatio_add_weight _ _ _))
+      (ExactLog.scaleRatio_weight_congr (light_mass_shift p) sy)
+  have self : ExactLog.Equiv H (ExactLog.add hx hy) :=
+    ExactLog.equiv_trans
+      (ExactLog.equiv_symm (ExactLog.equiv_trans (base.crossEntropy_self bitGrid (baselineSupport p) (baselineGrid_live p))
+        (bitLaw_entropy (oneFlipSeedMass p) (oneFlipSeedMass_bounded p))))
+      (read (oneFlipSeedMass p) (oneFlipSeedMass_bounded p))
+  have crossEq : ExactLog.Equiv cross (ExactLog.add kx ky) := read (seedMass p) (seedMass_bounded p)
+  have rearrange : ExactLog.Equiv (ExactLog.add cross ty) (ExactLog.add H tx) := by
+    refine ExactLog.equiv_trans (ExactLog.add_congr crossEq (ExactLog.equiv_refl _)) ?_
+    rw [ExactLog.add_assoc]
+    refine ExactLog.equiv_trans (ExactLog.add_congr (ExactLog.equiv_symm xBalance) yBalance) ?_
+    have swap : ExactLog.Equiv (ExactLog.add (ExactLog.add hx tx) hy) (ExactLog.add (ExactLog.add hx hy) tx) := by
+      rw [ExactLog.add_assoc,ExactLog.add_assoc]
+      exact ExactLog.add_congr (ExactLog.equiv_refl _) (ExactLog.add_comm _ _)
+    exact ExactLog.equiv_trans swap (ExactLog.add_congr (ExactLog.equiv_symm self) (ExactLog.equiv_refl _))
+  have gain : ExactLog.Equiv (ExactLog.add cross (ExactLog.scaleRatio tr (baselineLogOdds p))) H := by
+    have spread : ExactLog.Equiv (ExactLog.scaleRatio tr (baselineLogOdds p)) (ExactLog.sub ty tx) := by
+      exact ExactLog.equiv_trans (ExactLog.scaleRatio_add_value tr sy (ExactLog.neg sx))
+        (by rw [ExactLog.scaleRatio_neg]; exact ExactLog.equiv_refl _)
+    refine ExactLog.equiv_trans (ExactLog.add_congr (ExactLog.equiv_refl _) spread) ?_
+    change ExactLog.Equiv (ExactLog.add cross (ExactLog.add ty (ExactLog.neg tx))) H
+    rw [← ExactLog.add_assoc]
+    refine ExactLog.equiv_trans (ExactLog.add_congr rearrange (ExactLog.equiv_refl _)) ?_
+    rw [ExactLog.add_assoc]
+    exact ExactLog.equiv_trans (ExactLog.add_congr (ExactLog.equiv_refl _) (ExactLog.add_neg _))
+      (by rw [ExactLog.add_zero]; exact ExactLog.equiv_refl _)
+  have KL : ExactLog.Equiv (ExactLog.add (witness p).cost K) cross :=
+    ExactLog.equiv_trans (ExactLog.add_congr (ExactLog.equiv_refl _)
+      (seed.relativeEntropy_cross_sub base bitGrid (witness p).support (baselineSupport p) (baselineGrid_live p)))
+      (ExactLog.add_sub_cancel _ _)
+  apply ExactLog.sub_eq_of_add
+  refine ExactLog.equiv_trans (ExactLog.equiv_symm gain) ?_
+  refine ExactLog.equiv_trans (ExactLog.add_congr (ExactLog.equiv_symm KL) (ExactLog.equiv_refl _)) ?_
+  rw [ExactLog.add_assoc]
+  exact ExactLog.add_congr (ExactLog.equiv_refl _) (ExactLog.add_comm _ _)
+
 private theorem seed_cap_exact :
     QProb.Equiv (twoBitGeometryCap (acceptedCell p p.heavy) (rejectedMass p) (acceptedCell_live p)) (seedMass p) := by
   let L := counts p p.heavy
@@ -402,69 +525,135 @@ private theorem code_slice_accept : code.accept = sliceEvent 2 weightOne := by
   apply Bool.eq_iff_iff.mpr
   exact (code.accepts_iff w).trans (mem_sliceGrid w weightOne)
 
-private theorem target_cell {Z : Type u} [DecidableEq Z] (model : Protocol Z 2)
-    (fit : Code.TargetFeasible code model (target p) (acceptedRate p))
-    (rate : QProb.Equiv (model.proposal.probVal code.accept) (acceptedRate p)) (branch : Bool) :
+private def targetFraction (branch : Bool) : QProb :=
+  ⟨if branch then p.heavy else p.light,p.heavy+p.light,Nat.add_pos_right _ p.lightPositive⟩
+
+private theorem target_law (branch : Bool) :
+    QProb.Equiv ((target p).pmf (word branch)) (targetFraction p branch) := by
+  cases branch
+  · exact target_pair p true false
+  · exact target_pair p false true
+
+private theorem actual_cell {Z : Type u} [DecidableEq Z] (model : Protocol Z 2)
+    (fit : Code.TargetFeasible code model (target p) (acceptedRate p)) (branch : Bool) :
     QProb.Equiv (model.proposal.probVal (singletonEvent (word branch)))
+      (QProb.mul (model.proposal.probVal code.accept) (targetFraction p branch)) :=
+  QProb.equiv_trans (fit.accepted_pmf code model (word branch) ((code.accepts_iff _).mp (accepted_word branch)))
+    (QProb.mul_congr (QProb.equiv_refl _) (target_law p branch))
+
+private theorem promise_cell (branch : Bool) :
+    QProb.Equiv (QProb.mul (acceptedRate p) (targetFraction p branch))
       (acceptedCell p (if branch then p.heavy else p.light)) := by
-  have listed := (code.accepts_iff _).mp (accepted_word branch)
-  let expected : QProb := ⟨if branch then p.heavy else p.light,p.heavy+p.light,
-    Nat.add_pos_right _ p.lightPositive⟩
-  have pmf : QProb.Equiv ((target p).pmf (word branch)) expected := by
-    cases branch
-    · exact target_pair p true false
-    · exact target_pair p false true
-  refine QProb.equiv_trans (fit.accepted_pmf code model (word branch) listed)
-    (QProb.equiv_trans (QProb.mul_congr rate pmf) ?_)
   have countsTotal : counts p p.heavy + counts p p.light =
       (p.heavy+p.light)*(p.flipDen*p.flipDen) := (Nat.add_mul _ _ _).symm
-  change (counts p p.heavy+counts p p.light)*expected.num*total p =
+  change (counts p p.heavy+counts p p.light)*(targetFraction p branch).num*total p =
     counts p (if branch then p.heavy else p.light)*(total p*(p.heavy+p.light))
   rw [countsTotal]
   change ((p.heavy+p.light)*(p.flipDen*p.flipDen))*(if branch then p.heavy else p.light)*total p =
     ((if branch then p.heavy else p.light)*(p.flipDen*p.flipDen))*(total p*(p.heavy+p.light))
   ac_rfl
 
-private theorem target_reject {Z : Type u} [DecidableEq Z] (model : Protocol Z 2)
-    (rate : QProb.Equiv (model.proposal.probVal code.accept) (acceptedRate p)) :
-    QProb.Equiv (model.proposal.probVal (complement (sliceEvent 2 weightOne))) (rejectedMass p) := by
-  have coverage := (eventMass_add_complement model.proposal.atoms code.accept).trans model.proposal.total_mass
-  let a := eventMass model.proposal.atoms code.accept
-  let m := eventMass model.proposal.atoms (complement code.accept)
-  let d := model.proposal.den
-  have split : a+m = d := coverage
-  have totalSplit : counts p p.heavy+counts p p.light+2*rejectCount p = total p := rfl
-  change a*total p = (counts p p.heavy+counts p p.light)*d at rate
-  have left := congrArg (· * total p) split
-  have right := congrArg (· * d) totalSplit
-  change (a+m)*total p = d*total p at left
-  change (counts p p.heavy+counts p p.light+2*rejectCount p)*d = total p*d at right
-  rw [Nat.add_mul,rate] at left
-  rw [Nat.add_mul,Nat.mul_comm (total p) d] at right
-  have result := Nat.add_left_cancel (left.trans right.symm)
-  rw [← code_slice_accept]
-  exact result
+private theorem promise_rejection : QProb.Equiv (otherMass (acceptedRate p)) (rejectedMass p) := by
+  let A := counts p p.heavy+counts p p.light
+  let R := 2*rejectCount p
+  change ((A+R)-A)*(A+R) = R*(A+R)
+  rw [Nat.add_sub_cancel_left]
 
-/-- At the witness's actual acceptance, every exact-target protocol
-costs at least as much seed entropy. The determinant-zero cap applies
-to each original seed label, including labels outside the witness's
-two-point alphabet. The binary witness attains the cap. -/
-theorem witness_sharp_at_rate {Z : Type u} [DecidableEq Z] (model : Protocol Z 2)
-    (fit : Code.TargetFeasible code model (target p) (acceptedRate p))
-    (rate : QProb.Equiv (model.proposal.probVal code.accept) (acceptedRate p)) :
+private theorem actual_rejection {Z : Type u} [DecidableEq Z] (model : Protocol Z 2) :
+    QProb.Equiv (model.proposal.probVal (complement (sliceEvent 2 weightOne)))
+      (otherMass (model.proposal.probVal code.accept)) := by
+  rw [← code_slice_accept]
+  let a := model.proposal.probVal code.accept
+  let r := model.proposal.probVal (complement code.accept)
+  have split : a.num+r.num = a.den :=
+    (eventMass_add_complement model.proposal.atoms code.accept).trans model.proposal.total_mass
+  change r.num*a.den = (a.den-a.num)*a.den
+  rw [show a.den-a.num = r.num by omega]
+
+/-- At fixed target, the sum of accepted heavy mass and rejection is
+exactly the complement of the accepted light mass. -/
+private theorem affine_cap (rate : QProb) (unit : QProb.LE rate QProb.one) :
+    QProb.Equiv
+      (QProb.add (QProb.mul rate (targetFraction p true)) (otherMass rate))
+      (otherMass (QProb.mul rate (targetFraction p false))) := by
+  let B := rate.num*p.heavy
+  let C := rate.num*p.light
+  let E := rate.den-rate.num
+  let T := p.heavy+p.light
+  have sum : B+C+E*T = rate.den*T := by
+    change rate.num*p.heavy+rate.num*p.light+E*T = rate.den*T
+    rw [← Nat.mul_add]
+    change rate.num*T+E*T = rate.den*T
+    rw [← Nat.add_mul,Nat.add_comm rate.num E,Nat.sub_add_cancel (num_le_den unit)]
+  have split : (rate.den*T)-C = B+E*T := by omega
+  change (B*rate.den+E*(rate.den*T))*(rate.den*T) = ((rate.den*T)-C)*((rate.den*T)*rate.den)
+  rw [split]
+  simp only [Nat.add_mul]
+  ac_rfl
+
+private theorem cap_antitone (first second : QProb) (ordered : QProb.LE first second)
+    (bounded : QProb.LE second QProb.one)
+    (firstLive : 0 < (QProb.mul first (targetFraction p true)).num)
+    (secondLive : 0 < (QProb.mul second (targetFraction p true)).num) :
+    QProb.LE (twoBitGeometryCap (QProb.mul second (targetFraction p true)) (otherMass second) secondLive)
+      (twoBitGeometryCap (QProb.mul first (targetFraction p true)) (otherMass first) firstLive) := by
+  let light := targetFraction p false
+  let h₁ := QProb.mul first (targetFraction p true)
+  let h₂ := QProb.mul second (targetFraction p true)
+  let r₁ := otherMass first
+  let r₂ := otherMass second
+  have firstUnit := QProb.le_trans ordered bounded
+  have lightUnit : QProb.LE light QProb.one := by
+    change p.light*1 ≤ 1*(p.heavy+p.light)
+    simp only [Nat.one_mul,Nat.mul_one]
+    exact Nat.le_add_left _ _
+  have floor (rate : QProb) (bound : QProb.LE rate QProb.one) : QProb.LE (QProb.mul rate light) QProb.one :=
+    QProb.le_congr (QProb.equiv_refl _) (QProb.mul_one _) (QProb.mul_le_mul bound lightUnit)
+  have affine := QProb.le_congr (QProb.equiv_symm (affine_cap p second bounded))
+    (QProb.equiv_symm (affine_cap p first firstUnit))
+    (otherMass_antitone (QProb.mul_le_mul ordered (QProb.le_refl light)) (floor first firstUnit) (floor second bounded))
+  have transfer := twoBitGeometryTransfer_mono h₁ h₂ r₁ r₂ firstLive secondLive
+    (QProb.mul_le_mul ordered (QProb.le_refl _)) (otherMass_antitone ordered firstUnit bounded)
+  exact QProb.le_congr (QProb.equiv_symm (twoBitGeometryCap_expands h₂ r₂ secondLive))
+    (QProb.equiv_symm (twoBitGeometryCap_expands h₁ r₁ firstLive)) (QProb.add_le_add affine transfer)
+
+/-- Sharpness also holds at an at-least promise. For the same target,
+higher actual acceptance decreases both the complement of its light
+cell and the maximum squared-rejection transfer. -/
+theorem witness_sharp {Z : Type u} [DecidableEq Z] (model : Protocol Z 2)
+    (fit : Code.TargetFeasible code model (target p) (acceptedRate p)) :
     ExactLog.LE (witness p).cost model.cost := by
-  have high := target_cell p model fit rate true
-  have low := target_cell p model fit rate false
-  have compared : QProb.LE (acceptedCell p p.light) (acceptedCell p p.heavy) :=
-    QProb.le_of_same_den rfl (Nat.mul_le_mul_right _ p.ordered)
-  have heaviest := QProb.le_congr (QProb.equiv_symm low) (QProb.equiv_symm high) compared
-  have supported := (QProb.equiv_num_pos_iff high).mpr (acceptedCell_live p)
-  have rejection := target_reject p model rate
-  have exactCap := QProb.equiv_trans
-    (twoBitGeometryCap_congr high rejection supported (acceptedCell_live p)) (seed_cap_exact p)
-  have cap (z : Z) (inside : z ∈ model.grid.cells) : QProb.LE (model.seed.pmf z) (seedMass p) :=
-    QProb.le_congr (QProb.equiv_refl _) exactCap (model.twoBit_nonuniform_seed_cap heaviest supported z inside)
+  let a := model.proposal.probVal code.accept
+  let b := acceptedRate p
+  have unit := model.proposal.probVal_le_one code.accept
+  have qOrder : QProb.LE (targetFraction p false) (targetFraction p true) :=
+    QProb.le_of_same_den rfl p.ordered
+  have high := actual_cell p model fit true
+  have low := actual_cell p model fit false
+  have heavier := QProb.le_congr (QProb.equiv_symm low) (QProb.equiv_symm high)
+    (QProb.mul_le_mul (QProb.le_refl a) qOrder)
+  have targetLive : 0 < p.heavy := Nat.lt_of_lt_of_le p.lightPositive p.ordered
+  have aLive : 0 < (QProb.mul a (targetFraction p true)).num := Nat.mul_pos fit.supported targetLive
+  have bLive : 0 < (QProb.mul b (targetFraction p true)).num := Nat.mul_pos (rate_positive p) targetLive
+  have highLive := (QProb.equiv_num_pos_iff high).mpr aLive
+  have bHeavy := promise_cell p true
+  have actualCap := twoBitGeometryCap_congr high (actual_rejection model) highLive aLive
+  have promiseCap := twoBitGeometryCap_congr bHeavy (promise_rejection p)
+    bLive (acceptedCell_live p)
+  have monotone := cap_antitone p b a fit.rate unit bLive aLive
+  have cap (z : Z) (listed : z ∈ model.grid.cells) : QProb.LE (model.seed.pmf z) (seedMass p) := by
+    have raw := model.twoBit_nonuniform_seed_cap heavier highLive z listed
+    have better := QProb.le_trans (QProb.le_congr (QProb.equiv_refl _) actualCap raw) monotone
+    exact QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_trans promiseCap (seed_cap_exact p)) better
   exact (ExactLog.le_congr (ExactLog.equiv_symm (bitLaw_entropy (seedMass p) (seedMass_bounded p)))
     (ExactLog.equiv_refl _)).mp (model.binaryEntropy_cap_le_cost (seedMass p) (seedMass_bounded p) cap)
+
+/-- Compatibility form of the optimality statement at the achieved
+rate. The same lower bound already holds throughout the at-least class. -/
+theorem witness_sharp_at_rate {Z : Type u} [DecidableEq Z] (model : Protocol Z 2)
+    (fit : Code.TargetFeasible code model (target p) (acceptedRate p))
+    (_rate : QProb.Equiv (model.proposal.probVal code.accept) (acceptedRate p)) :
+    ExactLog.LE (witness p).cost model.cost :=
+  witness_sharp p model fit
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.NonuniformTwoBit

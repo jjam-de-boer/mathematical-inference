@@ -312,4 +312,25 @@ theorem modal_transfer_event_bounds {Z : Type u} [DecidableEq Z] (model : Protoc
   rw [List.map_map] at factor
   exact QProb.equiv_trans eventSum (QProb.equiv_trans entries (QProb.equiv_symm factor))
 
+/-- Substitute the actual normalized odds in the modal transfer estimate.
+A positive total is the only support condition required for normalization.
+A coordinate with zero odds continues to contribute a zero factor. -/
+theorem modal_transfer_of_actual_odds {Z : Type u} [DecidableEq Z] (model : Protocol Z n) (z : Z)
+    (code : Code n) (d : Nat) (centerIn : model.modalWord z ∈ code.grid.cells)
+    (positive : 0 < d) (separated : SeparatedAt code d)
+    (nonzero : 0 < (oddsTotal (model.flipOdds z)).num)
+    (small : QProb.LE (oddsTotal (model.flipOdds z)) QProb.one) :
+    let center := model.modalWord z
+    let record := model.component z
+    let peakMass := record.probVal (FiniteProbRecord.singletonEvent center)
+    let scale := oddsTotal (model.flipOdds z)
+    let weights := normalizeOdds (model.flipOdds z) nonzero
+    let leading := QProb.mul (oddsPower scale d) (objective (hyperedges code center d) weights)
+    let farCount := (code.grid.cells.filter (fun word => decide (d < distance center word))).length
+    QProb.LE (QProb.mul peakMass leading) (record.probVal (transferEvent code center)) ∧
+      QProb.LE (record.probVal (transferEvent code center))
+        (QProb.mul peakMass (QProb.add leading (QProb.scale farCount (oddsPower scale (d+1))))) :=
+  modal_transfer_event_bounds model z code d centerIn positive separated _ _ small
+    (normalizeOdds_recovers (model.flipOdds z) nonzero)
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Distance
