@@ -124,38 +124,25 @@ theorem modal_cell_bounds {threshold : QProb} (fit : code.Feasible model thresho
     QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_trans (regroup _ _ _)
       (QProb.add_congr (QProb.equiv_symm modalMass) (QProb.equiv_refl _))) backward⟩
 
-/-- The probability of an accepted transfer is bounded by the mass of
-uncontrolled seed labels, plus `n² cap` times total rejection. On each
-controlled label the modal word is accepted and conditional rejection
-is at most `cap`. Both terms are on the unconditional proposal scale. -/
-theorem transfer_le_of_controlled (controlled : Z → Bool) (cap : QProb)
+/-- Lift an unconditional-in-component transfer bound to the entire
+proposal. Exceptional seed labels are charged by their total seed
+mass, and every controlled label is charged by its own rejected mass
+times a common factor. Duplicate tickets are already aggregated. -/
+theorem transfer_le_of_component_bound (controlled : Z → Bool) (factor : QProb)
     (sound : ∀ z ∈ model.grid.cells, controlled z = true →
-      code.accept (model.modalWord z) = true ∧
-      QProb.LE ((model.component z).probVal (complement code.accept)) cap) :
+      QProb.LE ((model.component z).probVal
+        (fun w => code.accept w && decide (w ≠ code.modal model z)))
+        (QProb.mul factor ((model.component z).probVal (complement code.accept)))) :
     QProb.LE (code.transfer model)
       (QProb.add (model.seed.record.probVal (fun z => !controlled z))
-        (QProb.mul (QProb.scale (n*n) cap) (code.rejection model))) := by
+        (QProb.mul factor (code.rejection model))) := by
   let shift : Event (Z × Word n) := fun pair =>
     code.accept pair.2 && decide (pair.2 ≠ code.modal model pair.1)
   let bad : Event Z := fun z => !controlled z
   let Reject := fun z => (model.component z).probVal (complement code.accept)
   let weight := model.seed.pmf
   let dropped := fun z => if bad z then weight z else QProb.zero
-  let factor := QProb.scale (n*n) cap
   let retained := fun z => QProb.mul factor (QProb.mul (weight z) (Reject z))
-  have capStep (z : Z) (bound : QProb.LE (Reject z) cap) :
-      QProb.LE (QProb.mul (weight z) (QProb.scale (n*n) (QProb.mul (Reject z) (Reject z)))) (retained z) := by
-    have multiplied := QProb.mul_le_mul (QProb.le_refl (weight z))
-      (QProb.mul_le_mul (QProb.le_refl (Reject z)) bound)
-    have expanded (p : QProb) : QProb.Equiv (QProb.scale (n*n) (QProb.mul (weight z) (QProb.mul (Reject z) p)))
-        (QProb.mul (weight z) (QProb.scale (n*n) (QProb.mul (Reject z) p))) := by
-      simp only [QProb.Equiv, QProb.scale, QProb.mul]
-      ac_rfl
-    have above : QProb.Equiv
-        (QProb.scale (n*n) (QProb.mul (weight z) (QProb.mul (Reject z) cap))) (retained z) := by
-      simp only [QProb.Equiv, QProb.scale, QProb.mul, retained, factor]
-      ac_rfl
-    exact QProb.le_congr (expanded (Reject z)) above (QProb.scale_le_scale (n*n) multiplied)
   have leading (z : Z) (listed : z ∈ model.grid.cells) :
       QProb.LE (QProb.mul (weight z) ((model.component z).probVal (fun w => shift (z,w))))
         (QProb.add (dropped z) (retained z)) := by
@@ -165,17 +152,14 @@ theorem transfer_le_of_controlled (controlled : Z → Bool) (cap : QProb)
       have mass := QProb.le_congr (QProb.equiv_refl _) (QProb.mul_one _)
         (QProb.mul_le_mul (QProb.le_refl (weight z)) ((model.component z).probVal_le_one (fun w => shift (z,w))))
       exact QProb.le_trans mass (QProb.le_add_left _ _)
-    · have accepted := (sound z listed decision).1
-      have modal : code.modal model z = model.modalWord z := by
-        simp only [modal, Protocol.acceptedMode, accepted, if_true]
-      have estimate := model.modal_transfer_bound z code.accept code.flip_rejected accepted
-      have localOrdering : QProb.LE ((model.component z).probVal (fun w => shift (z,w)))
-          (QProb.scale (n*n) (QProb.mul (Reject z) (Reject z))) := by
-        simpa only [shift, modal] using estimate
-      have h : dropped z = QProb.zero := by simp only [dropped, bad, decision, Bool.not_true, Bool.false_eq_true, if_false]
+    · have h : dropped z = QProb.zero := by simp only [dropped,bad,decision,Bool.not_true,Bool.false_eq_true,if_false]
       rw [h]
-      exact QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm (QProb.equiv_trans (QProb.add_comm _ _) (QProb.add_zero _)))
-        (QProb.le_trans (QProb.mul_le_mul (QProb.le_refl _) localOrdering) (capStep z (sound z listed decision).2))
+      have moved : QProb.Equiv (QProb.mul (weight z) (QProb.mul factor (Reject z))) (retained z) := by
+        simp only [QProb.Equiv,QProb.mul,retained]
+        ac_rfl
+      exact QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_trans moved
+        (QProb.equiv_symm (QProb.equiv_trans (QProb.add_comm _ _) (QProb.add_zero _))))
+        (QProb.mul_le_mul (QProb.le_refl _) (sound z listed decision))
   have discardTotal : QProb.Equiv (QProb.listSum (model.grid.cells.map dropped)) (model.seed.record.probVal bad) := by
     refine QProb.equiv_trans (QProb.listSum_map_congr model.grid.cells dropped
       (fun z => QProb.mul (weight z) ((model.component z).probVal (fun _ => bad z))) (fun z => ?_)) ?_
@@ -197,6 +181,32 @@ theorem transfer_le_of_controlled (controlled : Z → Bool) (cap : QProb)
   exact QProb.le_congr (QProb.equiv_symm (model.tagged_event shift))
     (QProb.equiv_trans (QProb.listSum_map_add _ _ _) (QProb.add_congr discardTotal transferTotal))
     (QProb.listSum_map_mono model.grid.cells _ _ leading)
+
+/-- The probability of an accepted transfer is bounded by the mass of
+uncontrolled seed labels, plus `n² cap` times total rejection. On each
+controlled label the modal word is accepted and conditional rejection
+is at most `cap`. Both terms are on the unconditional proposal scale. -/
+theorem transfer_le_of_controlled (controlled : Z → Bool) (cap : QProb)
+    (sound : ∀ z ∈ model.grid.cells, controlled z = true →
+      code.accept (model.modalWord z) = true ∧
+      QProb.LE ((model.component z).probVal (complement code.accept)) cap) :
+    QProb.LE (code.transfer model)
+      (QProb.add (model.seed.record.probVal (fun z => !controlled z))
+        (QProb.mul (QProb.scale (n*n) cap) (code.rejection model))) := by
+  apply code.transfer_le_of_component_bound model controlled (QProb.scale (n*n) cap)
+  intro z listed controlledAt
+  obtain ⟨accepted,bounded⟩ := sound z listed controlledAt
+  let r := (model.component z).probVal (complement code.accept)
+  have modal : code.modal model z = model.modalWord z := by
+    simp only [modal,Protocol.acceptedMode,accepted,if_true]
+  rw [modal]
+  refine QProb.le_trans (model.modal_transfer_bound z code.accept code.flip_rejected accepted) ?_
+  have rearrange : QProb.Equiv (QProb.scale (n*n) (QProb.mul r cap))
+      (QProb.mul (QProb.scale (n*n) cap) r) := by
+    simp only [QProb.Equiv,QProb.scale,QProb.mul]
+    ac_rfl
+  exact QProb.le_congr (QProb.equiv_refl _) rearrange
+    (QProb.scale_le_scale (n*n) (QProb.mul_le_mul (QProb.le_refl r) bounded))
 
 /-- The rejected mass of a particular seed cannot exceed all rejected
 mass. A positive lower bound on that label's weight therefore yields an

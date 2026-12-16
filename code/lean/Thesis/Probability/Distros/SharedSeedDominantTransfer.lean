@@ -70,6 +70,39 @@ theorem le_cancel_common {a b c : QProb} (h : QProb.LE (QProb.add a c) (QProb.ad
   rw [QProb.toSignedRatio_add, QProb.toSignedRatio_add] at signed
   exact (SignedRatio.toSignedRatio_le_iff _ _).mp ((SignedRatio.add_le_add_right_iff _ _ _).mp signed)
 
+/-- The selected dominant seed of any covered modal cell weighs at
+least the declared floor. Consequently its actual product component
+has an accepted raw mode and a conditional rejection bound. -/
+theorem dominant_component_control (floor : QProb) (positive : 0 < floor.num)
+    (room : ∀ word ∈ code.grid.cells,
+      QProb.LE (QProb.add floor (code.outsideMass model)) (code.modalMass model word))
+    (small : QProb.LT (QProb.scale (n + 1) (QProb.div (code.rejection model) floor positive)) QProb.one)
+    (z : Z) (listed : z ∈ model.grid.cells)
+    (retained : complement (model.seed.nondominant (code.modal model) model.grid) z = true) :
+    code.accept (model.modalWord z) = true ∧
+      QProb.LE ((model.component z).probVal (complement code.accept))
+        (QProb.div (code.rejection model) floor positive) := by
+  let value := code.modal model z
+  let lost := model.seed.record.probVal (fibreEvent (code.modal model)
+    (model.seed.nondominant (code.modal model) model.grid) value)
+  have picked : model.seed.dominantLabel (code.modal model) model.grid value = some z := by
+    change (!decide (model.seed.dominantLabel (code.modal model) model.grid value ≠ some z)) = true at retained
+    simpa only [Bool.not_eq_true', decide_eq_false_iff_not, Decidable.not_not] using retained
+  have split := model.seed.dominantLabel_mass_split (code.modal model) model.grid value
+  rw [picked] at split
+  have lost_le : QProb.LE lost (code.outsideMass model) :=
+    model.seed.record.probVal_mono _ _ (fun x found => (Bool.and_eq_true_iff.mp found).2)
+  have enough : QProb.LE floor (model.seed.pmf z) :=
+    le_cancel_common (QProb.le_trans (QProb.add_le_add (QProb.le_refl floor) lost_le)
+      (QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm split) (room value (code.modal_in model z))))
+  have reject := code.component_rejection_le model z listed floor positive enough
+  refine ⟨?_, reject⟩
+  cases decision : code.accept (model.modalWord z)
+  · have impossible := QProb.le_trans (model.one_le_reject_of_mode_reject z code.accept code.flip_rejected decision)
+      (QProb.scale_le_scale (n + 1) reject)
+    exact False.elim (Nat.not_lt_of_ge impossible small)
+  · rfl
+
 /-- If every modal cell can pay the mass outside the dominant labels
 and still leave `floor`, then accepted transfers have the indicated
 quadratic bound plus that outside mass. The smallness check prevents
@@ -81,30 +114,7 @@ theorem transfer_le_of_dominant (floor : QProb) (positive : 0 < floor.num)
     QProb.LE (code.transfer model) (QProb.add (code.outsideMass model)
       (QProb.mul (QProb.scale (n*n) (QProb.div (code.rejection model) floor positive)) (code.rejection model))) := by
   let controlled : Event Z := complement (model.seed.nondominant (code.modal model) model.grid)
-  have checks (z : Z) (listed : z ∈ model.grid.cells) (retained : controlled z = true) :
-      code.accept (model.modalWord z) = true ∧
-        QProb.LE ((model.component z).probVal (complement code.accept))
-          (QProb.div (code.rejection model) floor positive) := by
-    let value := code.modal model z
-    let lost := model.seed.record.probVal (fibreEvent (code.modal model)
-      (model.seed.nondominant (code.modal model) model.grid) value)
-    have picked : model.seed.dominantLabel (code.modal model) model.grid value = some z := by
-      change (!decide (model.seed.dominantLabel (code.modal model) model.grid value ≠ some z)) = true at retained
-      simpa only [Bool.not_eq_true', decide_eq_false_iff_not, Decidable.not_not] using retained
-    have split := model.seed.dominantLabel_mass_split (code.modal model) model.grid value
-    rw [picked] at split
-    have lost_le : QProb.LE lost (code.outsideMass model) :=
-      model.seed.record.probVal_mono _ _ (fun x found => (Bool.and_eq_true_iff.mp found).2)
-    have enough : QProb.LE floor (model.seed.pmf z) :=
-      le_cancel_common (QProb.le_trans (QProb.add_le_add (QProb.le_refl floor) lost_le)
-        (QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm split) (room value (code.modal_in model z))))
-    have reject := code.component_rejection_le model z listed floor positive enough
-    refine ⟨?_, reject⟩
-    cases decision : code.accept (model.modalWord z)
-    · have impossible := QProb.le_trans (model.one_le_reject_of_mode_reject z code.accept code.flip_rejected decision)
-        (QProb.scale_le_scale (n + 1) reject)
-      exact False.elim (Nat.not_lt_of_ge impossible small)
-    · rfl
+  have checks := code.dominant_component_control model floor positive room small
   have doubleComplement : (fun z => !controlled z) = model.seed.nondominant (code.modal model) model.grid := by
     funext z
     exact Bool.not_not _

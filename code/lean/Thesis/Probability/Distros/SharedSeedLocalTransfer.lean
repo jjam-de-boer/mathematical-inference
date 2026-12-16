@@ -1,5 +1,6 @@
 import Thesis.Probability.Distros.SharedSeedLagrangianGrid
 import Thesis.Probability.Distros.SharedSeedOddsProduct
+import Thesis.Probability.Distros.SharedSeedDominantTransfer
 
 /-!
 # Local transfer odds at higher distance
@@ -280,6 +281,28 @@ theorem transfer_event_bounds (code : Code n) (center : Word n) (d : Nat)
   exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left scale.num coordinate)
     (Nat.mul_lt_mul_of_pos_right scaleBelow weights.positive)
 
+/-- Sum the actual modal likelihood identity over the measured event.
+The modal word is a positive-probability product cell even when some
+coordinate draws are deterministic. -/
+theorem modal_odds_event {Z : Type u} [DecidableEq Z] (model : Protocol Z n) (z : Z)
+    (event : Event (Word n)) :
+    let center := model.modalWord z
+    let record := model.component z
+    QProb.Equiv (record.probVal event)
+      (QProb.mul (record.probVal (FiniteProbRecord.singletonEvent center))
+        (Code.oddsEventSum center (model.flipOdds z) event)) := by
+  let center := model.modalWord z
+  let record := model.component z
+  let peakMass := record.probVal (FiniteProbRecord.singletonEvent center)
+  let grid := ExchangeableCountEntropy.binaryGrid n
+  let words := grid.cells.filter event
+  have eventSum := record.probVal_equiv_listSum_singletons grid.cells grid.distinct
+    (ExchangeableCountEntropy.binaryGrid_complete n) event
+  have entries := QProb.listSum_map_congr words _ _ (model.mode_likelihood z)
+  have factor := QProb.mul_listSum peakMass (words.map (Code.oddsMonomial center (model.flipOdds z)))
+  rw [List.map_map] at factor
+  exact QProb.equiv_trans eventSum (QProb.equiv_trans entries (QProb.equiv_symm factor))
+
 /-- Any actual live component whose modal word is accepted has the same
 degree-`d` transfer and tail bounds. Repeated seed tickets and zero
 coordinate odds are admissible. The scale and weights describe the
@@ -296,21 +319,10 @@ theorem modal_transfer_event_bounds {Z : Type u} [DecidableEq Z] (model : Protoc
     let farCount := (code.grid.cells.filter (fun word => decide (d < distance center word))).length
     QProb.LE (QProb.mul peakMass leading) (record.probVal (transferEvent code center)) ∧
       QProb.LE (record.probVal (transferEvent code center))
-        (QProb.mul peakMass (QProb.add leading (QProb.scale farCount (oddsPower scale (d+1))))) := by
-  let center := model.modalWord z
-  let record := model.component z
-  let peakMass := record.probVal (FiniteProbRecord.singletonEvent center)
-  let event := transferEvent code center
-  let grid := ExchangeableCountEntropy.binaryGrid n
-  let words := grid.cells.filter event
-  refine transfer_bounds_of_likelihood code center d centerIn positive separated weights scale small
-    record (model.flipOdds z) normalization ?_
-  have eventSum := record.probVal_equiv_listSum_singletons grid.cells grid.distinct
-    (ExchangeableCountEntropy.binaryGrid_complete n) event
-  have entries := QProb.listSum_map_congr words _ _ (model.mode_likelihood z)
-  have factor := QProb.mul_listSum peakMass (words.map (Code.oddsMonomial center (model.flipOdds z)))
-  rw [List.map_map] at factor
-  exact QProb.equiv_trans eventSum (QProb.equiv_trans entries (QProb.equiv_symm factor))
+        (QProb.mul peakMass (QProb.add leading (QProb.scale farCount (oddsPower scale (d+1))))) :=
+  transfer_bounds_of_likelihood code (model.modalWord z) d centerIn positive separated weights scale small
+    (model.component z) (model.flipOdds z) normalization (modal_odds_event model z _)
+
 
 /-- Substitute the actual normalized odds in the modal transfer estimate.
 A positive total is the only support condition required for normalization.
@@ -332,5 +344,165 @@ theorem modal_transfer_of_actual_odds {Z : Type u} [DecidableEq Z] (model : Prot
         (QProb.mul peakMass (QProb.add leading (QProb.scale farCount (oddsPower scale (d+1))))) :=
   modal_transfer_event_bounds model z code d centerIn positive separated _ _ small
     (normalizeOdds_recovers (model.flipOdds z) nonzero)
+
+private theorem oddsPower_mono {a b : QProb} (order : QProb.LE a b) :
+    ∀ k, QProb.LE (oddsPower a k) (oddsPower b k)
+  | 0 => QProb.le_refl _
+  | k+1 => QProb.mul_le_mul order (oddsPower_mono order k)
+
+private theorem monomial_tally (words : List A) (value : QProb) :
+    QProb.Equiv (QProb.listSum (words.map (fun _ => value))) (QProb.scale words.length value) := by
+  induction words with
+  | nil => simp only [List.map_nil,List.length_nil,QProb.Equiv,QProb.zero,QProb.scale,QProb.listSum,Nat.zero_mul]
+  | cons word rest ih =>
+    simp only [List.map_cons,List.length_cons,QProb.listSum]
+    exact QProb.equiv_trans (QProb.add_congr (QProb.equiv_refl _) ih) (by
+      simp only [QProb.Equiv,QProb.add,QProb.scale,Nat.add_mul,Nat.one_mul]
+      ac_rfl)
+
+/-- A degree-`k+1` code has no transfer between accepted cells before
+that many flips. On an accepted modal component whose total odds are
+at most `cap ≤ 1`, its off-diagonal accepted mass is at most
+`N · cap^k` times its rejected mass. One factor of the total odds is
+charged to the single-flip rejection event. This bound includes zero
+total odds and so requires no conditional normalization. -/
+theorem modal_transfer_le_scaled_reject {Z : Type u} [DecidableEq Z] (model : Protocol Z n) (z : Z)
+    (code : Code n) (k : Nat) (centerIn : model.modalWord z ∈ code.grid.cells)
+    (separated : SeparatedAt code (k+1)) (cap : QProb) (unit : QProb.LE cap QProb.one)
+    (oddsCap : QProb.LE (oddsTotal (model.flipOdds z)) cap) :
+    QProb.LE ((model.component z).probVal (transferEvent code (model.modalWord z)))
+      (QProb.mul (QProb.scale code.grid.cells.length (oddsPower cap k))
+        ((model.component z).probVal (complement code.accept))) := by
+  let center := model.modalWord z
+  let odds := model.flipOdds z
+  let total := oddsTotal odds
+  let record := model.component z
+  let peak := record.probVal (FiniteProbRecord.singletonEvent center)
+  let accepted := transferEvent code center
+  let reached := code.grid.cells.filter (fun word => decide (word ≠ center))
+  let words := (ExchangeableCountEntropy.binaryGrid n).cells.filter accepted
+  let mon := Code.oddsMonomial center odds
+  have reorder : reached.Perm words := by
+    apply ConstructivePermutation.perm_of_nodup_mem_iff _ _ (List.Pairwise.filter _ code.grid.distinct)
+      (List.Pairwise.filter _ (ExchangeableCountEntropy.binaryGrid n).distinct)
+    intro w
+    simp only [accepted,List.mem_filter,transferEvent,Bool.and_eq_true,decide_eq_true_eq,
+      ExchangeableCountEntropy.binaryGrid_complete,true_and,code.accepts_iff]
+  have coordinate (i : Fin n) : QProb.LE (odds i) total :=
+    QProb.le_listSum_of_mem _ (List.mem_map_of_mem (List.mem_finRange i))
+  have each (w : Word n) (listed : w ∈ reached) : QProb.LE (mon w) (oddsPower total (k+1)) := by
+    obtain ⟨there,away⟩ := List.mem_filter.mp listed
+    have length := separated center centerIn w there (Ne.symm (of_decide_eq_true away))
+    exact QProb.le_congr (QProb.equiv_symm (oddsMonomial_support center w odds)) (QProb.equiv_refl _)
+      (oddsOn_le_power odds total (QProb.le_trans oddsCap unit) coordinate (k+1) _ length)
+  have count := List.length_filter_le (l := code.grid.cells) (p := fun word => decide (word ≠ center))
+  have scaleBound : QProb.LE (QProb.scale reached.length (oddsPower total (k+1)))
+      (QProb.scale code.grid.cells.length (oddsPower total (k+1))) :=
+    QProb.le_of_same_den rfl (Nat.mul_le_mul_right _ count)
+  have sum := QProb.listSum_map_mono reached mon (fun _ => oddsPower total (k+1)) each
+  have monBound : QProb.LE (Code.oddsEventSum center odds accepted)
+      (QProb.scale code.grid.cells.length (oddsPower total (k+1))) :=
+    QProb.le_trans (QProb.le_congr (QProb.listSum_perm (reorder.map mon)) (monomial_tally _ _) sum) scaleBound
+  have rejection := model.singleFlip_sum_le_rejection z code.accept code.flip_rejected
+    ((code.accepts_iff center).mpr centerIn)
+  have ordered := QProb.mul_le_mul (QProb.scale_le_scale code.grid.cells.length (oddsPower_mono oddsCap k)) rejection
+  have identity : QProb.Equiv (QProb.mul peak (QProb.scale code.grid.cells.length (oddsPower total (k+1))))
+      (QProb.mul (QProb.scale code.grid.cells.length (oddsPower total k)) (QProb.mul peak total)) := by
+    simp only [oddsPower,QProb.Equiv,QProb.mul,QProb.scale]
+    ac_rfl
+  exact QProb.le_trans
+    (QProb.le_congr (QProb.equiv_symm (modal_odds_event model z accepted)) identity
+      (QProb.mul_le_mul (QProb.le_refl _) monBound)) ordered
+
+/-- Small conditional rejection bounds the flip odds of an accepted
+modal word. Its modal probability is at least one half because the
+union of coordinate errors has mass at most `n · cap`. -/
+theorem modal_odds_le_twice_rejection {Z : Type u} [DecidableEq Z] (model : Protocol Z n) (z : Z)
+    (code : Code n) (accepted : code.accept (model.modalWord z) = true)
+    (cap : QProb) (small : QProb.LE (QProb.scale n cap) half)
+    (inside : QProb.LE ((model.component z).probVal (complement code.accept)) cap) :
+    QProb.LE (oddsTotal (model.flipOdds z)) (QProb.scale 2 ((model.component z).probVal (complement code.accept))) := by
+  let R := model.component z
+  let center := model.modalWord z
+  let reject := R.probVal (complement code.accept)
+  let peak := R.probVal (FiniteProbRecord.singletonEvent center)
+  let miss := R.probVal (fun word => decide (word ≠ center))
+  have splitEvents : complement (FiniteProbRecord.singletonEvent center) = (fun word => decide (word ≠ center)) := by
+    funext w
+    by_cases same : w = center
+    · have notApart : ¬ (w ≠ center) := fun apart => apart same
+      simp only [complement,FiniteProbRecord.singletonEvent,decide_eq_true same,Bool.not_true,decide_eq_false notApart]
+    · simp only [complement,FiniteProbRecord.singletonEvent,decide_eq_false same,Bool.not_false,decide_eq_true same]
+  have sum : peak.num+miss.num = R.den := by
+    have partition := (FiniteProbRecord.eventMass_add_complement R.atoms
+      (FiniteProbRecord.singletonEvent center)).trans R.total_mass
+    change FiniteProbRecord.eventMass R.atoms (FiniteProbRecord.singletonEvent center) +
+      FiniteProbRecord.eventMass R.atoms (complement (FiniteProbRecord.singletonEvent center)) = R.den at partition
+    rw [splitEvents] at partition
+    exact partition
+  have missBound : QProb.LE miss half :=
+    QProb.le_trans (model.modalWord_error_le z code.accept code.flip_rejected)
+      (QProb.le_trans (QProb.scale_le_scale n inside) small)
+  have modalHalf : QProb.LE half peak := by
+    change miss.num*2 ≤ 1*R.den at missBound
+    change 1*R.den ≤ peak.num*2
+    omega
+  have weighted := model.singleFlip_sum_le_rejection z code.accept code.flip_rejected accepted
+  have compare := QProb.le_trans (QProb.mul_le_mul modalHalf (QProb.le_refl (oddsTotal (model.flipOdds z)))) weighted
+  let odds := oddsTotal (model.flipOdds z)
+  change 1*odds.num*reject.den ≤ reject.num*(2*odds.den) at compare
+  change odds.num*reject.den ≤ (2*reject.num)*odds.den
+  simpa only [Nat.one_mul,Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using compare
+
+/-- On all controlled rows use the true minimum distance. If their
+conditional rejection is at most `cap`, total accepted transfer is
+bounded by uncontrolled mass plus `N (2 cap)^k δ`, with `δ` the
+entire proposal's actual rejection and minimum distance `k+1`. -/
+theorem transfer_le_of_distance {Z : Type u} [DecidableEq Z] (model : Protocol Z n)
+    (code : Code n) (k : Nat) (separated : SeparatedAt code (k+1))
+    (controlled : Z → Bool) (cap : QProb) (small : QProb.LE (QProb.scale n cap) half)
+    (unit : QProb.LE (QProb.scale 2 cap) QProb.one)
+    (sound : ∀ z ∈ model.grid.cells, controlled z = true →
+      code.accept (model.modalWord z) = true ∧
+      QProb.LE ((model.component z).probVal (complement code.accept)) cap) :
+    QProb.LE (code.transfer model)
+      (QProb.add (model.seed.record.probVal (fun z => !controlled z))
+        (QProb.mul (QProb.scale code.grid.cells.length (oddsPower (QProb.scale 2 cap) k)) (code.rejection model))) := by
+  apply code.transfer_le_of_component_bound model controlled
+  intro z listed live
+  obtain ⟨accepted,bounded⟩ := sound z listed live
+  have same : code.modal model z = model.modalWord z := by
+    simp only [Code.modal,Protocol.acceptedMode,accepted,if_true]
+  rw [same]
+  exact modal_transfer_le_scaled_reject model z code k ((code.accepts_iff _).mp accepted)
+    separated (QProb.scale 2 cap) unit
+    (QProb.le_trans (modal_odds_le_twice_rejection model z code accepted cap small bounded)
+      (QProb.scale_le_scale 2 bounded))
+
+/-- In the near-certainty regime where each modal cell has a dominant
+seed above the supplied floor, use minimum distance for the retained
+labels. This is a global transfer bound relative to the nondominant
+mass and the actual rejection. No entropy Taylor expansion enters
+this estimate. -/
+theorem transfer_le_of_dominant_distance {Z : Type u} [DecidableEq Z] (model : Protocol Z n)
+    (code : Code n) (k : Nat) (separated : SeparatedAt code (k+1))
+    (floor : QProb) (positive : 0 < floor.num)
+    (room : ∀ w ∈ code.grid.cells,
+      QProb.LE (QProb.add floor (code.outsideMass model)) (code.modalMass model w))
+    (raw : QProb.LT (QProb.scale (n+1) (QProb.div (code.rejection model) floor positive)) QProb.one)
+    (small : QProb.LE (QProb.scale n (QProb.div (code.rejection model) floor positive)) half)
+    (unit : QProb.LE (QProb.scale 2 (QProb.div (code.rejection model) floor positive)) QProb.one) :
+    let cap := QProb.scale 2 (QProb.div (code.rejection model) floor positive)
+    QProb.LE (code.transfer model)
+      (QProb.add (code.outsideMass model)
+        (QProb.mul (QProb.scale code.grid.cells.length (oddsPower cap k)) (code.rejection model))) := by
+  let controlled : Event Z := complement (model.seed.nondominant (code.modal model) model.grid)
+  have estimate := transfer_le_of_distance model code k separated controlled _ small unit
+    (code.dominant_component_control model floor positive room raw)
+  have discarded : (fun z => !controlled z) = model.seed.nondominant (code.modal model) model.grid := by
+    funext z
+    exact Bool.not_not _
+  rw [discarded] at estimate
+  exact estimate
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.Distance

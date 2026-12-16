@@ -109,4 +109,80 @@ theorem positiveRational_entropy_strong_midpoint (p q : PositiveRatio) (boundedP
         (y.midpoint x).bounded (x.midpoint y).bounded
     exact (le_congr leftSame rightSame).mp strong
 
+/-- A point on the chord from `x` to `y`, at interpolation coordinate
+`t`. Entropy comparisons below use a supplied unit bound for `t`. -/
+def entropyChordPoint (x y t : ConstructiveReal) : ConstructiveReal :=
+  add (mul (sub one t) x) (mul t y)
+
+private abbrev ChordExpr := RationalPolynomial.Expression 5
+private def chordX : ChordExpr := .coordinate 0
+private def chordY : ChordExpr := .coordinate 1
+private def chordT : ChordExpr := .coordinate 2
+private def chordU : ChordExpr := .sub (.constant ⟨1,1,by decide⟩) chordT
+private def chordH : ChordExpr := .coordinate 3
+private def chordSlope : ChordExpr := .coordinate 4
+private def chord (a b : ChordExpr) : ChordExpr :=
+  .add (.mul chordU a) (.mul chordT b)
+private def chordM : ChordExpr := chord chordX chordY
+
+private theorem chord_tangents_cancel (x y t h slope : ConstructiveReal) :
+    let m := entropyChordPoint x y t
+    Equiv (add (mul (sub one t) (add h (mul (sub x m) slope)))
+        (mul t (add h (mul (sub y m) slope)))) h :=
+  RationalPolynomial.Expression.equalityCheck_sound_real
+    (chord (.add chordH (.mul (.sub chordX chordM) chordSlope))
+      (.add chordH (.mul (.sub chordY chordM) chordSlope))) chordH
+    (by decide +kernel) (fun i => match i.val with | 0 => x | 1 => y | 2 => t | 3 => h | _ => slope)
+
+private def chordCorrection (x : ChordExpr) : ChordExpr := .mul (.mul x x) (.constant halfRatio)
+private def chordGap : ChordExpr :=
+  .mul (.mul chordU chordT) (chordCorrection (.sub chordY chordX))
+
+private theorem chord_quadratic_gap (x y t hx hy : ConstructiveReal) :
+    let m := entropyChordPoint x y t
+    let squareHalf := fun z => mul (mul z z) (ofSignedRatio halfRatio)
+    Equiv (sub (add (mul (sub one t) (add hx (squareHalf x))) (mul t (add hy (squareHalf y)))) (squareHalf m))
+      (add (add (mul (sub one t) hx) (mul t hy)) (mul (mul (sub one t) t) (squareHalf (sub y x)))) :=
+  RationalPolynomial.Expression.equalityCheck_sound_real
+    (.sub (chord (.add chordH (chordCorrection chordX)) (.add chordSlope (chordCorrection chordY)))
+      (chordCorrection chordM))
+    (.add (chord chordH chordSlope) chordGap) (by decide +kernel)
+    (fun i => match i.val with | 0 => x | 1 => y | 2 => t | 3 => hx | _ => hy)
+
+/-- Quantitative chord inequality for positive probabilities. It
+provides a gap of `t(1-t)(y-x)²/2` bits over the weighted endpoint
+entropies. The weights may be zero. In the rejection ledger, choose
+the interpolation coordinate so the middle point has the actual
+per-cell share of the rejected mass. -/
+theorem realEntropyTerm_strong_chord (x y t : ConstructiveReal) (lower : PositiveRatio)
+    (insideX : entropyPositiveDomain lower x) (insideY : entropyPositiveDomain lower y)
+    (nonnegative : LE zero t) (bounded : LE t one)
+    (above : LE x (entropyChordPoint x y t)) (below : LE (entropyChordPoint x y t) y) :
+    let m := entropyChordPoint x y t
+    let insideM : entropyPositiveDomain lower m := ⟨le_trans insideX.1 above,le_trans below insideY.2⟩
+    let hx := x.realEntropyTerm (entropyPositiveNonnegative lower x insideX) insideX.2
+    let hy := y.realEntropyTerm (entropyPositiveNonnegative lower y insideY) insideY.2
+    LE (add (add (mul (sub one t) hx) (mul t hy))
+      (mul (mul (sub one t) t) (mul (mul (sub y x) (sub y x)) (ofSignedRatio halfRatio))))
+      (m.realEntropyTerm (entropyPositiveNonnegative lower m insideM) insideM.2) := by
+  intro m insideM hx hy
+  let hm := m.realEntropyTerm (entropyPositiveNonnegative lower m insideM) insideM.2
+  let adjM := adjustedEntropy lower m insideM
+  let squareHalf := fun z => mul (mul z z) (ofSignedRatio halfRatio)
+  let slope := adjustedEntropySlope lower m insideM
+  have tComplement := (zero_le_sub_iff one t).mpr bounded
+  have left := adjustedEntropy_tangent_left x m lower insideX insideM above
+  have right := adjustedEntropy_tangent_right m y lower insideM insideY below
+  have weightLeft (w a b : ConstructiveReal) (positive : LE zero w) (order : LE a b) :
+      LE (mul w a) (mul w b) :=
+    (le_congr (mul_comm a w) (mul_comm b w)).mp (mul_le_mul_nonnegative_right positive order)
+  have combined := add_le_add (weightLeft _ _ _ tComplement left)
+    (weightLeft _ _ _ nonnegative right)
+  have reduced := (le_congr (equiv_refl _) (chord_tangents_cancel x y t adjM slope)).mp combined
+  have shifted := add_le_add reduced (le_refl (neg (squareHalf m)))
+  have cancel : Equiv (sub adjM (squareHalf m)) hm :=
+    equiv_trans (add_assoc hm (squareHalf m) (neg (squareHalf m)))
+      (equiv_trans (add_congr (equiv_refl hm) (add_neg _)) (add_zero _))
+  exact (le_congr (chord_quadratic_gap x y t hx hy) cancel).mp shifted
+
 end Thesis.Probability.ConstructiveReal
