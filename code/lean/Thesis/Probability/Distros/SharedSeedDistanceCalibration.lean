@@ -31,14 +31,16 @@ private theorem Weights.sum_prob (weights : Weights n) :
     rw [weights.total,Nat.mul_one,Nat.one_mul]
   exact QProb.equiv_trans split exactOne
 
-private theorem scaled_weights_sum (weights : Weights n) (parameter : QProb) :
+/-- Normalized weights distribute the total odds scale without loss. -/
+theorem scaled_weights_sum (weights : Weights n) (parameter : QProb) :
     QProb.Equiv (QProb.listSum ((List.finRange n).map (Code.scaledOdds weights.prob parameter))) parameter := by
   have factored := QProb.mul_listSum parameter ((List.finRange n).map weights.prob)
   rw [List.map_map] at factored
   exact QProb.equiv_trans (QProb.equiv_symm factored) (QProb.equiv_trans
     (QProb.mul_congr (QProb.equiv_refl _) weights.sum_prob) (QProb.mul_one _))
 
-private theorem scaled_lt_one (weights : Weights n) (parameter : QProb)
+/-- A common odds scale at most one half makes every coordinate odds strictly less than one. -/
+theorem scaled_lt_one (weights : Weights n) (parameter : QProb)
     (small : QProb.LE parameter half) (i : Fin n) :
     QProb.LT (Code.scaledOdds weights.prob parameter i) QProb.one := by
   have coordinate : weights.num i ≤ weights.den := by
