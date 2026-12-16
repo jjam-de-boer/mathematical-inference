@@ -24,6 +24,8 @@ import Thesis.Probability.Distros.SharedSeedDistanceWitness
 import Thesis.Probability.Distros.SharedSeedDistanceBudgetWitness
 import Thesis.Probability.Distros.SharedSeedDistanceConverseControl
 import Thesis.Probability.Distros.SharedSeedDistanceConverse
+import Thesis.Probability.Distros.SharedSeedDistanceFrontier
+import Thesis.Probability.Distros.SharedSeedDistanceTwo
 import Thesis.Probability.Distros.SharedSeedDistanceLedgerBound
 import Thesis.Probability.Distros.SharedSeedLagrangianValue
 import Thesis.Probability.Distros.SharedSeedNonuniformConverse
