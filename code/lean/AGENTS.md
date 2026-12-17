@@ -712,6 +712,10 @@ consolidate overlaps, and request approval before changing this section.
   same null events (`Thesis.Examples.FourCycleApproximation`).
   Real feasibility and arbitrary-precision, support-preserving rational
   approximation are insufficient for exact rational compatibility.
+  For fixed-parity binary laws on triangle-free purely bidirected graphs,
+  exact fitting is equivalent to reproducing the full observed law with
+  independent rational edge bits and vertex offsets. Supplied bit laws
+  reconstruct a native model (`Thesis.CausalTransport.CliqueParityFitting`).
   Revisit with a rational feasibility or uniqueness procedure, or an
   impossibility reduction for the stated causal model class.
 
