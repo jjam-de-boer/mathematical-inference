@@ -21,7 +21,7 @@ the corresponding coordinate type.
 def xorOn {α : Type u} (indices : List α) (bits : α → Bool) : Bool :=
   indices.foldr (fun index total => Bool.xor (bits index) total) false
 
-private theorem xorOn_congr {α : Type u} (indices : List α) (left right : α → Bool)
+theorem xorOn_congr {α : Type u} (indices : List α) (left right : α → Bool)
     (same : ∀ index ∈ indices, left index = right index) :
     xorOn indices left = xorOn indices right := by
   induction indices with
@@ -30,7 +30,7 @@ private theorem xorOn_congr {α : Type u} (indices : List α) (left right : α �
     change Bool.xor (left head) (xorOn tail left) = Bool.xor (right head) (xorOn tail right)
     rw [same head (List.mem_cons_self ..), ih (fun i hi => same i (List.mem_cons_of_mem _ hi))]
 
-private theorem xorOn_xor {α : Type u} (indices : List α) (left right : α → Bool) :
+theorem xorOn_xor {α : Type u} (indices : List α) (left right : α → Bool) :
     xorOn indices (fun i => Bool.xor (left i) (right i)) =
       Bool.xor (xorOn indices left) (xorOn indices right) := by
   induction indices with
@@ -40,6 +40,40 @@ private theorem xorOn_xor {α : Type u} (indices : List α) (left right : α →
       Bool.xor (Bool.xor (left head) (xorOn tail left)) (Bool.xor (right head) (xorOn tail right))
     rw [ih]
     cases left head <;> cases right head <;> cases xorOn tail left <;> cases xorOn tail right <;> rfl
+
+theorem xorOn_false {α : Type u} (indices : List α) : xorOn indices (fun _ => false) = false := by
+  induction indices with
+  | nil => rfl
+  | cons head tail ih =>
+    change Bool.xor false (xorOn tail (fun _ => false)) = _
+    rw [ih]
+    rfl
+
+theorem and_xorOn {α : Type u} (indices : List α) (bit : Bool) (bits : α → Bool) :
+    (bit && xorOn indices bits) = xorOn indices (fun i => bit && bits i) := by
+  cases bit
+  · exact (xorOn_false indices).symm
+  · rfl
+
+theorem xorOn_swap {α : Type u} {β : Type v} (rows : List α) (columns : List β)
+    (bits : α → β → Bool) :
+    xorOn rows (fun row => xorOn columns (bits row)) =
+      xorOn columns (fun column => xorOn rows (fun row => bits row column)) := by
+  induction rows with
+  | nil => exact (xorOn_false columns).symm
+  | cons row rest ih =>
+    change Bool.xor (xorOn columns (bits row)) (xorOn rest (fun i => xorOn columns (bits i))) = _
+    rw [ih, ← xorOn_xor]
+    rfl
+
+theorem xorOn_append {α : Type u} (left right : List α) (bits : α → Bool) :
+    xorOn (left ++ right) bits = Bool.xor (xorOn left bits) (xorOn right bits) := by
+  induction left with
+  | nil => exact (Bool.false_xor _).symm
+  | cons head tail ih =>
+    change Bool.xor (bits head) (xorOn (tail ++ right) bits) =
+      Bool.xor (Bool.xor (bits head) (xorOn tail bits)) (xorOn right bits)
+    rw [ih, Bool.xor_assoc]
 
 private theorem finRange_nodup (count : Nat) : (List.finRange count).Nodup := by
   induction count with

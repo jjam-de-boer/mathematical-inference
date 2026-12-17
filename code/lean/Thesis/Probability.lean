@@ -66,6 +66,7 @@ import Thesis.Probability.PositiveRatioNearOne
 import Thesis.Probability.Core
 import Thesis.Probability.FiniteProbabilityValueEscape
 import Thesis.Probability.RationalSquareObstruction
+import Thesis.Probability.RationalSquareRoot
 import Thesis.Probability.IndependentBooleanObstruction
 import Thesis.Probability.Combinatorics
 import Thesis.Probability.ConstructivePermutation

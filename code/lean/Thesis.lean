@@ -133,6 +133,7 @@ import Thesis.Examples.RationalValues
 import Thesis.Examples.IndependentBooleanObstruction
 import Thesis.Examples.FourCycleRationalFit
 import Thesis.Examples.FourCycleApproximation
+import Thesis.Examples.CliqueParityExactChecker
 import Thesis.Examples.FiniteSupportCatalogue
 import Thesis.Examples.NativeSupportProfiles
 import Thesis.Examples.NativeCertificateCheck
