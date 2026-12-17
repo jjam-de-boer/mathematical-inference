@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.CliqueParityExactChecker
+import Thesis.CausalTransport.CliqueParityFixedLawIdentification
 import Thesis.Examples.FourCycleRationalFit
 
 namespace Thesis.Causality.Examples.CliqueParityExactChecker
@@ -43,6 +43,38 @@ theorem twoFairEdges_fit : (check twoFairEdges (by decide +kernel)).isFeasible =
   decide +kernel
 
 theorem irrationalCycle_refuted : (check observed (by decide +kernel)).isFeasible = false := by
+  decide +kernel
+
+private def factual : HardIntervention signature := HardIntervention.empty signature
+
+private def forceFirst : HardIntervention signature := factual.set 0 true
+
+private def crossWorldQuery : CounterfactualQuery signature where
+  outcome := .atom ⟨forceFirst.value, 1, true⟩
+  condition := .conj (.atom ⟨factual.value, 0, false⟩) (.atom ⟨forceFirst.value, 2, false⟩)
+
+private def nullWorldQuery : CounterfactualQuery signature where
+  outcome := crossWorldQuery.outcome
+  condition := .conj crossWorldQuery.condition (.atom ⟨forceFirst.value, 0, false⟩)
+
+private def classify (query : CounterfactualQuery signature) : graph.ParityQueryResult twoFairEdges query :=
+  graph.solveParityQuery triangleFree noDirected (fun _ => id) (fun _ => id)
+    (fun _ _ => rfl) twoFairEdges false (by decide +kernel) query
+
+/-- Two readings in the condition select twelve of forty-eight tickets.
+Five of those also satisfy the outcome in the forced world. -/
+theorem crossWorldQuery_identified :
+    (match classify crossWorldQuery with
+     | .identified value .. => decide (value.Equiv ⟨5, 12, by decide⟩)
+     | _ => false) = true := by
+  decide +kernel
+
+/-- Adding a claim contrary to the hard setting makes the evidence null.
+The classifier still returns a witness to the observational compatibility. -/
+theorem nullWorldQuery_undefined :
+    (match classify nullWorldQuery with
+     | .undefined .. => true
+     | _ => false) = true := by
   decide +kernel
 
 end Thesis.Causality.Examples.CliqueParityExactChecker
