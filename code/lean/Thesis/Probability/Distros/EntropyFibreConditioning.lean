@@ -16,7 +16,8 @@ namespace Thesis.Probability.Distros
 
 open FiniteProbRecord
 
-private def fibreGrid [DecidableEq B] (grid : EntropyGrid A) (f : A → B) (b : B) : EntropyGrid A :=
+/-- The original observable grid restricted to one declared readout. -/
+def fibreGrid [DecidableEq B] (grid : EntropyGrid A) (f : A → B) (b : B) : EntropyGrid A :=
   ⟨grid.fiber f b,List.Pairwise.filter _ grid.distinct⟩
 
 /-- Pull a singleton readout back to the source sample space. -/
@@ -26,7 +27,8 @@ def fibreEvidence [DecidableEq B] (f : A → B) (b : B) : Event A := fun a => de
 def fibreConditional [DecidableEq B] (μ : Distro A) (f : A → B) (b : B)
     (live : μ.record.EventPositive (fibreEvidence f b)) : Distro A := ⟨μ.record.conditionOn (fibreEvidence f b) live⟩
 
-private theorem fibreConditional_support [DecidableEq B] (μ : Distro A) (f : A → B)
+/-- A supported conditional retains only listed cells in the selected fibre. -/
+theorem fibreConditional_support [DecidableEq B] (μ : Distro A) (f : A → B)
     (grid : EntropyGrid A) (support : μ.AlmostSurely (fun a => a ∈ grid.cells)) (b : B)
     (live : μ.record.EventPositive (fibreEvidence f b)) :
     (fibreConditional μ f b live).AlmostSurely (fun a => a ∈ (fibreGrid grid f b).cells) := by
@@ -43,7 +45,8 @@ def Distro.withinFibreEntropy [DecidableEq A] [DecidableEq B] (μ : Distro A) (f
       ((fibreConditional μ f b live).entropy (fibreGrid grid f b) (fibreConditional_support μ f grid support b live))
   else ExactLog.zero
 
-private theorem fibre_probability [DecidableEq A] [DecidableEq B] (μ : Distro A) (f : A → B)
+/-- Marginal mass of a fibre computed by summing its listed singleton masses. -/
+theorem fibre_probability [DecidableEq A] [DecidableEq B] (μ : Distro A) (f : A → B)
     (grid : EntropyGrid A) (support : μ.AlmostSurely (fun a => a ∈ grid.cells)) (b : B) :
     QProb.Equiv (QProb.listSum ((grid.fiber f b).map μ.pmf)) (μ.record.probVal (fibreEvidence f b)) :=
   QProb.equiv_trans (QProb.equiv_symm (μ.map_pmf_fiber_supported f grid support b))
@@ -51,7 +54,8 @@ private theorem fibre_probability [DecidableEq A] [DecidableEq B] (μ : Distro A
       refine QProb.equiv_trans (μ.record.map_probVal f (singletonEvent b)) ?_
       exact QProb.equiv_refl _)
 
-private theorem fibre_event_eq [DecidableEq A] [DecidableEq B] (f : A → B) (b : B) (a : A)
+/-- Restricting a singleton to the fibre containing it leaves the event unchanged. -/
+theorem fibre_event_eq [DecidableEq A] [DecidableEq B] (f : A → B) (b : B) (a : A)
     (equal : f a = b) : (fun x => fibreEvidence f b x && singletonEvent a x) = singletonEvent a := by
   funext x
   by_cases same : x = a

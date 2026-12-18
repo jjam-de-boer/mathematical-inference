@@ -45,6 +45,7 @@ import Thesis.Examples.ReplacementProperFace
 import Thesis.Examples.RationalToleranceBoundary
 import Thesis.Examples.RationalSafetyFace
 import Thesis.Examples.CatalogueIIDSymmetry
+import Thesis.Examples.FinitePrior
 import Thesis.Examples.ModelDescriptionCost
 import Thesis.Examples.InferenceWorkflow
 import Thesis.Examples.CatalogueSampling
