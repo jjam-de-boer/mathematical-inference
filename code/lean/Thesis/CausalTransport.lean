@@ -3,6 +3,7 @@ import Thesis.CausalTransport.CatalogueSymmetry
 import Thesis.CausalTransport.CatalogueDesign
 import Thesis.CausalTransport.CataloguePosteriorBounds
 import Thesis.CausalTransport.CatalogueReadoutQuotient
+import Thesis.CausalTransport.NativePriorCode
 import Thesis.CausalTransport.CatalogueIIDSymmetry
 import Thesis.CausalTransport.ModelDescriptionCost
 import Thesis.CausalTransport.CausalAbstractionSynthesis

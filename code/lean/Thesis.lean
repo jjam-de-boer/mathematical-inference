@@ -47,6 +47,7 @@ import Thesis.Examples.RationalSafetyFace
 import Thesis.Examples.CatalogueIIDSymmetry
 import Thesis.Examples.FinitePrior
 import Thesis.Examples.CataloguePosterior
+import Thesis.Examples.PrefixPriorCode
 import Thesis.Examples.ModelDescriptionCost
 import Thesis.Examples.InferenceWorkflow
 import Thesis.Examples.CatalogueSampling
