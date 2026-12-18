@@ -713,9 +713,14 @@ consolidate overlaps, and request approval before changing this section.
   Real feasibility and arbitrary-precision, support-preserving rational
   approximation are insufficient for exact rational compatibility.
   For fixed-parity binary laws on triangle-free purely bidirected graphs,
-  exact fitting is equivalent to reproducing the full observed law with
-  independent rational edge bits and vertex offsets. Supplied bit laws
-  reconstruct a native model (`Thesis.CausalTransport.CliqueParityFitting`).
+  exact cut moments recover products of edge means after grouping vertices
+  joined by zero-mean edges. The fit checker constructs a native model
+  or refutes every finite hidden DAG of the projection. For a compatible
+  law, each finite conditional multiworld query has either null evidence
+  throughout the fitted class or one common rational value
+  (`Thesis.CausalTransport.CliqueParityFixedLawIdentification`).
+  On any graph a query whose atoms read forced or structurally unaltered
+  nodes has an observational formula that also determines evidence support.
   Revisit with a rational feasibility or uniqueness procedure, or an
   impossibility reduction for the stated causal model class.
 
