@@ -258,34 +258,63 @@ private theorem on_grid (w : Weights n) (budget : Nat) (positive : 0 < budget) (
   cases den
   rfl
 
-private def bestOn (score : A → QProb) (fallback : A) : (rest : List A) →
+-- The simplex search works with any supplied decidable total order.
+-- The weighted objectives use exact logarithm comparison on the same
+-- ticket grid as the rational unweighted objectives.
+private def bestOn (le : B → B → Prop) [DecidableRel le]
+    (reflexive : ∀ a, le a a) (transitive : ∀ {a b c}, le a b → le b c → le a c)
+    (total : ∀ a b, le a b ∨ le b a) (score : A → B) (fallback : A) : (rest : List A) →
     { best : A // (best = fallback ∨ best ∈ rest) ∧
-      ∀ w, (w = fallback ∨ w ∈ rest) → QProb.LE (score w) (score best) }
-  | [] => ⟨fallback,Or.inl rfl,fun _ selected => by rcases selected with rfl | impossible; exact QProb.le_refl _; cases impossible⟩
+      ∀ w, (w = fallback ∨ w ∈ rest) → le (score w) (score best) }
+  | [] => ⟨fallback,Or.inl rfl,fun _ selected => by
+      rcases selected with rfl | impossible
+      · exact reflexive _
+      · cases impossible⟩
   | first::rest =>
-    let next := bestOn score fallback rest
-    if large : QProb.LE (score next.val) (score first) then
+    let next := bestOn le reflexive transitive total score fallback rest
+    if large : le (score next.val) (score first) then
       ⟨first,Or.inr List.mem_cons_self,fun candidate valid => by
         rcases valid with rfl | listed
-        · exact QProb.le_trans (next.property.2 _ (Or.inl rfl)) large
+        · exact transitive (next.property.2 _ (Or.inl rfl)) large
         · rcases List.mem_cons.mp listed with rfl | tail
-          · exact QProb.le_refl _
-          · exact QProb.le_trans (next.property.2 _ (Or.inr tail)) large⟩
+          · exact reflexive _
+          · exact transitive (next.property.2 _ (Or.inr tail)) large⟩
     else ⟨next.val,next.property.1.imp_right (.tail first),fun candidate valid => by
         rcases valid with rfl | listed
         · exact next.property.2 _ (Or.inl rfl)
         · rcases List.mem_cons.mp listed with rfl | tail
-          · exact Nat.le_of_lt (Nat.lt_of_not_ge large)
+          · exact (total _ _).resolve_right large
           · exact next.property.2 _ (Or.inr tail)⟩
 
 private def point (pivot : Fin n) : Weights n :=
   ⟨fun i => if i = pivot then 1 else 0,1,Nat.zero_lt_one,
     sum_reserved _ (finRange_nodup n) pivot (List.mem_finRange pivot) 1⟩
 
+/-- A maximizing ticket assignment for a score with a supplied decidable
+total order. Exact log scores can use this search without a real-order
+decision procedure. -/
+def gridMaximizeBy (le : B → B → Prop) [DecidableRel le]
+    (reflexive : ∀ a, le a a) (transitive : ∀ {a b c}, le a b → le b c → le a c)
+    (total : ∀ a b, le a b ∨ le b a) (score : Weights n → B)
+    (pivot : Fin n) (budget : Nat) (positive : 0 < budget) :
+    { best : Weights n // best ∈ simplexGrid n budget positive ∧
+      ∀ w : Weights n, w.den = budget → le (score w) (score best) } := by
+  let fallback := round (point pivot) pivot budget positive
+  let selected := bestOn le reflexive transitive total score fallback (simplexGrid n budget positive)
+  have member : selected.val ∈ simplexGrid n budget positive := by
+    rcases selected.property.1 with same | listed
+    · rw [same]
+      exact on_grid fallback budget positive rfl
+    · exact listed
+  exact ⟨selected.val,member,fun w den => selected.property.2 w (Or.inr (on_grid w budget positive den))⟩
+
+private theorem qprobTotal (a b : QProb) : QProb.LE a b ∨ QProb.LE b a :=
+  Nat.le_total _ _
+
 /-- The selected grid point. A point mass supplies the initial feasible
 vector, so the algorithm needs no optimizer as input. -/
 def gridMaximizer (edges : List (List (Fin n))) (pivot : Fin n) (budget : Nat) (positive : 0 < budget) : Weights n :=
-  (bestOn (objective edges) (round (point pivot) pivot budget positive) (simplexGrid n budget positive)).val
+  (gridMaximizeBy QProb.LE QProb.le_refl QProb.le_trans qprobTotal (objective edges) pivot budget positive).val
 
 /-- The returned grid maximizer is a concrete rational witness. The same
 value plus `edges.length*d/budget` is a universal upper bound. Enlarging
@@ -296,18 +325,10 @@ theorem lagrangian_grid_certificate (edges : List (List (Fin n))) (d : Nat)
     let best := gridMaximizer edges pivot budget positive
     best ∈ simplexGrid n budget positive ∧ ∀ w : Weights n,
       QProb.LE (objective edges w) (QProb.add (objective edges best) ⟨edges.length*d,budget,positive⟩) := by
-  let grid := simplexGrid n budget positive
-  let fallback := round (point pivot) pivot budget positive
-  let selected := bestOn (objective edges) fallback grid
-  have member : selected.val ∈ grid := by
-    rcases selected.property.1 with same | listed
-    · rw [same]
-      exact on_grid fallback budget positive rfl
-    · exact listed
-  refine ⟨member,fun w => ?_⟩
+  let selected := gridMaximizeBy QProb.LE QProb.le_refl QProb.le_trans qprobTotal (objective edges) pivot budget positive
+  refine ⟨selected.property.1,fun w => ?_⟩
   exact QProb.le_trans (objective_round w pivot budget positive d edges uniform)
-    (QProb.add_le_add (selected.property.2 _ (Or.inr (on_grid (round w pivot budget positive) budget positive rfl)))
-      (QProb.le_refl _))
+    (QProb.add_le_add (selected.property.2 (round w pivot budget positive) rfl) (QProb.le_refl _))
 
 /-- Certified approximation to a local flip-hypergraph value, using a
 literal feasible grid assignment and a width proportional to `1/T`. -/
@@ -327,7 +348,7 @@ def codeGridCenter (code : Code n) (d : Nat) (initial : Word n) (pivot : Fin n)
   let score := fun center =>
     let edges := hyperedges code center d
     objective edges (gridMaximizer edges pivot budget positive)
-  (bestOn score initial code.grid.cells).val
+  (bestOn QProb.LE QProb.le_refl QProb.le_trans qprobTotal score initial code.grid.cells).val
 
 /-- One finite search encloses the largest local Lagrangian of an entire
 code. The lower endpoint is an attainable score at the returned center
@@ -347,7 +368,7 @@ theorem code_lagrangian_certificate (code : Code n) (d : Nat)
   let score := fun center =>
     let edges := hyperedges code center d
     objective edges (gridMaximizer edges pivot budget positive)
-  let selected := bestOn score initial code.grid.cells
+  let selected := bestOn QProb.LE QProb.le_refl QProb.le_trans qprobTotal score initial code.grid.cells
   have centerIn : selected.val ∈ code.grid.cells := by
     rcases selected.property.1 with same | included
     · exact same.symm ▸ listed
