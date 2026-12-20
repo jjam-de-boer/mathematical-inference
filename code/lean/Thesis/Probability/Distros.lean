@@ -80,6 +80,11 @@ import Thesis.Probability.Distros.ClassConditioning
 import Thesis.Probability.Distros.LearnabilityConcavity
 import Thesis.Probability.Distros.LearnabilityUniformity
 import Thesis.Probability.Distros.TicketCalibration
+import Thesis.Probability.Distros.EmpiricalUrnGap
+import Thesis.Probability.Distros.EmpiricalUrnLimit
+import Thesis.Probability.Distros.EqualEntropyLearnability
+import Thesis.Probability.Distros.TargetLearnability
+import Thesis.Probability.Distros.JointInformationSearch
 import Thesis.Probability.Distros.FixedWidthPriorCode
 import Thesis.Probability.Distros.PrefixPriorOdds
 import Thesis.Probability.Distros.Pinsker

@@ -1,5 +1,6 @@
 import Thesis.Probability.Distros.MultinomialTypeMode
 import Thesis.Probability.ExactLogWeights
+import Thesis.Probability.Distros.RelativeEntropyGrouping
 
 /-!
 # Empirical types and the likelihood cost of deviating from an urn
@@ -136,6 +137,57 @@ theorem type_probability_ratio (nPos : 0 < counts.sum) (sPos : 0 < weights.sum) 
     QProb.equiv_trans ?_ (QProb.equiv_symm empirical)
   simp only [ratio, PositiveRatio.toQProb, QProb.Equiv, QProb.mul, QProb.div, QProb.ofNat, Nat.mul_one]
   ac_rfl
+
+open ExactLog
+
+theorem divideNat_eq_scaleRatio (x : ExactLog) (n : Nat) (positive : 0 < n) :
+    divideNat x n positive = scaleRatio ⟨1, n, positive⟩ x := by
+  apply ExactLog.ext
+  · simp only [scaleRatio, divideNat, PositiveRatio.pow_one]
+  · rfl
+
+/-- Aligned normalized empirical and original ticket masses. -/
+def normalizedPairs (n s : Nat) (nPos : 0 < n) (sPos : 0 < s) :
+    List Nat → List Nat → List (QProb × QProb)
+  | k :: ks, t :: ts => (⟨k, n, nPos⟩, ⟨t, s, sPos⟩) :: normalizedPairs n s nPos sPos ks ts
+  | _, _ => []
+
+theorem divideDivergenceSum_eq_finiteKLSum (n s : Nat) (nPos : 0 < n) (sPos : 0 < s)
+    {counts weights : List Nat} (supported : SupportedType counts weights) :
+    Equiv (divideNat (divergenceSum n s nPos sPos counts weights supported) n nPos)
+      (finiteKLSum (normalizedPairs n s nPos sPos counts weights)) := by
+  induction supported with
+  | empty =>
+      exact root_one_equiv_zero _ _
+  | @cons k t counts weights live rest ih =>
+      rw [divergenceSum]
+      refine equiv_trans (by simp only [divideNat_eq_scaleRatio]; exact scaleRatio_add_value _ _ _) (add_congr ?_ ih)
+      by_cases usable : 0 < k
+      · have positiveRef := live usable
+        unfold colour finiteKLTerm relativeEntropyTerm
+        simp only [usable, positiveRef, dif_pos]
+        let argument : PositiveRatio := ⟨k * s, t * n, Nat.mul_pos usable sPos, Nat.mul_pos positiveRef nPos⟩
+        have presentation : scaleRatio ⟨1, n, nPos⟩ (scaleNat k (log argument)) =
+            scaleRatio ⟨k, n, nPos⟩ (log argument) := by
+          apply ExactLog.ext
+          · simp only [scaleRatio, scaleNat, PositiveRatio.pow_one]
+          · rfl
+        rw [presentation]
+        apply scaleRatio_value_congr
+        apply (log_equiv_log_iff _ _).mpr
+        simp only [argument, PositiveRatio.Equiv, PositiveRatio.mul, PositiveRatio.toQProb, PositiveRatio.inv, QProb.Equiv]
+        ac_rfl
+      · by_cases available : 0 < t
+        · simp only [colour, usable, finiteKLTerm, available, dif_pos, relativeEntropyTerm]
+          exact root_one_equiv_zero _ _
+        · simp only [colour, usable, finiteKLTerm, available]
+          exact root_one_equiv_zero _ _
+
+theorem empiricalKL_eq_finiteKLSum {counts weights : List Nat} (supported : SupportedType counts weights)
+    (nPos : 0 < counts.sum) (sPos : 0 < weights.sum) :
+    Equiv (supported.empiricalKL nPos sPos)
+      (finiteKLSum (normalizedPairs counts.sum weights.sum nPos sPos counts weights)) :=
+  divideDivergenceSum_eq_finiteKLSum _ _ _ _ supported
 
 end SupportedType
 end Thesis.Probability.Distros

@@ -31,20 +31,6 @@ private theorem scale_le_cancel (factor : QProb) (positive : 0 < factor.num) {a 
     _ ≤ (factor.num * b.num) * (factor.den * a.den) := order
     _ = _ := by ac_rfl
 
-private theorem atom_le_singleton [DecidableEq X] (atoms : List (X × Nat)) (atom : X × Nat)
-    (present : atom ∈ atoms) : atom.2 ≤ eventMass atoms (singletonEvent atom.1) := by
-  induction atoms with
-  | nil => cases present
-  | cons first tail ih =>
-      rcases List.mem_cons.mp present with rfl | later
-      · simp only [eventMass, singletonEvent, decide_true, if_true]
-        exact Nat.le_add_right _ _
-      · cases same : singletonEvent atom.1 first.1
-        · simpa only [eventMass, same, Bool.false_eq_true, if_false] using ih later
-        · exact Nat.le_trans (ih later) (by
-            simp only [eventMass, same, if_true]
-            exact Nat.le_add_left _ _)
-
 private theorem sum_bound (atoms : List (X × Nat)) (event : Event X) (multiplier cap : Nat)
     (bounded : ∀ atom ∈ atoms, event atom.1 = true → atom.2 * multiplier ≤ cap) :
     eventMass atoms event * multiplier ≤ atoms.length * cap := by
@@ -151,7 +137,7 @@ theorem empirical_conditional_tail (weight best : List Nat) (positive : 0 < weig
           _ ≤ (cap * (draw.pmf best).num) * (g.den * draw.record.den) := bound
           _ = _ := by ac_rfl
       rw [Nat.mul_comm atom.2]
-      exact Nat.le_trans (Nat.mul_le_mul_left g.num (atom_le_singleton draw.record.atoms atom member)) <|
+      exact Nat.le_trans (Nat.mul_le_mul_left g.num (weight_le_singleton draw.record.atoms atom member)) <|
         Nat.le_trans cleared (Nat.mul_le_mul_right g.den (Nat.mul_le_mul_left cap below))
     · rw [Nat.eq_zero_of_not_pos atomPos, Nat.zero_mul]
       exact Nat.zero_le _

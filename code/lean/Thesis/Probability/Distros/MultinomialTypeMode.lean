@@ -119,7 +119,8 @@ theorem multinomial_slots_le (trials : Nat) (weights : List Nat) :
       exact Nat.le_trans (ih (trials - used))
         (Nat.pow_le_pow_left (Nat.succ_le_succ (Nat.sub_le trials used)) rest.length)
 
-private theorem weight_le_singleton [DecidableEq A] (atoms : List (A × Nat)) (atom : A × Nat)
+/-- An atom's tickets contribute to the total at its label, including duplicate occurrences. -/
+theorem weight_le_singleton [DecidableEq A] (atoms : List (A × Nat)) (atom : A × Nat)
     (member : atom ∈ atoms) : atom.2 ≤ eventMass atoms (singletonEvent atom.1) := by
   induction atoms with
   | nil => cases member
