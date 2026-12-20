@@ -1,6 +1,7 @@
 import Thesis.Probability.Distros.SharedSeedNonuniformLedger
 import Thesis.Probability.Distros.SharedSeedNonuniformSaving
 import Thesis.Probability.Distros.EntropyFibreConditioning
+import Thesis.Probability.Distros.SharedSeedLocalTransfer
 
 /-!
 # Near-certain entropy converse for a positive target law
@@ -103,22 +104,24 @@ private theorem modal_lower (budget : QProb) (near : code.NonuniformNear target 
   exact le_cancel_common (QProb.le_congr (QProb.equiv_symm doubled) (QProb.equiv_refl _)
     (QProb.le_trans (targetFloor_le target word live) raw))
 
-private theorem outside_small (budget : QProb) (near : code.NonuniformNear target budget)
-    (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
+/-- A competitive seed law leaves only the supplied continuity
+tolerance outside the chosen modal labels. The tolerance can be
+tightened independently of the asymptotic transfer error. -/
+theorem TargetFeasible.outside_le_of_entropy_continuity
+    (fit : TargetFeasible code model target threshold)
     (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
-    (competitive : ExactLog.LE model.cost (target.entropy code.grid targetSupport)) :
-    QProb.LE (code.outsideMass model) (smallLoss target) := by
-  let tol := smallLoss target
-  let H := target.entropy code.grid targetSupport
+    (competitive : ExactLog.LE model.cost (target.entropy code.grid targetSupport))
+    (tol : QProb) (tolLive : 0 < tol.num)
+    (close : QProb.LE (QProb.scale (n+2) (code.rejection model)) (code.grid.continuityThreshold tol)) :
+    QProb.LE (code.outsideMass model) tol := by
   let readout := model.seed.map (code.modal model)
   let allowance := ExactLog.ofSignedRatio tol.toSignedRatio
   -- Uniform continuity only supplies the small fixed mass ceiling.
   -- The quadratic error below comes from the transfer and KL estimates.
-  have all := QProb.le_trans (QProb.scale_le_scale (n+2) actual) near.1
   have continuity := (target.entropy_uniform_continuity readout code.grid targetSupport (code.modalSupport model)
-    tol Nat.zero_lt_one
-    (fun word _ => QProb.le_trans (fit.modal_close code model word).2 (QProb.add_le_add (QProb.le_refl _) all))
-    (fun word _ => QProb.le_trans (fit.modal_close code model word).1 (QProb.add_le_add (QProb.le_refl _) all))).1
+    tol tolLive
+    (fun word _ => QProb.le_trans (fit.modal_close code model word).2 (QProb.add_le_add (QProb.le_refl _) close))
+    (fun word _ => QProb.le_trans (fit.modal_close code model word).1 (QProb.add_le_add (QProb.le_refl _) close))).1
   have part : ExactLog.LE (code.modalLoss model) allowance := by
     apply (ExactLog.add_le_add_left_iff _ _ (code.modalEntropy model)).mp
     exact (ExactLog.le_congr (code.modal_entropy_chain model) (ExactLog.equiv_refl _)).mp
@@ -127,17 +130,31 @@ private theorem outside_small (budget : QProb) (near : code.NonuniformNear targe
     ((le_congr (equiv_refl _) (ExactLog.interpret_ofSignedRatio tol.toSignedRatio)).mp (ExactLog.interpret_mono part))
   exact (SignedRatio.toSignedRatio_le_iff _ _).mp ((ofSignedRatio_le_iff _ _).mp bound)
 
-private theorem loss_ge_outside_score (budget : QProb) (near : code.NonuniformNear target budget)
+private theorem outside_small (budget : QProb) (near : code.NonuniformNear target budget)
     (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
-    (positive : target.GridPositive code.grid)
-    (outside : QProb.LE (code.outsideMass model) (smallLoss target)) :
-    ExactLog.LE (ExactLog.scaleRatio (code.outsideMass model) (targetScoreCap target)) (code.modalLoss model) := by
+    (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
+    (competitive : ExactLog.LE model.cost (target.entropy code.grid targetSupport)) :
+    QProb.LE (code.outsideMass model) (smallLoss target) :=
+  fit.outside_le_of_entropy_continuity code model targetSupport competitive (smallLoss target) Nat.zero_lt_one
+    (QProb.le_trans (QProb.scale_le_scale (n+2) actual) near.1)
+
+/-- If the entire nondominant mass is small relative to every modal
+fibre, every nondominant label carries the specified conditional
+surprisal charge. A smaller conditional cap provides the slack
+needed to pay for directed transfers as well as a quadratic KL
+error, without charging the dominant labels. -/
+theorem TargetFeasible.modalLoss_ge_outside_cap
+    (fit : TargetFeasible code model target threshold)
+    (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget)
+    (positive : target.GridPositive code.grid) (cap : PositiveRatio)
+    (outside : QProb.LE (code.outsideMass model) (QProb.mul cap.toQProb (modalFloor target))) :
+    ExactLog.LE (ExactLog.scaleRatio (code.outsideMass model) (ExactLog.log cap.inv)) (code.modalLoss model) := by
   let f := code.modal model
   let gate := model.seed.nondominant f model.grid
-  let cap := targetFloor target
   -- A discarded label's full mass is bounded by the discarded event.
-  -- The modal fibre has a uniform floor, so normalizing that label
-  -- still gives mass at most one reciprocal target denominator.
+  -- Every modal fibre has a positive floor, so the declared ceiling
+  -- on total discarded mass also bounds the conditional label mass.
   have capBelow (z : Z) (_ : z ∈ model.grid.cells) (selected : gate z = true) :
       QProb.LE (model.seed.pmf z) (QProb.mul cap.toQProb (model.seed.record.probVal (fibreEvidence f (f z)))) := by
     have mass := model.seed.record.probVal_mono (singletonEvent z) gate (fun z' h => by
@@ -146,16 +163,40 @@ private theorem loss_ge_outside_score (budget : QProb) (near : code.NonuniformNe
       exact selected)
     have fibreMass := model.seed.record.map_probVal f (singletonEvent (f z))
     have plenty := modal_lower code model budget near actual fit (f z) (positive _ (code.modal_in model z))
-    have tail : QProb.LE (smallLoss target) (QProb.mul cap.toQProb (modalFloor target)) := by
-      change 1*(target.record.den*(2*target.record.den)) ≤ (1*1)*(4*target.record.den*target.record.den)
-      simp only [Nat.one_mul]
-      have wider := Nat.mul_le_mul_right (target.record.den*target.record.den) (show 2 ≤ 4 by decide)
-      simpa only [Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using wider
-    exact QProb.le_trans mass (QProb.le_trans outside (QProb.le_trans tail
+    exact QProb.le_trans mass (QProb.le_trans outside
       (QProb.le_congr (QProb.equiv_refl _) (QProb.mul_congr (QProb.equiv_refl _) fibreMass)
-        (QProb.mul_le_mul (QProb.le_refl _) plenty))))
+        (QProb.mul_le_mul (QProb.le_refl _) plenty)))
   exact model.seed.conditionalEntropyMap_ge_gate_score f model.grid code.grid model.support
     (code.modal_in model) gate cap capBelow
+
+private theorem loss_ge_outside_score (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
+    (positive : target.GridPositive code.grid)
+    (outside : QProb.LE (code.outsideMass model) (smallLoss target)) :
+    ExactLog.LE (ExactLog.scaleRatio (code.outsideMass model) (targetScoreCap target)) (code.modalLoss model) := by
+  let cap := targetFloor target
+  have tail : QProb.LE (smallLoss target) (QProb.mul cap.toQProb (modalFloor target)) := by
+    change 1*(target.record.den*(2*target.record.den)) ≤ (1*1)*(4*target.record.den*target.record.den)
+    simp only [Nat.one_mul]
+    have wider := Nat.mul_le_mul_right (target.record.den*target.record.den) (show 2 ≤ 4 by decide)
+    simpa only [Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using wider
+  exact fit.modalLoss_ge_outside_cap code model budget near actual positive cap (QProb.le_trans outside tail)
+
+private theorem target_dominant_room (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
+    (positive : target.GridPositive code.grid)
+    (outside : QProb.LE (code.outsideMass model) (smallLoss target))
+    (word : Word n) (inside : word ∈ code.grid.cells) :
+    QProb.LE (QProb.add (probabilityFloor target) (code.outsideMass model)) (code.modalMass model word) := by
+  let D := target.record.den
+  let floor := probabilityFloor target
+  have twice : QProb.Equiv (QProb.add floor floor) (modalFloor target) := by
+    change (1*(4*D)+1*(4*D))*(2*D) = 1*((4*D)*(4*D))
+    simp only [Nat.one_mul,← Nat.two_mul,Nat.mul_assoc]
+    ac_rfl
+  exact QProb.le_trans (QProb.le_congr (QProb.equiv_refl _) twice
+      (QProb.add_le_add (QProb.le_refl _) (QProb.le_trans outside (floor_compare target))))
+      (modal_lower code model budget near actual fit word (positive word inside))
 
 private theorem transfer_quadratic (budget : QProb) (near : code.NonuniformNear target budget)
     (actual : QProb.LE (code.rejection model) budget) (fit : TargetFeasible code model target threshold)
@@ -169,15 +210,7 @@ private theorem transfer_quadratic (budget : QProb) (near : code.NonuniformNear 
   let cap := QProb.div δ floor Nat.zero_lt_one
   -- Every retained seed has positive room after discarding all the
   -- nondominant mass. Use that floor in the component transfer bound.
-  have room (word : Word n) (inside : word ∈ code.grid.cells) :
-      QProb.LE (QProb.add floor (code.outsideMass model)) (code.modalMass model word) := by
-    have twice : QProb.Equiv (QProb.add floor floor) (modalFloor target) := by
-      change (1*(4*D)+1*(4*D))*(2*D) = 1*((4*D)*(4*D))
-      simp only [Nat.one_mul,← Nat.two_mul,Nat.mul_assoc]
-      ac_rfl
-    exact QProb.le_trans (QProb.le_congr (QProb.equiv_refl _) twice
-      (QProb.add_le_add (QProb.le_refl _) (QProb.le_trans outside (floor_compare target))))
-      (modal_lower code model budget near actual fit word (positive word inside))
+  have room := target_dominant_room code model budget near actual fit positive outside
   have strict : QProb.LT (QProb.scale (n+1) cap) QProb.one := by
     let x := (n+1)*(δ.num*(4*D))
     have nearAct := QProb.le_trans (QProb.scale_le_scale (n+2) actual) near.2
@@ -200,6 +233,86 @@ private theorem transfer_quadratic (budget : QProb) (near : code.NonuniformNear 
   exact QProb.le_trans (QProb.le_congr (QProb.equiv_refl _) (QProb.add_congr (QProb.equiv_refl _) possible) estimate)
     (QProb.add_le_add (QProb.le_refl _) farther)
 
+
+/-- A chosen label's mass is close to its prescribed target cell
+from below. The error accounts separately for the modal law and for
+the discarded labels in that fibre. -/
+theorem TargetFeasible.dominant_seed_lower (fit : TargetFeasible code model target threshold)
+    (word : Word n) (z : Z)
+    (selected : model.seed.dominantLabel (code.modal model) model.grid word = some z) :
+    QProb.LE (target.pmf word) (QProb.add (model.seed.pmf z)
+      (QProb.add (QProb.scale (n+2) (code.rejection model)) (code.outsideMass model))) := by
+  let f := code.modal model
+  let lost := model.seed.record.probVal (fibreEvent f (model.seed.nondominant f model.grid) word)
+  let e := QProb.scale (n+2) (code.rejection model)
+  have split := model.seed.dominantLabel_mass_split f model.grid word
+  change model.seed.dominantLabel f model.grid word = some z at selected
+  rw [selected] at split
+  have estimated : QProb.LE lost (code.outsideMass model) :=
+    model.seed.record.probVal_mono _ _ (fun _ present => (Bool.and_eq_true_iff.mp present).2)
+  have lower := (fit.modal_close code model word).2
+  have both := QProb.add_le_add (QProb.add_le_add (QProb.le_refl (model.seed.pmf z)) estimated) (QProb.le_refl e)
+  exact QProb.le_trans lower (QProb.le_congr (QProb.add_congr split (QProb.equiv_refl _))
+    (QProb.equiv_trans (QProb.add_assoc _ _ _) (QProb.add_congr (QProb.equiv_refl _) (QProb.add_comm _ _))) both)
+
+private theorem local_scale_floor (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget) (j : Nat) (inside : j ≤ n+2) :
+    QProb.LE (QProb.scale j (QProb.div (code.rejection model) (probabilityFloor target) Nat.zero_lt_one)) half := by
+  let D := target.record.den
+  let r := code.rejection model
+  have limit := QProb.le_trans (QProb.scale_le_scale (n+2) actual) near.2
+  change ((n+2)*r.num)*(8*D) ≤ 1*r.den at limit
+  have widened := Nat.mul_le_mul_right (r.num*(8*D)) inside
+  change (j*(r.num*(4*D)))*2 ≤ 1*(r.den*1)
+  simp only [Nat.one_mul,Nat.mul_one] at limit ⊢
+  calc
+    _ = j*(r.num*(8*D)) := by
+      change (j*(r.num*(4*D)))*2 = j*(r.num*((4*2)*D))
+      ac_rfl
+    _ ≤ (n+2)*(r.num*(8*D)) := widened
+    _ ≤ _ := by simpa only [Nat.mul_assoc] using limit
+
+/-- At separation k+1, the accepted transfer from dominant labels
+is at most a constant times actual rejection to power k+1.
+Nondominant labels enter only through their total mass. -/
+theorem TargetFeasible.transfer_le_distance (fit : TargetFeasible code model target threshold)
+    (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget)
+    (positive : target.GridPositive code.grid)
+    (outside : QProb.LE (code.outsideMass model) (smallLoss target))
+    (k : Nat) (separated : Distance.SeparatedAt code (k+1)) :
+    let r := code.rejection model
+    QProb.LE (code.transfer model) (QProb.add (code.outsideMass model)
+      (QProb.mul (QProb.scale code.grid.cells.length (Distance.oddsPower (QProb.scale (8*target.record.den) r) k)) r)) := by
+  intro r
+  let floor := probabilityFloor target
+  let cap := QProb.div r floor Nat.zero_lt_one
+  have raw : QProb.LT (QProb.scale (n+1) cap) QProb.one := by
+    let x := QProb.scale (n+1) cap
+    have d := x.den_pos
+    have tight : x.num*2 ≤ x.den := by
+      have bound := local_scale_floor code model budget near actual (n+1) (by omega)
+      change x.num*2 ≤ 1*x.den at bound
+      simpa only [Nat.one_mul] using bound
+    change x.num*1 < 1*x.den
+    omega
+  have small := local_scale_floor code model budget near actual n (by omega)
+  have unit := QProb.le_trans (local_scale_floor code model budget near actual 2 (by omega))
+    (show QProb.LE half QProb.one by decide +kernel)
+  have transfer := Distance.transfer_le_of_dominant_distance model code k separated floor Nat.zero_lt_one
+    (target_dominant_room code model budget near actual fit positive outside) raw small unit
+  have capEq : QProb.Equiv (QProb.scale 2 cap) (QProb.scale (8*target.record.den) r) := by
+    simp only [QProb.Equiv,QProb.scale,QProb.div,cap,floor,probabilityFloor,Nat.mul_one]
+    change (2*(r.num*(4*target.record.den)))*r.den =
+      ((2*4)*target.record.den*r.num)*r.den
+    ac_rfl
+  have powerEq (j : Nat) : QProb.Equiv (Distance.oddsPower (QProb.scale 2 cap) j)
+      (Distance.oddsPower (QProb.scale (8*target.record.den) r) j) := by
+    induction j with
+    | zero => exact QProb.equiv_refl _
+    | succ j ih => exact QProb.mul_congr capEq ih
+  exact QProb.le_congr (QProb.equiv_refl _)
+    (QProb.add_congr (QProb.equiv_refl _) (QProb.mul_congr (QProb.scale_congr _ (powerEq k)) (QProb.equiv_refl _))) transfer
 
 private theorem accept_reject (code : Code n) (model : Protocol Z n) :
     QProb.Equiv (QProb.add (model.proposal.probVal code.accept) (code.rejection model)) QProb.one := by

@@ -18,6 +18,7 @@ import Thesis.Probability.Distros.SharedSeedCubicCoefficient
 import Thesis.Probability.Distros.SharedSeedFrontierBitReduction
 import Thesis.Probability.Distros.SharedSeedFrontierVanishing
 import Thesis.Probability.Distros.SharedSeedFixedRateBenchmark
+import Thesis.Probability.Distros.SharedSeedFixedRateComposition
 import Thesis.Probability.Distros.SharedSeedLocalTransfer
 import Thesis.Probability.Distros.SharedSeedExactRejectionConcentration
 import Thesis.Probability.Distros.SharedSeedEntropyLedgerError

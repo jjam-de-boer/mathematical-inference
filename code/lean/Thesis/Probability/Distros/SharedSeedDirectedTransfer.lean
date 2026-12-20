@@ -238,4 +238,99 @@ theorem transferFrom_le_dominant (word : Word n) (z : Z)
     (QProb.add_congr (seed_event_sum model N) (selected_seed_sum model.grid.cells model.grid.distinct z listed value))
   exact QProb.le_congr (QProb.equiv_symm (model.tagged_event F)) both terms
 
+/-- Actual unconditional accepted transfer from one modal word to
+one observed word, optionally restricted to a set of seed labels.
+The original event already excludes diagonal moves and rejected
+outputs. Including the seed event lets dominant and nondominant
+transfers be charged once across the whole ledger. -/
+def directedTransfer (seedEvent : Event Z) (source destination : Word n) : QProb :=
+  model.tagged.probVal (fibreEvent (code.modal model ∘ Prod.fst)
+    (fibreEvent (code.acceptedReadout ∘ Prod.snd)
+      (fun p => seedEvent p.1 && code.transferEvent model p) destination) source)
+
+private theorem fibreEvent_exchange {A : Type u} {B : Type v} {C : Type w} [DecidableEq B] [DecidableEq C]
+    (first : A → B) (second : A → C) (event : Event A) (b : B) (c : C) :
+    fibreEvent first (fibreEvent second event c) b = fibreEvent second (fibreEvent first event b) c := by
+  funext a
+  change (decide (first a = b) && (decide (second a = c) && event a)) =
+    (decide (second a = c) && (decide (first a = b) && event a))
+  cases decide (first a = b) <;> cases decide (second a = c) <;> rfl
+
+/-- Summing the sources of a destination preserves exactly its
+incoming transfer on the declared seed event. -/
+theorem directedTransfer_sum_sources (seedEvent : Event Z) (destination : Word n) :
+    QProb.Equiv (QProb.listSum (code.grid.cells.map (fun source => code.directedTransfer model seedEvent source destination)))
+      (model.tagged.probVal (fibreEvent (code.acceptedReadout ∘ Prod.snd)
+        (fun p => seedEvent p.1 && code.transferEvent model p) destination)) :=
+  QProb.equiv_symm (model.tagged.probVal_equiv_listSum_covered_fibres (code.modal model ∘ Prod.fst)
+    (fibreEvent (code.acceptedReadout ∘ Prod.snd) (fun p => seedEvent p.1 && code.transferEvent model p) destination)
+    code.grid.cells code.grid.distinct (fun pair => code.modal_in model pair.1))
+
+/-- Summing the destinations of a source preserves exactly its
+outgoing transfer on the declared seed event. -/
+theorem directedTransfer_sum_destinations (seedEvent : Event Z) (source : Word n) :
+    QProb.Equiv (QProb.listSum (code.grid.cells.map (code.directedTransfer model seedEvent source)))
+      (model.tagged.probVal (fibreEvent (code.modal model ∘ Prod.fst)
+        (fun p => seedEvent p.1 && code.transferEvent model p) source)) := by
+  let f := code.modal model ∘ (Prod.fst : Z × Word n → Z)
+  let g := code.acceptedReadout ∘ (Prod.snd : Z × Word n → Word n)
+  let e := fun p : Z × Word n => seedEvent p.1 && code.transferEvent model p
+  refine QProb.equiv_trans (QProb.listSum_map_congr code.grid.cells _
+    (fun destination => model.tagged.probVal (fibreEvent g (fibreEvent f e source) destination)) ?_) ?_
+  · intro destination
+    unfold directedTransfer
+    rw [fibreEvent_exchange f g e source destination]
+    exact QProb.equiv_refl _
+  · exact QProb.equiv_symm (model.tagged.probVal_equiv_listSum_covered_fibres g (fibreEvent f e source)
+      code.grid.cells code.grid.distinct (fun pair => code.acceptedReadout_in pair.2))
+
+/-- The diagonal of the accepted transfer ledger is zero. -/
+theorem directedTransfer_diagonal (seedEvent : Event Z) (word : Word n) :
+    QProb.Equiv (code.directedTransfer model seedEvent word word) QProb.zero := by
+  unfold directedTransfer
+  refine QProb.equiv_trans (model.tagged.probVal_congr
+    (fibreEvent _ (fibreEvent _ _ word) word) (fun _ => false) ?_) model.tagged.probVal_false
+  intro pair
+  apply Bool.eq_false_iff.mpr
+  intro hit
+  have source := of_decide_eq_true (Bool.and_eq_true_iff.mp hit).1
+  have inner := Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hit).2
+  have dest := of_decide_eq_true inner.1
+  have moves := Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp inner.2).2
+  have accepted : code.accept pair.2 = true := moves.1
+  have diff : pair.2 ≠ code.modal model pair.1 := of_decide_eq_true moves.2
+  change code.acceptedReadout pair.2 = word at dest
+  simp only [acceptedReadout,accepted,if_true] at dest
+  exact diff (dest.trans source.symm)
+
+/-- Restricting the ledger to a seed event and its complement splits
+every cell exactly. -/
+theorem directedTransfer_split (seedEvent : Event Z) (source destination : Word n) :
+    QProb.Equiv (code.directedTransfer model (fun _ => true) source destination)
+      (QProb.add (code.directedTransfer model seedEvent source destination)
+        (code.directedTransfer model (complement seedEvent) source destination)) := by
+  let f := code.modal model ∘ (Prod.fst : Z × Word n → Z)
+  let g := code.acceptedReadout ∘ (Prod.snd : Z × Word n → Word n)
+  let e := fun p : Z × Word n => code.transferEvent model p
+  let first := fibreEvent f (fibreEvent g (fun p => seedEvent p.1 && e p) destination) source
+  let second := fibreEvent f (fibreEvent g (fun p => !seedEvent p.1 && e p) destination) source
+  let all := fibreEvent f (fibreEvent g (fun p => true && e p) destination) source
+  have split : union first second = all := by
+    funext p
+    cases mask : seedEvent p.1 <;> cases yes : decide (f p = source) <;>
+      cases there : decide (g p = destination) <;> cases moved : e p <;>
+      simp only [first,second,all,union,fibreEvent,mask,yes,there,moved,Bool.not_false,Bool.not_true,
+        Bool.false_and,Bool.true_and,Bool.false_or,Bool.or_false]
+  have disjointMasks : disjoint first second := by
+    intro p yes no
+    have fst := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp yes).2).2).1
+    have snd := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp no).2).2).1
+    change seedEvent p.1 = true at fst
+    change (!seedEvent p.1) = true at snd
+    rw [fst] at snd
+    cases snd
+  change QProb.Equiv (model.tagged.probVal all) (QProb.add (model.tagged.probVal first) (model.tagged.probVal second))
+  rw [← split]
+  exact model.tagged.probVal_union_disjoint first second disjointMasks
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code

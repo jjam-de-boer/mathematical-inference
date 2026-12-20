@@ -148,4 +148,92 @@ theorem one_flip_reference_score_ge_target (a : QProb) (live : 0 < a.num)
   simpa only [PositiveRatio.LE,PositiveRatio.mul,PositiveRatio.inv,PositiveRatio.toQProb,
     QProb.LE,QProb.mul,Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using cross
 
+/-- The one-flip reference cost depends on the rational acceptance,
+including when two probability records use different denominators. -/
+theorem one_flip_cost_congr_rate (a b : QProb) (aLive : 0 < a.num) (bLive : 0 < b.num)
+    (aUnit : QProb.LE a QProb.one) (bUnit : QProb.LE b QProb.one)
+    (same : QProb.Equiv a b) (pivot : Fin n) :
+    ExactLog.Equiv
+      (code.nonuniformOneFlip center a aLive aUnit target targetSupport (positive center listed) listed pivot).cost
+      (code.nonuniformOneFlip center b bLive bUnit target targetSupport (positive center listed) listed pivot).cost := by
+  have aCost := code.nonuniformOneFlip_cost center a aLive aUnit target targetSupport
+    (positive center listed) listed pivot
+  have bCost := code.nonuniformOneFlip_cost center b bLive bUnit target targetSupport
+    (positive center listed) listed pivot
+  have sameReject : QProb.Equiv (otherMass a) (otherMass b) :=
+    Nat.le_antisymm (otherMass_antitone (Nat.le_of_eq same.symm) bUnit aUnit)
+      (otherMass_antitone (Nat.le_of_eq same) aUnit bUnit)
+  refine ExactLog.equiv_trans aCost (ExactLog.equiv_trans ?_ (ExactLog.equiv_symm bCost))
+  apply ExactLog.listSum_map_congr
+  intro w _
+  apply entropyTerm_congr
+  refine QProb.add_congr (QProb.mul_congr same (QProb.equiv_refl _)) ?_
+  by_cases central : w = center
+  · rw [if_pos central,if_pos central]
+    exact sameReject
+  · rw [if_neg central,if_neg central]
+    exact QProb.equiv_refl _
+
+/-- Increasing acceptance raises the cost of the one-flip reference
+at a heaviest target word. The decrease at larger rejection is an
+exact entropy comparison, so moving a bound from an actual rate to
+a promised rate does not require truncating the reference profile. -/
+theorem one_flip_cost_mono_acceptance
+    (maximal : ∀ w ∈ code.grid.cells, QProb.LE (target.pmf w) (target.pmf center))
+    (a b : QProb) (aLive : 0 < a.num) (bLive : 0 < b.num)
+    (aUnit : QProb.LE a QProb.one) (bUnit : QProb.LE b QProb.one)
+    (ordered : QProb.LE a b) (pivot : Fin n) :
+    let first := code.nonuniformOneFlip center a aLive aUnit target targetSupport (positive center listed) listed pivot
+    let second := code.nonuniformOneFlip center b bLive bUnit target targetSupport (positive center listed) listed pivot
+    LE (nats first.cost) (nats second.cost) := by
+  intro first second
+  let difference := QProb.sub b a ordered
+  let added := fun w => QProb.mul difference (target.pmf w)
+  have fs : first.seed.AlmostSurely (fun w => w ∈ code.grid.cells) := first.support
+  have ss : second.seed.AlmostSurely (fun w => w ∈ code.grid.cells) := second.support
+  have live := reference_positive code target targetSupport positive center listed b bLive bUnit pivot
+  have firstCell (w : Word n) (apart : w ≠ center) :
+      QProb.Equiv (first.seed.pmf w) (QProb.mul a (target.pmf w)) := by
+    have profile := code.nonuniformOneFlip_seed_pmf center a aLive aUnit target targetSupport
+      (positive center listed) listed pivot w
+    rw [if_neg apart] at profile
+    exact QProb.equiv_trans profile (QProb.add_zero _)
+  have secondCell (w : Word n) (apart : w ≠ center) :
+      QProb.Equiv (second.seed.pmf w) (QProb.mul b (target.pmf w)) := by
+    have profile := code.nonuniformOneFlip_seed_pmf center b bLive bUnit target targetSupport
+      (positive center listed) listed pivot w
+    rw [if_neg apart] at profile
+    exact QProb.equiv_trans profile (QProb.add_zero _)
+  have secondHead : QProb.Equiv (second.seed.pmf center)
+      (QProb.add (QProb.mul b (target.pmf center)) (otherMass b)) := by
+    have profile := code.nonuniformOneFlip_seed_pmf center b bLive bUnit target targetSupport
+      (positive center listed) listed pivot center
+    rw [if_pos rfl] at profile
+    exact profile
+  have concentrated (w : Word n) (inside : w ∈ code.grid.cells) (apart : w ≠ center) :
+      QProb.Equiv (second.seed.pmf w) (QProb.add (first.seed.pmf w) (added w)) := by
+    have bEq : QProb.Equiv b (QProb.add a difference) :=
+      QProb.equiv_trans (QProb.equiv_symm (QProb.sub_add b a ordered)) (QProb.add_comm _ _)
+    exact QProb.equiv_trans (secondCell w apart) (QProb.equiv_trans
+      (QProb.mul_congr bEq (QProb.equiv_refl _)) (QProb.equiv_trans (QProb.add_mul_distrib _ _ _)
+        (QProb.add_congr (QProb.equiv_symm (firstCell w apart)) (QProb.equiv_refl _))))
+  have signs (w : Word n) (inside : w ∈ code.grid.cells) (apart : w ≠ center) :
+      LE zero (nats (flipScore second.seed center w)) := by
+    have order : QProb.LE (second.seed.pmf w) (second.seed.pmf center) :=
+      QProb.le_congr (QProb.equiv_symm (secondCell w apart)) (QProb.equiv_symm secondHead)
+        (QProb.le_trans (QProb.mul_le_mul (QProb.le_refl _) (maximal w inside)) (QProb.le_add_left _ _))
+    exact nats_nonneg ((ExactLog.zero_le_sub_iff _ _).mpr
+      (Code.targetScore_antitone second.seed w center (live w inside) (live center listed) order))
+  have gap := entropy_concentration_charge code.grid first.seed second.seed fs ss live center added zero concentrated signs
+  have base : LE zero (listSum (code.grid.cells.map (fun w => if w = center then zero else mul (qreal (added w)) zero))) := by
+    apply listSum_nonnegative
+    intro term witness
+    obtain ⟨w,_,rfl⟩ := List.mem_map.mp witness
+    by_cases central : w = center
+    · simp only [if_pos central]
+      exact le_refl _
+    · simp only [if_neg central]
+      exact mul_nonnegative (qreal_nonneg _) (le_refl zero)
+  exact (zero_le_sub_iff _ _).mp (le_trans base gap)
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Distance

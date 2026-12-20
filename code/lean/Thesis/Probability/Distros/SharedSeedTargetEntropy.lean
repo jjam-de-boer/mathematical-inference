@@ -261,4 +261,30 @@ theorem entropy_concentration_with_squared_gap {n : Nat} (grid : EntropyGrid (Wo
     spreadSupport positive center added accounted
   exact (le_congr (equiv_refl _) (equiv_symm exactGap)).mp (add_le_add bend (le_refl _))
 
+/-- A one-sided displacement by `width` increases a natural
+logarithm by at most the width times an upper bound on the inverse
+of the base. The estimate also covers decreases and equality. -/
+theorem natural_log_increase_le_scaled_width (base value : PositiveRatio)
+    (width : QProb) (factor : Nat) (inverse : base.den ≤ factor*base.num)
+    (inside : QProb.LE value.toQProb (QProb.add base.toQProb width))
+    (small : QProb.LE width base.toQProb) :
+    LE (nats (ExactLog.log (value.mul base.inv))) (qreal (QProb.scale factor width)) := by
+  rcases PositiveRatio.le_total base value with rising | falling
+  · have upper := (natural_log_ratio_le_relative_width base value width rising inside small).2
+    have rational : QProb.LE (QProb.div width base.toQProb base.num_pos) (QProb.scale factor width) := by
+      change (width.num*base.den)*width.den ≤ (factor*width.num)*(width.den*base.num)
+      calc
+        _ = (width.num*width.den)*base.den := by ac_rfl
+        _ ≤ (width.num*width.den)*(factor*base.num) := Nat.mul_le_mul_left _ inverse
+        _ = _ := by ac_rfl
+    exact le_trans upper (qreal_le rational)
+  · have unit : PositiveRatio.LE (value.mul base.inv) PositiveRatio.one := by
+      change (value.num*base.den)*1 ≤ 1*(value.den*base.num)
+      simpa only [Nat.one_mul,Nat.mul_one,Nat.mul_comm] using falling
+    have upper : ExactLog.LE (ExactLog.log (value.mul base.inv)) ExactLog.zero :=
+      (ExactLog.log_le_log_iff _ PositiveRatio.one).mpr unit
+    have lnSign := le_trans (qreal_nonneg RationalLogSecant.limit.positiveInverseLower.toQProb) lnTwo_lower
+    exact le_trans ((le_congr (equiv_refl _) nats_zero).mp
+      (mul_le_mul_nonnegative_right lnSign (ExactLog.interpret_mono upper))) (qreal_nonneg _)
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Distance
