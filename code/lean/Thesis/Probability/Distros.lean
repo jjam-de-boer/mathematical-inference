@@ -38,6 +38,10 @@ import Thesis.Probability.Distros.SharedSeedTargetEntropy
 import Thesis.Probability.Distros.SharedSeedTargetConcentration
 import Thesis.Probability.Distros.SharedSeedTargetWitnessGain
 import Thesis.Probability.Distros.SharedSeedThreeWordTie
+import Thesis.Probability.Distros.SharedSeedThreeWordCubicObjective
+import Thesis.Probability.Distros.SharedSeedThreeWordConcentration
+import Thesis.Probability.Distros.SharedSeedThreeWordPairWitness
+import Thesis.Probability.Distros.SharedSeedThreeWordPairGainBound
 import Thesis.Probability.Distros.SharedSeedNonuniformConverse
 import Thesis.Probability.Distros.SharedSeedNonuniformTwoBit
 import Thesis.Probability.Distros.SharedSeedParity

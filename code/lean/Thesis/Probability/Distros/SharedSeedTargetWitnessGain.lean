@@ -113,4 +113,39 @@ theorem target_witness_entropy_gain (small : ∀ i, QProb.LT (odds i) QProb.one)
   exact (le_congr (equiv_trans (zero_add _) sumMatch) (equiv_symm gap)).mp
     (add_le_add kl (le_refl _))
 
+/-- The selected word receives all rejection in the one-flip
+reference. For every other word this can only increase the centre
+to destination ratio compared with the accepted target itself. -/
+theorem one_flip_reference_score_ge_target (a : QProb) (live : 0 < a.num)
+    (unit : QProb.LE a QProb.one) (pivot : Fin n) (w : Word n) (inside : w ∈ code.grid.cells)
+    (apart : w ≠ center) :
+    let ref := code.nonuniformOneFlip center a live unit target targetSupport (positive center listed) listed pivot
+    ExactLog.LE (flipScore target center w) (flipScore ref.seed center w) := by
+  intro ref
+  let baseC := QProb.mul a (target.pmf center)
+  let baseW := QProb.mul a (target.pmf w)
+  have centerMass := code.nonuniformOneFlip_seed_pmf center a live unit target targetSupport
+    (positive center listed) listed pivot center
+  have otherMassEq := code.nonuniformOneFlip_seed_pmf center a live unit target targetSupport
+    (positive center listed) listed pivot w
+  rw [if_pos rfl] at centerMass
+  rw [if_neg apart] at otherMassEq
+  have factor : QProb.Equiv (QProb.mul (target.pmf center) baseW) (QProb.mul baseC (target.pmf w)) := by
+    change ((target.pmf center).num*(a.num*(target.pmf w).num))*((a.den*(target.pmf center).den)*(target.pmf w).den)
+      = ((a.num*(target.pmf center).num)*(target.pmf w).num)*((target.pmf center).den*(a.den*(target.pmf w).den))
+    ac_rfl
+  have cross : QProb.LE (QProb.mul (target.pmf center) (ref.seed.pmf w))
+      (QProb.mul (ref.seed.pmf center) (target.pmf w)) :=
+    QProb.le_congr (QProb.equiv_symm (QProb.equiv_trans
+      (QProb.mul_congr (QProb.equiv_refl _) (QProb.equiv_trans otherMassEq (QProb.add_zero _))) factor))
+      (QProb.mul_congr (QProb.equiv_symm centerMass) (QProb.equiv_refl _))
+      (QProb.mul_le_mul (QProb.le_add_left _ _) (QProb.le_refl _))
+  have refLive := reference_positive code target targetSupport positive center listed a live unit pivot
+  have expected := flipScore_log_ratio target center w (positive center listed) (positive w inside)
+  have actual := flipScore_log_ratio ref.seed center w (refLive center listed) (refLive w inside)
+  refine (ExactLog.le_congr (ExactLog.equiv_symm expected) (ExactLog.equiv_symm actual)).mp ?_
+  apply (ExactLog.log_le_log_iff _ _).mpr
+  simpa only [PositiveRatio.LE,PositiveRatio.mul,PositiveRatio.inv,PositiveRatio.toQProb,
+    QProb.LE,QProb.mul,Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using cross
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Distance

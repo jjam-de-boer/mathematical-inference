@@ -489,4 +489,49 @@ theorem targetProduct_contribution_monomial
     _ = (H*D*A)*(J*b.den) := by ac_rfl
     _ = _ := by rw [product]; ac_rfl
 
+/-- Actual rejection is the accepted centre mass times the rejected
+odds polynomial. The polynomial starts with the sum of the odds
+because every single flip is rejected. This form is convenient for
+bounding the calibrated odds at a fixed actual rejection. -/
+theorem targetProduct_rejection_mul
+    (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
+    (fits : code.TargetProductFits target center odds listed)
+    (small : ∀ i, QProb.LT (odds i) QProb.one) :
+    let W := code.targetProduct target center odds listed centerLive
+    QProb.Equiv (code.rejection W)
+      (QProb.mul (QProb.mul (W.proposal.probVal code.accept) (target.pmf center))
+        (oddsEventSum center odds (complement code.accept))) := by
+  intro W
+  let R := W.proposal
+  let a := R.probVal code.accept
+  let r := code.rejection W
+  let B := oddsEventSum center odds (complement code.accept)
+  let N := code.grid.cells.length
+  let weight := QProb.mul (QProb.scale N (target.pmf center)) B
+  let mapped := code.oddsMixtureRejection weight
+  have rejection := code.targetProduct_rejection_odds target center odds listed centerLive targetSupport fits small
+  have split := (eventMass_add_complement R.atoms code.accept).trans R.total_mass
+  change a.num+r.num = R.den at split
+  have unit : QProb.LE r QProb.one := R.probVal_le_one (complement code.accept)
+  have mappedUnit : QProb.LE mapped QProb.one := by
+    change weight.num*1 ≤ 1*(N*weight.den+weight.num)
+    simpa only [Nat.one_mul,Nat.mul_one] using Nat.le_add_left weight.num (N*weight.den)
+  have complementEq : QProb.Equiv (otherMass r) (otherMass mapped) :=
+    Nat.le_antisymm (otherMass_antitone (Nat.le_of_eq rejection.symm) mappedUnit unit)
+      (otherMass_antitone (Nat.le_of_eq rejection) unit mappedUnit)
+  have actualAcceptance : QProb.Equiv a (otherMass r) := by
+    change a.num*R.den = (R.den-r.num)*R.den
+    exact congrArg (·*R.den) (by omega)
+  refine QProb.equiv_trans rejection ?_
+  refine QProb.equiv_trans ?_ (QProb.mul_congr (QProb.mul_congr
+    (QProb.equiv_symm (QProb.equiv_trans actualAcceptance complementEq)) (QProb.equiv_refl _)) (QProb.equiv_refl _))
+  let T := target.pmf center
+  let den := N*(T.den*B.den)+(N*T.num)*B.num
+  change ((N*T.num)*B.num)*((den*T.den)*B.den) =
+    (((den-(N*T.num)*B.num)*T.num)*B.num)*den
+  change ((N*T.num)*B.num)*((den*T.den)*B.den) =
+    ((((N*(T.den*B.den)+(N*T.num)*B.num)-(N*T.num)*B.num)*T.num)*B.num)*den
+  rw [Nat.add_sub_cancel]
+  ac_rfl
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code

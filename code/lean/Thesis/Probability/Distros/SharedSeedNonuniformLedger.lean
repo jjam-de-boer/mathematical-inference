@@ -1,5 +1,6 @@
 import Thesis.Probability.Distros.SharedSeedNonuniformWitness
 import Thesis.Probability.Distros.SharedSeedDirectedTransfer
+import Thesis.Probability.Distros.SharedSeedExactRejectionConcentration
 import Thesis.Probability.Distros.RelativeEntropySupport
 import Thesis.Probability.Distros.LogExpectation
 
@@ -204,5 +205,60 @@ theorem targetScore_min_le_entropy (target : Distro (Word n))
     (ExactLog.equiv_symm (targetCross_eq_scoreSum code target target targetSupport targetSupport positive))
     (target.crossEntropy_self code.grid targetSupport positive)
   exact (ExactLog.le_congr constant weighted).mp bound
+
+/-- The entropy gain from the repaired ledger to the modal readout
+is the exact KL residual plus the incoming score minus the outgoing
+score, both evaluated at the positive ledger law. The balance uses
+actual accepted masses and therefore applies to nonuniform targets.
+Each accepted move contributes its destination surprisal less its
+source surprisal. No estimate has yet been made on those scores. -/
+theorem modal_entropy_gain_eq_KL_add_directed
+    (positive : (code.rejectionLedger model).GridPositive code.grid) :
+    let B := code.rejectionLedger model
+    let P := model.seed.map (code.modal model)
+    let bs := code.rejectionLedger_support model
+    let ps := code.modalSupport model
+    ExactLog.Equiv (ExactLog.sub (B.entropy code.grid bs) (P.entropy code.grid ps))
+      (ExactLog.add (P.relativeEntropy B code.grid ps bs positive)
+        (ExactLog.sub (scoreSum code (code.transferTo model) (targetScore B))
+          (scoreSum code (code.transferFrom model) (targetScore B)))) := by
+  intro B P bs ps
+  let score := targetScore B
+  let into := code.transferTo model
+  let out := code.transferFrom model
+  let b := scoreSum code B.pmf score
+  let p := scoreSum code P.pmf score
+  let x := scoreSum code into score
+  let y := scoreSum code out score
+  let h := P.entropy code.grid ps
+  have pmfBalance (w : Word n) (inside : w ∈ code.grid.cells) :
+      QProb.Equiv (QProb.add (P.pmf w) (into w)) (QProb.add (B.pmf w) (out w)) :=
+    QProb.equiv_trans (code.modal_balance_actual model w inside)
+      (QProb.add_congr (QProb.equiv_symm (code.rejectionLedger_pmf_actual model w inside)) (QProb.equiv_refl _))
+  have rawBalance := ExactLog.listSum_map_congr code.grid.cells
+    (fun w => ExactLog.scaleRatio (QProb.add (P.pmf w) (into w)) (score w))
+    (fun w => ExactLog.scaleRatio (QProb.add (B.pmf w) (out w)) (score w))
+    (fun w within => ExactLog.scaleRatio_weight_congr (pmfBalance w within) (score w))
+  have balance : ExactLog.Equiv (ExactLog.add p x) (ExactLog.add b y) :=
+    ExactLog.equiv_trans (ExactLog.equiv_symm (scoreSum_add code P.pmf into score))
+      (ExactLog.equiv_trans rawBalance (scoreSum_add code B.pmf out score))
+  have split : ExactLog.Equiv (ExactLog.sub (ExactLog.add p x) y) b :=
+    ExactLog.sub_eq_of_add (ExactLog.equiv_trans balance (ExactLog.add_comm b y))
+  have entropyB : ExactLog.Equiv (B.entropy code.grid bs) b :=
+    ExactLog.equiv_trans (ExactLog.equiv_symm (B.crossEntropy_self code.grid bs positive))
+      (targetCross_eq_scoreSum code B B bs bs positive)
+  have kl : ExactLog.Equiv (P.relativeEntropy B code.grid ps bs positive) (ExactLog.sub p h) :=
+    ExactLog.equiv_trans (P.relativeEntropy_cross_sub B code.grid ps bs positive)
+      (ExactLog.add_congr (targetCross_eq_scoreSum code P B ps bs positive) (ExactLog.equiv_refl _))
+  refine ExactLog.equiv_trans (ExactLog.add_congr
+    (ExactLog.equiv_trans entropyB (ExactLog.equiv_symm split)) (ExactLog.equiv_refl _)) ?_
+  refine ExactLog.equiv_trans ?_
+    (ExactLog.add_congr (ExactLog.equiv_symm kl) (ExactLog.equiv_refl (ExactLog.sub x y)))
+  change ExactLog.Equiv (ExactLog.add (ExactLog.add (ExactLog.add p x) (ExactLog.neg y)) (ExactLog.neg h))
+    (ExactLog.add (ExactLog.add p (ExactLog.neg h)) (ExactLog.add x (ExactLog.neg y)))
+  rw [ExactLog.add_assoc p x (ExactLog.neg y),
+    ExactLog.add_assoc p (ExactLog.add x (ExactLog.neg y)) (ExactLog.neg h),
+    ExactLog.add_assoc p (ExactLog.neg h) (ExactLog.add x (ExactLog.neg y))]
+  exact ExactLog.add_congr (ExactLog.equiv_refl _) (ExactLog.add_comm _ _)
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code
