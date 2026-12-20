@@ -35,6 +35,9 @@ import Thesis.Probability.Distros.SharedSeedTargetFlipObjective
 import Thesis.Probability.Distros.SharedSeedTargetProduct
 import Thesis.Probability.Distros.SharedSeedTargetCalibration
 import Thesis.Probability.Distros.SharedSeedTargetEntropy
+import Thesis.Probability.Distros.SharedSeedTargetConcentration
+import Thesis.Probability.Distros.SharedSeedTargetWitnessGain
+import Thesis.Probability.Distros.SharedSeedThreeWordTie
 import Thesis.Probability.Distros.SharedSeedNonuniformConverse
 import Thesis.Probability.Distros.SharedSeedNonuniformTwoBit
 import Thesis.Probability.Distros.SharedSeedParity

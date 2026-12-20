@@ -421,4 +421,72 @@ theorem targetProduct_rejection_odds (targetSupport : target.AlmostSurely (fun w
       _ = _ := by rw [single]; ac_rfl
   · ac_rfl
 
+/-- The portion of an output cell supplied by the single biased
+seed. Corrections elsewhere are deterministic, so this is precisely
+the nonlocal contribution away from the centre. -/
+def targetProductContribution (word : Word n) : QProb :=
+  ⟨(target.pmf center).num * code.count center odds listed word,
+    code.targetProductDen target center odds listed,
+    code.den_pos target center odds listed centerLive⟩
+
+/-- At every other accepted word, the proposal replaces exactly this
+much deterministic seed mass by outputs from the centre. -/
+theorem targetProduct_seed_add_contribution
+    (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
+    (fits : code.TargetProductFits target center odds listed)
+    (word : Word n) (inside : word ∈ code.grid.cells) (apart : word ≠ center) :
+    let W := code.targetProduct target center odds listed centerLive
+    QProb.Equiv (QProb.add (W.seed.pmf word) (code.targetProductContribution target center odds listed centerLive word))
+      (QProb.mul (W.proposal.probVal code.accept) (target.pmf word)) := by
+  intro W
+  let k := code.count center odds listed center
+  let A := target.record.den
+  let H := (target.pmf center).num
+  let y := (target.pmf word).num
+  let c := code.count center odds listed word
+  let D := code.targetProductDen target center odds listed
+  let live := code.den_pos target center odds listed centerLive
+  refine QProb.equiv_trans ?_ (QProb.mul_congr
+    (QProb.equiv_symm (code.targetProduct_rate target center odds listed centerLive targetSupport fits)) (QProb.equiv_refl _))
+  change QProb.Equiv (QProb.add ((code.targetProduct target center odds listed centerLive).seed.pmf word)
+    ⟨H*c,D,live⟩) (QProb.mul (code.targetProductRate target center odds listed centerLive) (target.pmf word))
+  rw [code.targetProduct_seed_pmf target center odds listed centerLive word inside]
+  simp only [if_neg apart,Nat.zero_add]
+  refine QProb.equiv_trans (QProb.add_mk_same_den D live _ _) ?_
+  change ((k*y-H*c)+H*c)*(D*A) = ((k*A)*y)*D
+  rw [Nat.sub_add_cancel (fits word inside)]
+  change (k*y)*(D*A) = ((k*A)*y)*D
+  ac_rfl
+
+/-- The weighted output mass is the calibrated accepted centre mass
+times the monomial of its flipped coordinates. This is the exact
+coefficient to use before taking logarithms or asymptotic bounds. -/
+theorem targetProduct_contribution_monomial
+    (targetSupport : target.AlmostSurely (fun w => w ∈ code.grid.cells))
+    (fits : code.TargetProductFits target center odds listed)
+    (small : ∀ i, QProb.LT (odds i) QProb.one) (word : Word n) :
+    let W := code.targetProduct target center odds listed centerLive
+    QProb.Equiv (code.targetProductContribution target center odds listed centerLive word)
+      (QProb.mul (QProb.mul (W.proposal.probVal code.accept) (target.pmf center)) (oddsMonomial center odds word)) := by
+  intro W
+  let R := code.targetProductComponent center odds listed
+  let b := oddsMonomial center odds word
+  let M := code.count center odds listed center
+  let J := code.count center odds listed word
+  let D := code.targetProductDen target center odds listed
+  let H := (target.pmf center).num
+  let A := target.record.den
+  have law := code.oddsProduct_word_likelihood center odds listed small word
+  change J*(R.den*b.den) = (M*b.num)*R.den at law
+  have product : J*b.den = M*b.num := by
+    apply Nat.eq_of_mul_eq_mul_right R.den_pos
+    simpa only [Nat.mul_assoc,Nat.mul_comm b.den R.den] using law
+  refine QProb.equiv_trans ?_ (QProb.mul_congr (QProb.mul_congr
+    (QProb.equiv_symm (code.targetProduct_rate target center odds listed centerLive targetSupport fits)) (QProb.equiv_refl _))
+    (QProb.equiv_refl _))
+  change (H*J)*((D*A)*b.den) = (((M*A)*H)*b.num)*D
+  calc
+    _ = (H*D*A)*(J*b.den) := by ac_rfl
+    _ = _ := by rw [product]; ac_rfl
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.Code
