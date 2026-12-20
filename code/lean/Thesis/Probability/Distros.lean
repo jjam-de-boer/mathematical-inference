@@ -67,6 +67,10 @@ import Thesis.Probability.Distros.QualitativePrior
 import Thesis.Probability.Distros.DeterministicLearnability
 import Thesis.Probability.Distros.TicketLikelihoodBayes
 import Thesis.Probability.Distros.MultinomialTypeMode
+import Thesis.Probability.Distros.RelativeEntropyRefinementTower
+import Thesis.Probability.Distros.EmpiricalUrnDivergence
+import Thesis.Probability.Distros.EmpiricalUrnConcentration
+import Thesis.Probability.Distros.StochasticLearnability
 import Thesis.Probability.Distros.FixedWidthPriorCode
 import Thesis.Probability.Distros.PrefixPriorOdds
 import Thesis.Probability.Distros.Pinsker
