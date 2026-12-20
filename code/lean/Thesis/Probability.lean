@@ -8,6 +8,8 @@ import Thesis.Probability.FiniteGrandThermodynamicIdentification
 import Thesis.Probability.FinitePhysicalDegeneracy
 import Thesis.Probability.ConstructivePotentialUniqueness
 import Thesis.Probability.FiniteStatisticalEntropy
+import Thesis.Probability.ComplexityPriorTilt
+import Thesis.Probability.ComplexityPriorOddsReal
 import Thesis.Probability.ConstructiveRealFittedGibbsCertificates
 import Thesis.Probability.ConstructiveRealExternalEntropyCertificate
 import Thesis.Probability.ExchangeableCountBinomial

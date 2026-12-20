@@ -215,5 +215,70 @@ theorem project_minimizer (respects : ∀ {p q : Distro B}, p.SameLaw q → admi
   exact ExactLog.le_trans (R.coarse_le_fine best)
     ((ExactLog.le_congr (ExactLog.equiv_refl _) (R.lift_KL competitor)).mp (optimal (R.lift competitor) permitted))
 
+open FiniteProbRecord in
+/-- Locality in its conditional form. A piece of evidence that merely
+changes class masses leaves the reference proportions inside each
+remaining live class intact. -/
+def RetainsReferenceRows (law : R.Fine) : Prop :=
+  ∀ b ∈ R.target.cells, ∀ live : law.val.record.EventPositive (fibreEvidence R.meaning b),
+    ∃ baseline : R.reference.record.EventPositive (fibreEvidence R.meaning b),
+      (fibreConditional law.val R.meaning b live).SameLaw (fibreConditional R.reference R.meaning b baseline)
+
+theorem lift_retainsReferenceRows (coarse : R.Coarse) :
+    R.RetainsReferenceRows (R.lift coarse) := by
+  intro b listed live
+  have mass := joinFibres_mass coarse.val R.target coarse.property.1 R.meaning
+    (R.referenceRow coarse) R.reference (R.referenceRow_fits coarse) b listed
+  have supported := (QProb.equiv_num_pos_iff mass).mp live
+  obtain ⟨measured, condition⟩ := joinFibres_condition coarse.val R.target coarse.property.1 R.meaning
+    (R.referenceRow coarse) R.reference (R.referenceRow_fits coarse) b listed supported
+  exact ⟨R.referenceLive coarse b supported, condition⟩
+
+open FiniteProbRecord in
+/-- Once the class masses are fixed, reference-row locality forces the
+complete fine law. This statement refers to actual conditional laws
+and their support and contains no entropy optimization premise. -/
+theorem lift_unique_from_locality (coarse : R.Coarse) (candidate : R.Fine)
+    (classes : (R.project candidate).val.SameLaw coarse.val)
+    (retained : R.RetainsReferenceRows candidate) :
+    candidate.val.SameLaw (R.lift coarse).val := by
+  let lifted := R.lift coarse
+  have liftedClasses := R.project_lift coarse
+  have liftRows := R.lift_retainsReferenceRows coarse
+  apply Distro.sameLaw_of_pmf
+  intro cell
+  by_cases listed : cell ∈ R.source.cells
+  · let cls := R.meaning cell
+    have present : cls ∈ R.target.cells := R.covers cell listed
+    have cMass := QProb.equiv_trans (QProb.equiv_symm (candidate.val.map_pmf R.meaning cls))
+      (classes (singletonEvent cls))
+    have lMass := QProb.equiv_trans (QProb.equiv_symm (lifted.val.map_pmf R.meaning cls))
+      (liftedClasses (singletonEvent cls))
+    have cSplit := fibre_mass_split candidate.val R.meaning cls (singletonEvent cell)
+    have lSplit := fibre_mass_split lifted.val R.meaning cls (singletonEvent cell)
+    rw [fibre_event_eq R.meaning cls cell rfl] at cSplit lSplit
+    by_cases live : 0 < (coarse.val.pmf cls).num
+    · have cLive : candidate.val.record.EventPositive (fibreEvidence R.meaning cls) :=
+        (QProb.equiv_num_pos_iff cMass).mpr live
+      have lLive : lifted.val.record.EventPositive (fibreEvidence R.meaning cls) :=
+        (QProb.equiv_num_pos_iff lMass).mpr live
+      obtain ⟨_, cRow⟩ := retained cls present cLive
+      obtain ⟨_, lRow⟩ := liftRows cls present lLive
+      rw [dif_pos cLive] at cSplit
+      rw [dif_pos lLive] at lSplit
+      exact QProb.equiv_trans cSplit (QProb.equiv_trans (QProb.mul_congr
+        (QProb.equiv_trans cMass (QProb.equiv_symm lMass))
+        (QProb.equiv_trans (cRow (singletonEvent cell)) (QProb.equiv_symm (lRow (singletonEvent cell)))))
+        (QProb.equiv_symm lSplit))
+    · have cNull : ¬ candidate.val.record.EventPositive (fibreEvidence R.meaning cls) :=
+        fun positive => live ((QProb.equiv_num_pos_iff cMass).mp positive)
+      have lNull : ¬ lifted.val.record.EventPositive (fibreEvidence R.meaning cls) :=
+        fun positive => live ((QProb.equiv_num_pos_iff lMass).mp positive)
+      rw [dif_neg cNull] at cSplit
+      rw [dif_neg lNull] at lSplit
+      exact QProb.equiv_trans cSplit (QProb.equiv_symm lSplit)
+  · exact QProb.equiv_trans (pmf_off_grid candidate.val R.source candidate.property.1 cell listed)
+      (QProb.equiv_symm (pmf_off_grid lifted.val R.source lifted.property.1 cell listed))
+
 end ReferenceRefinement
 end Thesis.Probability.Distros

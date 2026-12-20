@@ -60,6 +60,10 @@ import Thesis.Probability.Distros.EntropyConcavity
 import Thesis.Probability.Distros.EntropyUniform
 import Thesis.Probability.Distros.RelativeEntropySupport
 import Thesis.Probability.Distros.RelativeEntropyReferenceLift
+import Thesis.Probability.Distros.QualitativePrior
+import Thesis.Probability.Distros.DeterministicLearnability
+import Thesis.Probability.Distros.TicketLikelihoodBayes
+import Thesis.Probability.Distros.MultinomialTypeMode
 import Thesis.Probability.Distros.FixedWidthPriorCode
 import Thesis.Probability.Distros.PrefixPriorOdds
 import Thesis.Probability.Distros.Pinsker
