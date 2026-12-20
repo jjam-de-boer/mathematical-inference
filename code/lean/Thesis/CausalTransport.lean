@@ -2,6 +2,7 @@ import Thesis.CausalTransport.CertifiedModeComputation
 import Thesis.CausalTransport.CatalogueSymmetry
 import Thesis.CausalTransport.CatalogueDesign
 import Thesis.CausalTransport.CataloguePosteriorBounds
+import Thesis.CausalTransport.CataloguePriorStudy
 import Thesis.CausalTransport.CatalogueReadoutQuotient
 import Thesis.CausalTransport.NativePriorCode
 import Thesis.CausalTransport.CatalogueIIDSymmetry

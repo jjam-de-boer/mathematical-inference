@@ -51,6 +51,9 @@ import Thesis.Examples.PrefixPriorCode
 import Thesis.Examples.OrbitReferenceProjection
 import Thesis.Examples.PriorUpdateOrder
 import Thesis.Examples.LearnabilityPrior
+import Thesis.Examples.PriorStudyWorkflow
+import Thesis.Examples.QualitativeUpdateLimits
+import Thesis.Examples.MergerUniformity
 import Thesis.Examples.ModelDescriptionCost
 import Thesis.Examples.InferenceWorkflow
 import Thesis.Examples.CatalogueSampling
