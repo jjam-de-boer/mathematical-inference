@@ -184,6 +184,7 @@ import Thesis.CausalTransport.ProjectedParityFactorization
 import Thesis.CausalTransport.CliqueParityFitting
 import Thesis.CausalTransport.CliqueParityExactChecker
 import Thesis.CausalTransport.CliqueParityFixedLawIdentification
+import Thesis.CausalTransport.CliqueForestParityChecker
 import Thesis.CausalTransport.CliqueDistrictEventBounds
 import Thesis.CausalTransport.CliqueDistrictConditionalBounds
 import Thesis.CausalTransport.ProjectedHiddenDAGModels
