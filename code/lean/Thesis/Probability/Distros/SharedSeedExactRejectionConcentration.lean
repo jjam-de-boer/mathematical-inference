@@ -43,10 +43,9 @@ theorem rejectionLedger_support : (code.rejectionLedger model).AlmostSurely (fun
 
 /-- The accounted mass of every accepted word is its actual
 unconditional accepted mass plus its actual rejection fibre. -/
-theorem rejectionLedger_pmf {threshold : QProb} (fit : code.Feasible model threshold)
-    (w : Word n) (listed : w ∈ code.grid.cells) :
+theorem rejectionLedger_pmf_actual (w : Word n) (listed : w ∈ code.grid.cells) :
     QProb.Equiv ((code.rejectionLedger model).pmf w)
-      (QProb.add (code.baseline model) (code.rejectionAt model w)) := by
+      (QProb.add (model.proposal.probVal (singletonEvent w)) (code.rejectionAt model w)) := by
   let R := model.tagged
   let report := fun pair : Z × Word n => if code.accept pair.2 then pair.2 else code.modal model pair.1
   let accepted := fun pair : Z × Word n => singletonEvent w pair.2
@@ -72,11 +71,21 @@ theorem rejectionLedger_pmf {threshold : QProb} (fit : code.Feasible model thres
         · exact Bool.noConfusion (yes.symm.trans (membership pair selected))
       simp only [report,yes,Bool.false_eq_true,if_false,rejected,fibreEvent,Bool.not_false,Bool.and_true,union,off,Bool.false_or,singletonEvent]
     · simp only [report,yes,if_true,rejected,fibreEvent,Bool.not_true,Bool.and_false,union,Bool.or_false,accepted]
-  have observed := QProb.equiv_trans (model.tagged_output (singletonEvent w)) (code.proposal_accepted_mass model fit w listed)
+  have observed := model.tagged_output (singletonEvent w)
   have readLaw := R.map_probVal report (singletonEvent w)
   rw [read] at readLaw
   exact QProb.equiv_trans readLaw (QProb.equiv_trans (R.probVal_union_disjoint accepted rejected separate)
     (QProb.add_congr observed (QProb.equiv_refl _)))
+
+/-- Exact uniformity specializes every retained singleton in the
+rejection ledger to the same mass. The rejection fibres themselves
+still come from the supplied protocol. -/
+theorem rejectionLedger_pmf {threshold : QProb} (fit : code.Feasible model threshold)
+    (w : Word n) (listed : w ∈ code.grid.cells) :
+    QProb.Equiv ((code.rejectionLedger model).pmf w)
+      (QProb.add (code.baseline model) (code.rejectionAt model w)) :=
+  QProb.equiv_trans (code.rejectionLedger_pmf_actual model w listed)
+    (QProb.add_congr (code.proposal_accepted_mass model fit w listed) (QProb.equiv_refl _))
 
 private def qreal (p : QProb) : ConstructiveReal := ofSignedRatio p.toSignedRatio
 

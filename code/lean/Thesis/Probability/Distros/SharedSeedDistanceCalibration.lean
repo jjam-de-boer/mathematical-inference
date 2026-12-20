@@ -132,6 +132,76 @@ private theorem rejected_odds_at_zero (code : Code n) (center : Word n) (listed 
       exact QProb.equiv_trans (QProb.add_congr (QProb.equiv_refl QProb.zero) ih) (QProb.add_zero QProb.zero)
   exact QProb.equiv_trans sum (zeros rows)
 
+/-- Find a rational odds scale on the feasible side of the rejection
+budget, within a prescribed tolerance. The search stays below the given
+ceiling and scales the rejected odds sum by a supplied rational factor.
+For nonuniform targets the factor is the code size times the target mass
+at the centre. The same search with unit factor gives the uniform case. -/
+theorem exists_scaled_odds_mesh (code : Code n) (center : Word n) (listed : center ∈ code.grid.cells)
+    (weights : Weights n) (ceiling : PositiveRatio) (ceilingSmall : QProb.LE ceiling.toQProb half)
+    (factor : QProb) (factorCap : Nat) (bounded : QProb.LE factor (QProb.ofNat factorCap))
+    (budget accuracy : QProb) (strict : budget.num < budget.den) (accuracyLive : 0 < accuracy.num)
+    (endCovers : QProb.LE (code.oddsTarget budget strict) (QProb.mul factor ceiling.toQProb)) :
+    ∃ parameter, QProb.LE parameter ceiling.toQProb ∧
+      let rejected := Code.oddsEventSum center (Code.scaledOdds weights.prob parameter) (complement code.accept)
+      let actual := code.oddsMixtureRejection (QProb.mul factor rejected)
+      QProb.LE actual budget ∧ QProb.LE budget (QProb.add actual accuracy) := by
+  let slope := Code.oddsSlope n
+  let M := (1+factorCap*slope)*accuracy.den
+  let Mpos : 0 < M := Nat.mul_pos (Nat.add_pos_left Nat.zero_lt_one _) accuracy.den_pos
+  let den := M*ceiling.den
+  let denPos := Nat.mul_pos Mpos ceiling.den_pos
+  let theta := fun i : Nat => (⟨i*ceiling.num,den,denPos⟩ : QProb)
+  let eta : QProb := ⟨ceiling.num,den,denPos⟩
+  let B := fun i => Code.oddsEventSum center (Code.scaledOdds weights.prob (theta i)) (complement code.accept)
+  let sample := fun i => QProb.mul factor (B i)
+  have thetaCap (i : Nat) (inside : i ≤ M) : QProb.LE (theta i) ceiling.toQProb := by
+    change (i*ceiling.num)*ceiling.den ≤ ceiling.num*(M*ceiling.den)
+    calc
+      _ = i*(ceiling.num*ceiling.den) := by ac_rfl
+      _ ≤ M*(ceiling.num*ceiling.den) := Nat.mul_le_mul_right _ inside
+      _ = _ := by ac_rfl
+  have thetaUnit (i : Nat) (inside : i ≤ M) : QProb.LE (theta i) QProb.one :=
+    QProb.le_trans (thetaCap i inside) (QProb.le_trans ceilingSmall (by decide))
+  have rawZero := rejected_odds_at_zero code center listed weights (theta 0) (by change 0*ceiling.num = 0; simp)
+  have startZero : QProb.Equiv (sample 0) QProb.zero := by
+    refine QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) rawZero) ?_
+    simp only [QProb.Equiv,QProb.mul,QProb.zero,Nat.mul_zero,Nat.zero_mul]
+  have first := QProb.le_congr (QProb.equiv_symm startZero) (QProb.equiv_refl _) (QProb.zero_le (code.oddsTarget budget strict))
+  have last : QProb.LE (code.oddsTarget budget strict) (sample M) := by
+    have exactCeiling : QProb.Equiv ceiling.toQProb (theta M) := by
+      change ceiling.num*(M*ceiling.den) = (M*ceiling.num)*ceiling.den
+      ac_rfl
+    exact QProb.le_trans (QProb.le_congr (QProb.equiv_refl _)
+      (QProb.mul_congr (QProb.equiv_refl _) exactCeiling) endCovers)
+      (QProb.mul_le_mul (QProb.le_refl _) (parameter_le_rejected_odds code center listed weights (theta M)
+        (QProb.le_trans (thetaCap M (Nat.le_refl M)) ceilingSmall)))
+  have tickBound : QProb.LE (QProb.mul factor (QProb.scale slope eta)) accuracy := by
+    refine QProb.le_trans (QProb.mul_le_mul bounded (QProb.le_refl _)) ?_
+    have ceilUnit := QProb.le_trans ceilingSmall (show QProb.LE half QProb.one by decide)
+    have ceilNum : ceiling.num ≤ ceiling.den := num_le_den ceilUnit
+    change (factorCap*(slope*ceiling.num))*accuracy.den ≤ accuracy.num*(1*(M*ceiling.den))
+    have denBound : factorCap*slope*accuracy.den ≤ M := Nat.mul_le_mul_right _ (Nat.le_add_left _ _)
+    have combined := Nat.mul_le_mul denBound ceilNum
+    have widened := Nat.le_trans combined (Nat.le_mul_of_pos_left _ accuracyLive)
+    simpa only [Nat.one_mul,Nat.mul_assoc,Nat.mul_comm,Nat.mul_left_comm] using widened
+  have step (i : Nat) (inRange : i < M) : QProb.LE (sample (i+1)) (QProb.add (sample i) accuracy) := by
+    have neighbor : QProb.Equiv (theta (i+1)) (QProb.add (theta i) eta) := by
+      change QProb.Equiv (⟨(i+1)*ceiling.num,den,denPos⟩ : QProb)
+        (QProb.add (⟨i*ceiling.num,den,denPos⟩ : QProb) eta)
+      rw [Nat.add_mul,Nat.one_mul]
+      exact QProb.equiv_symm (QProb.add_mk_same_den den denPos _ _)
+    have difference : QProb.LE (theta (i+1)) (QProb.add (theta i) eta) :=
+      QProb.le_congr (QProb.equiv_refl _) neighbor (QProb.le_refl _)
+    have eventBound := Code.oddsEventSum_le_add center weights.prob weights.bounded
+      (theta i) (theta (i+1)) eta (thetaUnit i (Nat.le_of_lt inRange)) (thetaUnit (i+1) inRange)
+      difference (complement code.accept)
+    exact QProb.le_trans (QProb.le_congr (QProb.equiv_refl _) (QProb.mul_add_distrib _ _ _)
+      (QProb.mul_le_mul (QProb.le_refl _) eventBound))
+      (QProb.add_le_add (QProb.le_refl _) tickBound)
+  obtain ⟨index,inRange,meets,close⟩ := code.oddsMesh_rejection_budget budget strict sample accuracy M first last step
+  exact ⟨theta index,thetaCap index inRange,meets,close⟩
+
 /-- For any positive rational tolerance, there is a feasible rational
 sampler below the rejection budget and within that tolerance of it.
 The full-grid search uses the actual rejected odds polynomial of the
@@ -143,50 +213,22 @@ theorem exists_calibrated_product (code : Code n) (center : Word n) (listed : ce
       let model := code.oddsProduct center (Code.scaledOdds weights.prob parameter) listed
       code.Feasible model (otherMass budget) ∧ QProb.LE (code.rejection model) budget ∧
       QProb.LE budget (QProb.add (code.rejection model) tolerance) := by
-  let slope := Code.oddsSlope n
-  let M := (1+slope)*tolerance.den
-  let den := 2*M
-  have Mpos : 0 < M := Nat.mul_pos (by omega) tolerance.den_pos
-  have denPos := Nat.mul_pos Nat.zero_lt_two Mpos
-  let theta := fun i : Nat => (⟨i,den,denPos⟩ : QProb)
-  let eta : QProb := ⟨1,den,denPos⟩
-  let B := fun i => Code.oddsEventSum center (Code.scaledOdds weights.prob (theta i)) (complement code.accept)
-  have thetaSmall (i : Nat) (inside : i ≤ M) : QProb.LE (theta i) half := by
-    change i*2 ≤ 1*(2*M)
-    simpa only [Nat.one_mul,Nat.mul_comm] using Nat.mul_le_mul_right 2 inside
-  have thetaUnit (i : Nat) (inside : i ≤ M) : QProb.LE (theta i) QProb.one :=
-    QProb.le_trans (thetaSmall i inside) (by decide)
-  have first := QProb.le_congr (QProb.equiv_symm (rejected_odds_at_zero code center listed weights (theta 0) rfl))
-    (QProb.equiv_refl _) (QProb.zero_le (code.oddsTarget budget strict))
-  have last : QProb.LE (code.oddsTarget budget strict) (B M) := by
-    have exactHalf : QProb.Equiv half (theta M) := by
-      change 1*(2*M) = M*2
-      rw [Nat.one_mul,Nat.mul_comm]
-    exact QProb.le_trans (QProb.le_congr (QProb.equiv_refl _) exactHalf near)
-      (parameter_le_rejected_odds code center listed weights (theta M) (thetaSmall M (Nat.le_refl M)))
-  have accuracy : QProb.LE (QProb.scale slope eta) tolerance := by
-    change (slope*1)*tolerance.den ≤ tolerance.num*(2*M)
-    have step : slope ≤ 2*(1+slope) := by omega
-    have enough : slope*tolerance.den ≤ 2*M := by
-      simpa only [M,Nat.mul_assoc] using Nat.mul_le_mul_right tolerance.den step
-    exact Nat.le_trans (by simpa only [Nat.mul_one] using enough)
-      (Nat.le_mul_of_pos_left _ tolerancePositive)
-  have meshBound (i : Nat) (inRange : i < M) : QProb.LE (B (i+1)) (QProb.add (B i) tolerance) := by
-    have neighbor : QProb.Equiv (theta (i+1)) (QProb.add (theta i) eta) :=
-      QProb.equiv_symm (QProb.add_mk_same_den den denPos i 1)
-    have difference : QProb.LE (theta (i+1)) (QProb.add (theta i) eta) :=
-      QProb.le_congr (QProb.equiv_refl _) neighbor (QProb.le_refl _)
-    have eventBound := Code.oddsEventSum_le_add center weights.prob weights.bounded
-      (theta i) (theta (i+1)) eta (thetaUnit i (Nat.le_of_lt inRange)) (thetaUnit (i+1) inRange)
-      difference (complement code.accept)
-    exact QProb.le_trans eventBound (QProb.add_le_add (QProb.le_refl _) accuracy)
-  obtain ⟨index,inRange,meets,close⟩ := code.oddsMesh_rejection_budget budget strict B tolerance M first last meshBound
-  let parameter := theta index
+  let ceiling : PositiveRatio := ⟨1,2,by decide,by decide⟩
+  have endpoint : QProb.LE (code.oddsTarget budget strict) (QProb.mul QProb.one ceiling.toQProb) :=
+    QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm (QProb.one_mul _)) near
+  obtain ⟨parameter,parameterSmall,meets,close⟩ := exists_scaled_odds_mesh code center listed weights
+    ceiling (QProb.le_refl half) QProb.one 1 (QProb.le_refl _) budget tolerance strict tolerancePositive endpoint
   let odds := Code.scaledOdds weights.prob parameter
   let model := code.oddsProduct center odds listed
-  have usable := scaled_lt_one weights parameter (thetaSmall index inRange)
+  let B := Code.oddsEventSum center odds (complement code.accept)
+  have erase : QProb.Equiv (code.oddsMixtureRejection (QProb.mul QProb.one B)) (code.oddsMixtureRejection B) :=
+    Nat.le_antisymm
+      (code.oddsMixtureRejection_mono (QProb.le_congr (QProb.equiv_symm (QProb.one_mul _)) (QProb.equiv_refl _) (QProb.le_refl _)))
+      (code.oddsMixtureRejection_mono (QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm (QProb.one_mul _)) (QProb.le_refl _)))
+  have usable := scaled_lt_one weights parameter parameterSmall
   have raw := code.oddsProduct_rate_rejection center odds listed usable
-  have exactReject : QProb.Equiv (code.rejection model) (code.oddsMixtureRejection (B index)) := raw.2
+  have exactReject : QProb.Equiv (code.rejection model) (code.oddsMixtureRejection (QProb.mul QProb.one B)) :=
+    QProb.equiv_trans raw.2 (QProb.equiv_symm erase)
   have rejectMeets := QProb.le_congr (QProb.equiv_symm exactReject) (QProb.equiv_refl _) meets
   have rejectClose := QProb.le_congr (QProb.equiv_refl _) (QProb.add_congr (QProb.equiv_symm exactReject) (QProb.equiv_refl _)) close
   have aLaw := code.oddsProduct_feasible center odds listed usable
@@ -202,7 +244,7 @@ theorem exists_calibrated_product (code : Code n) (center : Word n) (listed : ce
     rw [R.total_mass] at total
     change (R.probVal code.accept).num+(code.rejection model).num = R.den at total
     exact congrArg (·*R.den) (by omega)
-  exact ⟨parameter,thetaSmall index inRange,
+  exact ⟨parameter,parameterSmall,
     ⟨aLaw.supported,QProb.le_congr (QProb.equiv_refl _) actualAcceptance arranged,aLaw.uniform⟩,
     rejectMeets,rejectClose⟩
 
