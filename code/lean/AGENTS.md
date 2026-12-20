@@ -719,6 +719,10 @@ consolidate overlaps, and request approval before changing this section.
   law, each finite conditional multiworld query has either null evidence
   throughout the fitted class or one common rational value
   (`Thesis.CausalTransport.CliqueParityFixedLawIdentification`).
+  On purely bidirected clique forests with supplied cuts, fixed-parity
+  binary fitting uses uniquely recovered even clique responses. Exact
+  product replay constructs a native model or refutes every finite
+  hidden DAG of the projection (`Thesis.CausalTransport.CliqueForestParityChecker`).
   On any graph a query whose atoms read forced or structurally unaltered
   nodes has an observational formula that also determines evidence support.
   Revisit with a rational feasibility or uniqueness procedure, or an
