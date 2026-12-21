@@ -163,7 +163,8 @@ def monomial (w : Weights n) : List (Fin n) → QProb
 /-- The sum of monomials is the local Lagrangian objective. -/
 def objective (edges : List (List (Fin n))) (w : Weights n) : QProb := QProb.listSum (edges.map (monomial w))
 
-private theorem monomial_bounded (w : Weights n) (edge : List (Fin n)) : QProb.LE (monomial w edge) QProb.one := by
+/-- A monomial in simplex coordinates is at most one. -/
+theorem monomial_bounded (w : Weights n) (edge : List (Fin n)) : QProb.LE (monomial w edge) QProb.one := by
   induction edge with
   | nil => exact QProb.le_refl _
   | cons i rest ih =>
