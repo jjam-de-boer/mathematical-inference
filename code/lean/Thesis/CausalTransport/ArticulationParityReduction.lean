@@ -30,6 +30,39 @@ def regionalLaw (binary : BinaryEncoding S) (observed : FiniteProbRecord S.Assig
     (baseline : S.Assignment) (side : Bool) : FiniteProbRecord S.Assignment :=
   observed.map (split.regionalReadout binary baseline side)
 
+/-- The origin for a recovered regional law is zero in its declared
+binary encoding, including at the boundary and the unused vertices. -/
+def BinaryEncoding.zeroAssignment (binary : BinaryEncoding S) : S.Assignment :=
+  fun vertex => binary.write vertex false
+
+theorem regionalLaw_zero (binary : BinaryEncoding S) (observed : FiniteProbRecord S.Assignment)
+    (baseline : S.Assignment) (side : Bool) :
+    ((split.regionalLaw binary observed baseline side).probVal (parityMismatch binary.read false)).num = 0 := by
+  have mapped := observed.map_probVal (split.regionalReadout binary baseline side)
+    (parityMismatch binary.read false)
+  have even (sample : S.Assignment) :
+      parityMismatch binary.read false (split.regionalReadout binary baseline side sample) = false := by
+    simp only [parityMismatch, regionalReadout, binary.read_write, Bool.xor_false]
+    exact split.recover_even side (binary.encode baseline) (binary.encode sample)
+  apply (QProb.equiv_num_zero_iff mapped).mpr
+  change FiniteProbRecord.eventMass observed.atoms _ = 0
+  rw [FiniteProbRecord.eventMass_congr _ _ (fun _ => false) (fun sample => even sample)]
+  exact FiniteProbRecord.eventMass_false _
+
+theorem regionalLaw_baseline_supported (binary : BinaryEncoding S)
+    (observed : FiniteProbRecord S.Assignment) (baseline : S.Assignment)
+    (live : observed.support baseline = true) (side : Bool) :
+    (split.regionalLaw binary observed baseline side).support binary.zeroAssignment = true := by
+  have same : split.regionalReadout binary baseline side baseline = binary.zeroAssignment := by
+    funext vertex
+    simp only [regionalReadout, split.recover_self, BinaryEncoding.zeroAssignment]
+  apply decide_eq_true
+  have positive : observed.EventPositive
+      (fun sample => FiniteProbRecord.singletonEvent binary.zeroAssignment
+        (split.regionalReadout binary baseline side sample)) :=
+    (observed.eventPositive_iff_exists_supported _).mpr ⟨baseline, live, decide_eq_true same⟩
+  exact (QProb.equiv_num_pos_iff (observed.map_probVal _ _)).mpr positive
+
 def joinValue (binary : BinaryEncoding S) (baseline : S.Assignment) (vertex : Fin S.count)
     (left right : S.Value vertex) : S.Value vertex :=
   binary.write vertex (Bool.xor (binary.read vertex (baseline vertex))
@@ -274,5 +307,37 @@ theorem fits_iff_regionalFits (binary : BinaryEncoding S)
   · rintro ⟨fits⟩
     let restored := split.reconstruct binary noDirected observed baseline fits
     exact ⟨restored.val, restored.property⟩
+
+/-- Run exact regional solvers after the full-law replay test. A failed
+replay or a regional refutation excludes every original fitting model.
+The callbacks can use different methods on the two sides. -/
+def solveWithRegions (binary : BinaryEncoding S)
+    (noDirected : ∀ first second, S.directed first second = false)
+    (observed : FiniteProbRecord S.Assignment) (parity : Bool)
+    (zero : (observed.probVal (parityMismatch binary.read parity)).num = 0)
+    (baseline : S.Assignment) (baselineLive : observed.support baseline = true)
+    (solveRegion : split.replayCheck binary observed baseline = true → (side : Bool) →
+      (split.region side).ParityFitResult (split.regionalLaw binary observed baseline side)) :
+    graph.ParityFitResult observed := by
+  have required := split.regionalFits_of_fit binary noDirected observed parity zero baseline baselineLive
+  if replayed : split.replayCheck binary observed baseline = true then
+    cases solveRegion replayed true with
+    | infeasible deny =>
+      exact .infeasible (fun original fits => by
+        obtain ⟨parts⟩ := required original fits
+        exact deny parts.left parts.leftFits)
+    | feasible left leftFits =>
+      cases solveRegion replayed false with
+      | infeasible deny =>
+        exact .infeasible (fun original fits => by
+          obtain ⟨parts⟩ := required original fits
+          exact deny parts.right parts.rightFits)
+      | feasible right rightFits =>
+        let witness := split.reconstruct binary noDirected observed baseline ⟨left, right, leftFits, rightFits, replayed⟩
+        exact .feasible witness.val witness.property
+  else
+    exact .infeasible (fun original fits => by
+      obtain ⟨parts⟩ := required original fits
+      exact replayed parts.replayed)
 
 end Thesis.Causality.ArticulationSplit

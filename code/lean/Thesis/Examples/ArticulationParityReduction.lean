@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.ArticulationParityReduction
+import Thesis.Examples.CliqueRootGraph
 
 namespace Thesis.Causality.Examples.ArticulationParityReduction
 
@@ -106,5 +107,52 @@ theorem coupled_refuted (model : ProjectedHiddenDAGModel graph) :
   have checked : cut.replayCheck binary (observed true) baseline = true := parts.replayed
   rw [coupled_fails_replay] at checked
   cases checked
+
+namespace Composition
+
+private abbrev pathSignature := CliqueRootGraph.signature
+
+private def path : ObservedGraph pathSignature where
+  bidirected left right := decide (left.val + 1 = right.val ∨ right.val + 1 = left.val)
+  bidirected_symmetric := fun edge => decide_eq_true (Or.symm (of_decide_eq_true edge))
+  bidirected_irreflexive := by decide +kernel
+
+private def pathCut : ArticulationSplit path where
+  pivot := ⟨1, by decide +kernel⟩
+  side := fun vertex => decide (vertex.val = 0)
+  separates := by decide +kernel
+
+private def pathBinary : ArticulationSplit.BinaryEncoding pathSignature where
+  read := fun _ => id
+  write := fun _ => id
+  read_write := fun _ _ => rfl
+  write_read := fun _ _ => rfl
+
+private def pathPoint (left right : Bool) : pathSignature.Assignment := fun vertex =>
+  if vertex.val = 0 then left else if vertex.val = 1 then Bool.xor left right else right
+
+private def pathLaw : FiniteProbRecord pathSignature.Assignment where
+  atoms := [(pathPoint false false, 1), (pathPoint false true, 1),
+    (pathPoint true false, 1), (pathPoint true true, 1)]
+  den := 4
+  den_pos := by decide
+  total_mass := rfl
+
+private theorem sideTriangleFree (side : Bool) : (pathCut.region side).TriangleFree := by
+  cases side <;> unfold ObservedGraph.TriangleFree <;> decide +kernel
+
+/-- Two calls to the existing triangle-free solver provide the actual
+regional fits. The articulation adapter returns a native witness on the
+original path, exercising the executable glue rather than just replay. -/
+theorem existing_solvers_compose :
+    (pathCut.solveWithRegions pathBinary (fun _ _ => rfl) pathLaw false (by decide +kernel)
+      pathBinary.zeroAssignment (by decide +kernel) (fun _ side =>
+        (pathCut.region side).solveParityFit (sideTriangleFree side) (fun _ _ => rfl)
+          pathBinary.read pathBinary.write pathBinary.write_read
+          (pathCut.regionalLaw pathBinary pathLaw pathBinary.zeroAssignment side)
+          false (pathCut.regionalLaw_zero _ _ _ side))).isFeasible = true := by
+  decide +kernel
+
+end Composition
 
 end Thesis.Causality.Examples.ArticulationParityReduction

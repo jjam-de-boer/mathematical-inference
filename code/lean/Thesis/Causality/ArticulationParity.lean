@@ -79,6 +79,33 @@ def recover (side : Bool) (offset sample : NodeSet S) (vertex : Fin S.count) : B
   else
     split.privateSide side vertex && changes offset sample vertex
 
+theorem recover_self (side : Bool) (offset : NodeSet S) :
+    split.recover side offset offset = fun _ => false := by
+  funext vertex
+  by_cases boundary : vertex = split.pivot
+  · simp only [recover, if_pos boundary, changes, Bool.xor_self, Bool.and_false,
+      ParitySourceFactorization.xorOn_false]
+  · simp only [recover, if_neg boundary, changes, Bool.xor_self, Bool.and_false]
+
+/-- Every recovered row has even parity. Its shared bit is exactly the
+parity of its private contribution, including if that side is empty. -/
+theorem recover_even (side : Bool) (offset sample : NodeSet S) :
+    xorOn (List.finRange S.count) (split.recover side offset sample) = false := by
+  let privateBits (vertex : Fin S.count) := split.privateSide side vertex && changes offset sample vertex
+  let boundary (vertex : Fin S.count) :=
+    decide (vertex = split.pivot) && xorOn (List.finRange S.count) privateBits
+  have parts : split.recover side offset sample = fun vertex => Bool.xor (boundary vertex) (privateBits vertex) := by
+    funext vertex
+    by_cases atPivot : vertex = split.pivot
+    · subst vertex
+      simp [recover, boundary, privateBits, privateSide]
+    · simp [recover, boundary, privateBits, atPivot]
+  have atPivot : xorOn (List.finRange S.count) boundary = xorOn (List.finRange S.count) privateBits := by
+    refine (xorOn_eq_at_single boundary split.pivot (fun vertex different => ?_)).trans ?_
+    · simp only [boundary, decide_eq_false different, Bool.false_and]
+    · simp only [boundary, decide_true, Bool.true_and]
+  rw [parts, xorOn_xor, atPivot, Bool.xor_self]
+
 /-- At the shared vertex the two responses are added over bits. Each
 private vertex reads only its own side. -/
 def assemble (offset left right : NodeSet S) (vertex : Fin S.count) : Bool :=
