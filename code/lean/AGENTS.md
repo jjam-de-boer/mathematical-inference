@@ -489,6 +489,15 @@ The main implemented results are:
   Complexity can reweight classes before their masses are split uniformly
   among declared encodings. Aggregation commutes with updating when
   likelihoods depend only on the class.
+  Finite KL separates class masses from within-class proportions. With
+  the pushed-forward reference, class constraints lift by retaining the
+  reference conditionals, coherently across successive refinements.
+  Prefix codes sum fair-bit mass across equivalent native SCM encodings.
+  Calibrated ticket order and independent composition force the local
+  log score. Its expected value is supported KL. IID urn histograms have
+  explicit conditional concentration bounds from feasible types.
+  Closed rational catalogue prior constraints give attained posterior
+  bounds, with separate incompatible and unsupported cases.
 - A declared finite family of hard interventions (set some coordinates
   to a value; empty `do` is observation), optionally the host's full
   finite list with an explicit cap on number of targets, can be searched
@@ -497,6 +506,11 @@ The main implemented results are:
   family, or reports an inseparable pair with the same predicted laws on
   that family. This is not a unique DAG and not constraint-based graph
   search from conditional independences.
+  Permitted transcript protocols can separate target-disagreeing pairs
+  or certify an indistinguishable pair. Fixed rational kernels admit
+  certified information-gain optimization. Repeated independent blocks
+  separating the classes give explicit bounds toward uniform class
+  masses for information-maximizing priors. Within-class splits remain free.
 
 ## Living-document maintenance
 
