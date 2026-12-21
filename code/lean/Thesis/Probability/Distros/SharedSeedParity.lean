@@ -1,5 +1,6 @@
 import Thesis.Probability.Distros.SharedSeedCode
 import Thesis.Probability.FiniteSignedProduct
+import Thesis.Probability.FiniteProductBlocks
 import Thesis.Probability.FiniteLinearResponse
 import Thesis.Probability.FiniteEnumerationBounds
 
@@ -192,6 +193,22 @@ theorem component_mode_count [DecidableEq Z] (model : Protocol Z n) (z : Z) :
   rw [rectangularEvent_assignment_singleton d (model.modalWord z)] at factor
   exact factor.trans (natProduct_equal _ _ _ (fun i => modal_weight (model.chance z i) (model.bounded z i)))
 
+/-- The nonnegative factors in the parity character measure the
+deterministic part of each Bernoulli coordinate. A fair coordinate
+contributes zero, and a deterministic bit contributes its whole row. -/
+private theorem component_modal_character [DecidableEq Z] (model : Protocol Z n) (z : Z) :
+    (eventMass (model.component z).atoms (fun w => !odd w) : Int)-
+      (eventMass (model.component z).atoms odd : Int) =
+      characterSign (odd (model.modalWord z)) *
+        (natProduct n (fun i => (model.chance z i).den-2*minorWeight (model.chance z i)) : Int) := by
+  let weights := fun i => (model.chance z i).den-2*minorWeight (model.chance z i)
+  change _ = _ * (natProduct n weights : Int)
+  rw [component_counts]
+  refine (iProduct_congr _ _ (fun i => characterSign (model.modalWord z i) * (weights i : Int))
+    (fun i => character_modal (model.chance z i) (model.bounded z i))).trans ?_
+  rw [iProduct_mul,iProduct_characterSign,iProduct_nat]
+  rfl
+
 /-- The signed parity difference has the sign of the modal word, with
 absolute value at most the mass of that word. This remains true when a
 coordinate is fair and the parity difference is zero. -/
@@ -202,20 +219,82 @@ theorem parity_mode_count [DecidableEq Z] (model : Protocol Z n) (z : Z) :
     let m := eventMass r.atoms (singletonEvent (model.modalWord z))
     (if odd (model.modalWord z) then even ≤ rejected else even ≤ rejected+m) := by
   let weights := fun i => (model.chance z i).den-2*minorWeight (model.chance z i)
-  have factor : (eventMass (model.component z).atoms (fun w => !odd w) : Int)-
-      (eventMass (model.component z).atoms odd : Int) =
-      characterSign (odd (model.modalWord z)) * (natProduct n weights : Int) := by
-    rw [component_counts]
-    refine (iProduct_congr _ _ (fun i => characterSign (model.modalWord z i) * (weights i : Int))
-      (fun i => character_modal (model.chance z i) (model.bounded z i))).trans ?_
-    rw [iProduct_mul, iProduct_characterSign, iProduct_nat]
-    rfl
+  have factor := component_modal_character model z
+  change _ = _ * (natProduct n weights : Int) at factor
   have bound := natProduct_mono n weights (fun i => (model.chance z i).den-minorWeight (model.chance z i)) (fun i => by
     dsimp only [weights]
     omega)
   rw [← component_mode_count model z] at bound
   cases parity : odd (model.modalWord z) <;> simp only [parity,characterSign,if_true,if_false,Bool.false_eq_true] at factor ⊢ <;>
     omega
+
+/-- The normalized parity bias is bounded by the square of the raw
+modal-cell probability. Coordinatewise this is
+`d * (d - 2p) ≤ (d - p)^2` for the minor weight `p`. The bound
+remains valid at fair or deterministic coordinates and requires no
+division by the bias or by a singleton count. -/
+theorem parity_mode_count_squared [DecidableEq Z] (model : Protocol Z n) (z : Z) :
+    let r := model.component z
+    let even := eventMass r.atoms (fun w => !odd w)
+    let rejected := eventMass r.atoms odd
+    let m := eventMass r.atoms (singletonEvent (model.modalWord z))
+    r.den * even ≤ r.den * rejected + m*m := by
+  let d := fun i => (model.chance z i).den
+  let p := fun i => minorWeight (model.chance z i)
+  let r := model.component z
+  have point : ∀ i, d i * (d i - 2*p i) ≤ (d i-p i)*(d i-p i) := by
+    intro i
+    have le : 2*p i ≤ d i := by
+      dsimp only [p,minorWeight,d]
+      omega
+    let a := d i - 2*p i
+    have first : d i = a+2*p i := by dsimp only [a]; omega
+    have second : d i-p i = a+p i := by dsimp only [a]; omega
+    calc
+      d i * (d i - 2*p i) = (a+2*p i)*a := congrArg (fun x => x*a) first
+      _ ≤ (a+p i)*(a+p i) := by
+        simp only [Nat.add_mul,Nat.mul_add,Nat.mul_comm (p i) a,
+          Nat.two_mul,Nat.add_assoc]
+        omega
+      _ = (d i-p i)*(d i-p i) := by rw [second]
+  have products (k : Nat) (a b : Fin k → Nat) :
+      natProduct k (fun i => a i*b i) = natProduct k a*natProduct k b := by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [natProduct,natProduct,natProduct,ih]
+      ac_rfl
+  have compared := natProduct_mono n _ _ point
+  rw [products,products] at compared
+  change natProduct n d * natProduct n (fun i => d i-2*p i) ≤ _ at compared
+  have den : natProduct n d = r.den := by
+    refine (natProduct_congr n d _ (fun i => ?_)).trans
+      (record_den_eq_natProduct n (fun _ => Bool) (fun i =>
+        QProb.bernoulliRecord (model.chance z i) (model.bounded z i))).symm
+    change d i = d i-(model.chance z i).num+(model.chance z i).num
+    have bounded := model.bounded z i
+    change (model.chance z i).num*1 ≤ 1*(d i) at bounded
+    exact (Nat.sub_add_cancel (by simpa only [Nat.mul_one,Nat.one_mul] using bounded)).symm
+  have mode : natProduct n (fun i => d i-p i) =
+      eventMass r.atoms (singletonEvent (model.modalWord z)) := (component_mode_count model z).symm
+  rw [den,mode] at compared
+  have character := component_modal_character model z
+  change _ = _ * (natProduct n (fun i => d i-2*p i) : Int) at character
+  let e := eventMass r.atoms (fun w => !odd w)
+  let o := eventMass r.atoms odd
+  let t := natProduct n (fun i => d i-2*p i)
+  let m := eventMass r.atoms (singletonEvent (model.modalWord z))
+  change r.den*t ≤ m*m at compared
+  change r.den*e ≤ r.den*o+m*m
+  change (e : Int)-(o : Int) = _*(t : Int) at character
+  cases modeOdd : odd (model.modalWord z)
+  · simp only [modeOdd,characterSign,Bool.false_eq_true,if_false,Int.one_mul] at character
+    have mass : e = o+t := by omega
+    rw [mass,Nat.mul_add]
+    exact Nat.add_le_add_left compared _
+  · simp only [modeOdd,characterSign,if_true,Int.neg_mul,Int.one_mul] at character
+    have order : e ≤ o := by omega
+    exact Nat.le_trans (Nat.mul_le_mul_left _ order) (Nat.le_add_right _ _)
 
 /-- Departure from the modal word costs at most twice the rejection.
 When the modal word is itself odd, rejection is at least one half.
