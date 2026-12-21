@@ -59,4 +59,13 @@ theorem paired_reference_and_robust_range :
     reportsRange pairedStudy.problem pairedStudy.bounds SignedRatio.zero SignedRatio.zero = true := by
   constructor <;> decide +kernel
 
+private def chosenDesignSize : Option Nat :=
+  match freshStudy.design with
+  | .obstructed _ => none
+  | .design used _ _ => some used.length
+
+/-- The permitted paired readout resolves the target with one protocol. -/
+theorem one_followup : chosenDesignSize = some 1 := by
+  decide +kernel
+
 end Thesis.Examples.PriorStudyWorkflow

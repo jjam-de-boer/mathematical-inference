@@ -171,4 +171,19 @@ def approximateInformation (problem : PartialMomentProblem (C × Y))
     have rank := (selectScoreMaximum_bounds score start candidates).2 point member
     exact le_trans close ((add_le_add_right_iff _ _ _).mpr rank)
 
+/-- The joint evidence can itself be inconsistent. No numerical bound
+or prior witness is returned in that branch. -/
+inductive InformationResult (problem : PartialMomentProblem (C × Y)) (tolerance : QProb) where
+  | infeasible (refute : ∀ law, problem.Admissible law → False)
+  | approximate (certificate : grid.InformationApproximation problem tolerance)
+
+/-- Solve the rational evidence and, if feasible, return a certified
+information approximation with its original joint-law witness. -/
+def solveInformation (problem : PartialMomentProblem (C × Y)) (tolerance : QProb)
+    (positive : 0 < tolerance.num) : grid.InformationResult problem tolerance :=
+  match problem.solve with
+  | .infeasible refutation => .infeasible (fun law admitted =>
+      problem.refutation_not_realizable refutation ⟨law, admitted.1, admitted.2⟩)
+  | .feasible initial => .approximate (grid.approximateInformation problem initial tolerance positive)
+
 end Thesis.Probability.Distros.StochasticStudy.TargetGrid

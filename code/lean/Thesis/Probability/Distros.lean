@@ -85,6 +85,13 @@ import Thesis.Probability.Distros.EmpiricalUrnLimit
 import Thesis.Probability.Distros.EqualEntropyLearnability
 import Thesis.Probability.Distros.TargetLearnability
 import Thesis.Probability.Distros.JointInformationSearch
+import Thesis.Probability.Distros.KernelMomentConstraints
+import Thesis.Probability.Distros.LearnabilityInformationKL
+import Thesis.Probability.Distros.IIDLearnabilityDecoder
+import Thesis.Probability.Distros.IIDReferenceUniformity
+import Thesis.Probability.Distros.KernelReferencePrior
+import Thesis.Probability.Distros.EmpiricalUrnReplication
+import Thesis.Probability.Distros.IndependentMarginalUpdate
 import Thesis.Probability.Distros.FixedWidthPriorCode
 import Thesis.Probability.Distros.PrefixPriorOdds
 import Thesis.Probability.Distros.Pinsker

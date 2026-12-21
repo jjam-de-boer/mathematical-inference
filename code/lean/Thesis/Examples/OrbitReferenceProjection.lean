@@ -155,4 +155,14 @@ theorem different_orbit_masses :
     QProb.Equiv (geometric.record.probVal (fun i => i.val < 2)) ⟨3, 5, by decide⟩ := by
   decide +kernel
 
+private def swap (cell : Fin 3) : Fin 3 :=
+  if cell == 0 then 1 else if cell == 1 then 0 else cell
+
+/-- The arithmetic comparison uses the literal average of the
+reference and its relabelled law. -/
+theorem arithmetic_is_group_average :
+    arithmetic.SameLaw (original.mixture (original.map swap) 1 1 (by decide)) := by
+  apply Distro.sameLaw_of_pmf
+  decide +kernel
+
 end Thesis.Examples.OrbitReferenceProjection
