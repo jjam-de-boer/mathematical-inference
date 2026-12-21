@@ -39,7 +39,9 @@ theorem otherMass_le_add_of_reverse {p q error : QProb}
     QProb.equiv_trans (grouped _ _ _) (QProb.add_congr (normalized q qUnit) (QProb.equiv_refl _))
   exact QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_trans reduced (QProb.equiv_symm target)) lifted
 
-private theorem scale_subunit {p q k e : QProb} (unit : QProb.LE k QProb.one)
+/-- Multiplication by a probability can only shrink a certified
+one-sided displacement. -/
+theorem scale_subunit {p q k e : QProb} (unit : QProb.LE k QProb.one)
     (close : QProb.LE p (QProb.add q e)) :
     QProb.LE (QProb.mul p k) (QProb.add (QProb.mul q k) e) := by
   have first := QProb.mul_le_mul close (QProb.le_refl k)

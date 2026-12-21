@@ -86,6 +86,17 @@ def targetFlipObjective (code : Code n) (target : Distro (Word n))
     obtain ⟨word,kept,rfl⟩ := List.mem_map.mp included
     exact flipScore_bounded target center word (positive center listed) (positive word (List.mem_filter.mp kept).1)
 
+/-- Evaluate the objective on its actual destination words. Each
+monomial uses that word's Hamming support and target log ratio. -/
+theorem targetFlipObjective_score (code : Code n) (target : Distro (Word n))
+    (positive : target.GridPositive code.grid) (center : Word n) (listed : center ∈ code.grid.cells)
+    (heaviest : ∀ w ∈ code.grid.cells, QProb.LE (target.pmf w) (target.pmf center))
+    (d : Nat) (weights : Weights n) :
+    (targetFlipObjective code target positive center listed heaviest d).score weights =
+      ExactLog.listSum ((code.grid.cells.filter (fun w => decide (distance center w = d))).map
+        (fun w => ExactLog.scaleRatio (monomial weights (differences center w)) (flipScore target center w))) := by
+  simp only [WeightedObjective.score,targetFlipObjective,List.map_map,Function.comp_def]
+
 /-- The candidate coefficient in natural units. The modal mass supplies
 one factor of the target centre mass, and converting the rejection
 budget to total odds supplies its inverse for each flipped coordinate. -/

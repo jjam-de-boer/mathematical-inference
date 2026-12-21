@@ -351,27 +351,24 @@ private theorem scale_from_modal_split (p m scale : QProb) (sameDen : p.den = m.
   simp only [Nat.add_mul,Nat.mul_add] at step ⊢
   simpa only [D,Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using step
 
-/-- The actual rejected mass and the accepted centre singleton give
-a lower bound on the common odds scale. The full rejection event is
-contained in the modal-mismatch event. Both masses in this ratio are
-measured on the same proposal, prior to conditioning. -/
-theorem oddsWitness_scale_lower (c : Word n) (inside : c ∈ code.grid.cells)
+/-- The selected product component has rejection at most the odds
+scale times the sum of its modal mass and own rejected mass. This
+calculation is independent of the outside seed corrections. -/
+theorem odds_component_rejection_le_scale (c : Word n) (inside : c ∈ code.grid.cells)
     (weights : Distance.Weights n) (scale : QProb) (unit : QProb.LT scale QProb.one)
     (normalized : QProb.Equiv (Distance.oddsTotal (fun i => QProb.mul scale (weights.prob i))) scale)
     (oddsSmall : ∀ i, QProb.LT (QProb.mul scale (weights.prob i)) QProb.one) :
     let odds := fun i => QProb.mul scale (weights.prob i)
     let W := code.oddsProduct c odds inside
-    let fit := code.oddsProduct_feasible c odds inside oddsSmall
-    let hi := positiveRaisedBaseline code W fit
-    QProb.LE (QProb.div (code.rejection W) hi.toQProb hi.num_pos) scale := by
-  intro odds W fit hi
+    let R := W.component c
+    let m := R.probVal (singletonEvent c)
+    let reject := R.probVal (complement code.accept)
+    QProb.LE reject (QProb.mul scale (QProb.add m reject)) := by
+  intro odds W
   let R := W.component c
   let m := R.probVal (singletonEvent c)
   let reject := R.probVal (complement code.accept)
   let miss := R.probVal (fun w => decide (w ≠ c))
-  let p := W.seed.pmf c
-  let d := code.rejection W
-  let b := code.baseline W
   have centerMode : W.modalWord c = c := code.oddsProduct_mode c odds inside oddsSmall
   have oddsEq : QProb.Equiv (Distance.oddsTotal (W.flipOdds c)) scale :=
     QProb.equiv_trans (QProb.listSum_map_congr _ _ _ (code.oddsProduct_flipOdds c odds inside oddsSmall)) normalized
@@ -403,7 +400,29 @@ theorem oddsWitness_scale_lower (c : Word n) (inside : c ∈ code.grid.cells)
   have scaleUnit : QProb.LE scale QProb.one := Nat.le_of_lt unit
   have mLarge := QProb.le_congr (QProb.equiv_refl _) complementMass
     (otherMass_antitone missBound (R.probVal_le_one (fun w => decide (w ≠ c))) scaleUnit)
-  have raw := scale_from_modal_split reject m scale rfl scaleUnit (QProb.le_trans rejectBound missBound) mLarge
+  exact scale_from_modal_split reject m scale rfl scaleUnit (QProb.le_trans rejectBound missBound) mLarge
+
+/-- The actual rejected mass and the accepted centre singleton give
+a lower bound on the common odds scale. The full rejection event is
+contained in the modal-mismatch event. Both masses in this ratio are
+measured on the same proposal, prior to conditioning. -/
+theorem oddsWitness_scale_lower (c : Word n) (inside : c ∈ code.grid.cells)
+    (weights : Distance.Weights n) (scale : QProb) (unit : QProb.LT scale QProb.one)
+    (normalized : QProb.Equiv (Distance.oddsTotal (fun i => QProb.mul scale (weights.prob i))) scale)
+    (oddsSmall : ∀ i, QProb.LT (QProb.mul scale (weights.prob i)) QProb.one) :
+    let odds := fun i => QProb.mul scale (weights.prob i)
+    let W := code.oddsProduct c odds inside
+    let fit := code.oddsProduct_feasible c odds inside oddsSmall
+    let hi := positiveRaisedBaseline code W fit
+    QProb.LE (QProb.div (code.rejection W) hi.toQProb hi.num_pos) scale := by
+  intro odds W fit hi
+  let R := W.component c
+  let m := R.probVal (singletonEvent c)
+  let reject := R.probVal (complement code.accept)
+  let p := W.seed.pmf c
+  let d := code.rejection W
+  let b := code.baseline W
+  have raw := code.odds_component_rejection_le_scale c inside weights scale unit normalized oddsSmall
   have weighted := QProb.mul_le_mul (QProb.le_refl p) raw
   have mEq := code.oddsWitness_center_mass_eq c odds inside fit
   have rEq := code.oddsWitness_rejection_mass c odds inside

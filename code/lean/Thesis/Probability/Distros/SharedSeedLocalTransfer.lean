@@ -79,6 +79,14 @@ private theorem scale_support (weights : Weights n) (scale : QProb) (indices : L
     simp only [oddsPower,monomial,QProb.Equiv,QProb.mul]
     ac_rfl
 
+/-- The degree of each scaled odds monomial is the actual Hamming
+distance from the centre. Coordinates that agree contribute the
+multiplicative unit, even if their supplied odds are zero. -/
+theorem oddsMonomial_scaled (center word : Word n) (weights : Weights n) (scale : QProb) :
+    QProb.Equiv (Code.oddsMonomial center (fun i => QProb.mul scale (weights.prob i)) word)
+      (QProb.mul (oddsPower scale (distance center word)) (monomial weights (differences center word))) :=
+  QProb.equiv_trans (oddsMonomial_support center word _) (scale_support weights scale (differences center word))
+
 /-- For normalized weights and a common odds scale, the entire degree
 `d` part is the local Lagrangian objective times the scale to degree
 `d`. This compares accepted destinations relative to the center of the
@@ -156,21 +164,7 @@ private theorem transfer_partition (code : Code n) (center : Word n) (d : Nat)
   let sameDegree := code.grid.cells.filter (fun word => decide (distance center word = d))
   let far := code.grid.cells.filter (fun word => decide (d < distance center word))
   let targets := (ExchangeableCountEntropy.binaryGrid n).cells.filter (transferEvent code center)
-  have zero : distance center center = 0 := by
-    unfold distance differences
-    have empty (coordinates : List (Fin n)) :
-        (coordinates.filter (fun i => center i != center i)) = [] := by
-      induction coordinates with
-      | nil => rfl
-      | cons i rest ih =>
-        rw [List.filter_cons]
-        change (if (center i != center i) then
-          i :: rest.filter (fun j => center j != center j)
-          else rest.filter (fun j => center j != center j)) = []
-        rw [bne_self_eq_false]
-        exact ih
-    rw [empty (List.finRange n)]
-    rfl
+  have zero := distance_self center
   have keep : sameDegree = reached.filter (fun word => decide (distance center word = d)) := by
     unfold sameDegree reached
     rw [List.filter_filter]

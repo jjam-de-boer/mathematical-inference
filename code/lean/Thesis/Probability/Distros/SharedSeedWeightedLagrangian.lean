@@ -192,5 +192,59 @@ theorem value_witness (pivot : Fin n) (precision : PositiveRatio) :
   ⟨(problem.value_is_supremum pivot).1 _, (problem.value_is_supremum pivot).2 _
     (problem.approximate_upper pivot precision)⟩
 
+private theorem monomial_unit (weights : Weights n) (edge : List (Fin n)) :
+    QProb.LE (monomial weights edge) QProb.one := by
+  induction edge with
+  | nil => exact QProb.le_refl _
+  | cons i rest ih =>
+    exact QProb.le_congr (QProb.equiv_refl _) (QProb.one_mul _)
+      (QProb.mul_le_mul (weights.bounded i) ih)
+
+private theorem ofNat_constant_sum (values : List A) (cap : Nat) :
+    Equiv (listSum (values.map (fun _ => ofSignedRatio (QProb.ofNat cap).toSignedRatio)))
+      (ofSignedRatio (QProb.ofNat (values.length*cap)).toSignedRatio) := by
+  induction values with
+  | nil =>
+    simp only [List.map_nil,List.length_nil,Nat.zero_mul,listSum]
+    exact equiv_refl _
+  | cons item rest ih =>
+    refine equiv_trans (add_congr (equiv_refl _) ih) (equiv_trans (ofSignedRatio_add _ _) ?_)
+    apply (ofSignedRatio_equiv_iff _ _).mpr
+    simp only [SignedRatio.Equiv,SignedRatio.add,QProb.toSignedRatio,QProb.ofNat,List.length_cons,
+      Nat.add_mul,Nat.one_mul,Nat.mul_one,Int.natCast_add,Int.natCast_one,Int.mul_one]
+    rw [Int.add_comm]
+
+/-- Every value of the weighted polynomial is bounded by the
+declared coefficient cap times the number of rows. This uniform
+bound also applies to the certified supremum. -/
+theorem score_real_upper (weights : Weights n) :
+    LE (problem.score weights).interpret
+      (ofSignedRatio (QProb.ofNat (problem.rows.length*problem.cap)).toSignedRatio) := by
+  let row := fun pair : List (Fin n) × ExactLog => ExactLog.scaleRatio (monomial weights pair.1) pair.2
+  let K := ofSignedRatio (QProb.ofNat problem.cap).toSignedRatio
+  have observed : Equiv (problem.score weights).interpret
+      (listSum (problem.rows.map (fun pair => (row pair).interpret))) := by
+    simpa only [score,List.map_map,Function.comp_def] using ExactLog.interpret_listSum (problem.rows.map row)
+  have terms (pair : List (Fin n) × ExactLog) (inside : pair ∈ problem.rows) : LE (row pair).interpret K := by
+    let x := ofSignedRatio (monomial weights pair.1).toSignedRatio
+    have order : LE x one :=
+      (ofSignedRatio_le_iff _ _).mpr ((SignedRatio.toSignedRatio_le_iff _ _).mpr (monomial_unit weights pair.1))
+    have nonnegative : LE zero pair.2.interpret :=
+      (le_congr (ExactLog.interpret_ofSignedRatio SignedRatio.zero) (equiv_refl _)).mp
+        (ExactLog.interpret_mono (problem.nonnegative pair inside))
+    have scaled := mul_le_mul_nonnegative_right nonnegative order
+    have bound := ExactLog.interpret_mono (problem.bounded pair inside)
+    exact le_trans ((le_congr
+      (equiv_symm (equiv_trans (ExactLog.interpret_scaleRatio _ _) (scaleRatio_mul _ _))) (one_mul _)).mp scaled)
+      ((le_congr (equiv_refl _) (ExactLog.interpret_ofSignedRatio _)).mp bound)
+  exact (le_congr (equiv_symm observed) (ofNat_constant_sum problem.rows problem.cap)).mp
+    (listSum_map_mono problem.rows _ _ terms)
+
+/-- A finite rational bound on the weighted supremum, even when it
+has no rational maximizer. -/
+theorem value_real_upper (pivot : Fin n) :
+    LE (problem.value pivot) (ofSignedRatio (QProb.ofNat (problem.rows.length*problem.cap)).toSignedRatio) :=
+  (problem.value_is_supremum pivot).2 _ problem.score_real_upper
+
 end WeightedObjective
 end Thesis.Probability.Distros.SharedSeedAcceptance.Distance

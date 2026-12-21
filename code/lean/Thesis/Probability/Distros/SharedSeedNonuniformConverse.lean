@@ -2,6 +2,7 @@ import Thesis.Probability.Distros.SharedSeedNonuniformLedger
 import Thesis.Probability.Distros.SharedSeedNonuniformSaving
 import Thesis.Probability.Distros.EntropyFibreConditioning
 import Thesis.Probability.Distros.SharedSeedLocalTransfer
+import Thesis.Probability.Distros.SharedSeedDistanceWitness
 
 /-!
 # Near-certain entropy converse for a positive target law
@@ -313,6 +314,122 @@ theorem TargetFeasible.transfer_le_distance (fit : TargetFeasible code model tar
     | succ j ih => exact QProb.mul_congr capEq ih
   exact QProb.le_congr (QProb.equiv_refl _)
     (QProb.add_congr (QProb.equiv_refl _) (QProb.mul_congr (QProb.scale_congr _ (powerEq k)) (QProb.equiv_refl _))) transfer
+
+private theorem component_rejection_in_fibre (z : Z) (listed : z ∈ model.grid.cells)
+    (word : Word n) (modal : code.modal model z = word) :
+    QProb.LE (QProb.mul (model.seed.pmf z) ((model.component z).probVal (complement code.accept)))
+      (code.rejectionAt model word) := by
+  let event := fibreEvent (fun pair : Z × Word n => code.modal model pair.1)
+    (fun pair => !code.accept pair.2) word
+  let amount := fun k => QProb.mul (model.seed.pmf k) ((model.component k).probVal (fun w => event (k,w)))
+  have read : (fun w => event (z,w)) = complement code.accept := by
+    funext w
+    simp only [event,fibreEvent,modal,decide_true,Bool.true_and,complement]
+  have present := QProb.le_listSum_of_mem (model.grid.cells.map amount) (List.mem_map_of_mem listed)
+  have shape := model.tagged_event event
+  exact QProb.le_congr (QProb.mul_congr (QProb.equiv_refl _) (by rw [read]; exact QProb.equiv_refl _))
+    (QProb.equiv_symm shape) present
+
+set_option maxHeartbeats 1300000 in
+/-- Each controlled fibre has a chosen seed whose weighted modal
+mass stays near the target mass. Its total odds times that weighted
+mass is paid by single-flip rejection in this very fibre, so a
+small off-centre rejection allocation also limits its transfers. -/
+theorem TargetFeasible.dominant_local_bounds (fit : TargetFeasible code model target threshold)
+    (budget : QProb) (near : code.NonuniformNear target budget)
+    (actual : QProb.LE (code.rejection model) budget)
+    (positive : target.GridPositive code.grid)
+    (outside : QProb.LE (code.outsideMass model) (smallLoss target))
+    (word : Word n) (inside : word ∈ code.grid.cells) :
+    ∃ z ∈ model.grid.cells,
+      model.modalWord z = word ∧ model.seed.dominantLabel (code.modal model) model.grid word = some z ∧
+        let r := code.rejection model
+        let odds := Distance.oddsTotal (model.flipOdds z)
+        let m := QProb.mul (model.seed.pmf z) ((model.component z).probVal (singletonEvent word))
+        QProb.LE odds (QProb.scale (8*target.record.den) r) ∧
+        QProb.LE (QProb.mul m odds) (code.rejectionAt model word) ∧
+        QProb.LE (target.pmf word) (QProb.add m (QProb.add (QProb.scale (8*target.record.den) r)
+          (QProb.add (QProb.scale (n+2) r) (code.outsideMass model)))) ∧
+        QProb.LE m (QProb.add (target.pmf word) (QProb.scale (n+2) r)) := by
+  let floor := probabilityFloor target
+  let r := code.rejection model
+  let cap := QProb.div r floor Nat.zero_lt_one
+  have room := target_dominant_room code model budget near actual fit positive outside
+  obtain ⟨z,member,modal,selected,_⟩ := code.exists_dominant_of_room model word floor Nat.zero_lt_one (room word inside)
+  have raw : QProb.LT (QProb.scale (n+1) cap) QProb.one := by
+    let x := QProb.scale (n+1) cap
+    have d := x.den_pos
+    have tight : x.num*2 ≤ x.den := by
+      have bound := local_scale_floor code model budget near actual (n+1) (by omega)
+      change x.num*2 ≤ 1*x.den at bound
+      simpa only [Nat.one_mul] using bound
+    change x.num*1 < 1*x.den
+    omega
+  have keep : complement (model.seed.nondominant (code.modal model) model.grid) z = true := by
+    change (!decide (model.seed.dominantLabel (code.modal model) model.grid (code.modal model z) ≠ some z)) = true
+    rw [modal,selected]
+    simp
+  obtain ⟨good,rejectionCap⟩ := code.dominant_component_control model floor Nat.zero_lt_one room raw z member keep
+  have mode : model.modalWord z = word := by
+    have shape : code.modal model z = model.modalWord z := by
+      simp only [Code.modal,Protocol.acceptedMode,good,if_true]
+    exact shape.symm.trans modal
+  let R := model.component z
+  let p := model.seed.pmf z
+  let odds := Distance.oddsTotal (model.flipOdds z)
+  let m := QProb.mul p (R.probVal (singletonEvent word))
+  let C := QProb.scale (8*target.record.den) r
+  let miss := R.probVal (complement (singletonEvent word))
+  have capShape : QProb.Equiv (QProb.scale 2 cap) C := by
+    simp only [C,cap,floor,probabilityFloor,QProb.Equiv,QProb.scale,QProb.div,Nat.mul_one]
+    change (2*(r.num*(4*target.record.den)))*r.den =
+      ((2*4)*target.record.den*r.num)*r.den
+    ac_rfl
+  have oddsBound : QProb.LE odds C :=
+    QProb.le_trans (Distance.modal_odds_le_twice_rejection model z code good cap
+      (local_scale_floor code model budget near actual n (by omega)) rejectionCap)
+      (QProb.le_congr (QProb.equiv_refl _) capShape (QProb.scale_le_scale 2 rejectionCap))
+  have weight := model.singleFlip_sum_le_rejection z code.accept code.flip_rejected good
+  rw [mode] at weight
+  have paid : QProb.LE (QProb.mul m odds) (code.rejectionAt model word) :=
+    QProb.le_trans (QProb.le_congr (QProb.equiv_symm (QProb.mul_assoc _ _ _)) (QProb.equiv_refl _)
+      (QProb.mul_le_mul (QProb.le_refl p) weight)) (component_rejection_in_fibre code model z member word modal)
+  have split : complement (singletonEvent word) = (fun w => decide (w ≠ word)) := by
+    funext w
+    by_cases same : w = word <;> simp [same,complement,singletonEvent]
+  have missBound : QProb.LE miss C := by
+    have bare := modalError_le_oddsTotal model z
+    rw [mode] at bare
+    exact QProb.le_trans (by simpa only [miss,split] using bare) oddsBound
+  have normal : QProb.Equiv (QProb.add (R.probVal (singletonEvent word)) miss) QProb.one := by
+    have sum : (R.probVal (singletonEvent word)).num+miss.num = R.den :=
+      (eventMass_add_complement R.atoms (singletonEvent word)).trans R.total_mass
+    refine QProb.equiv_trans (QProb.add_mk_same_den R.den R.den_pos _ _) ?_
+    change ((R.probVal (singletonEvent word)).num+miss.num)*1 = 1*R.den
+    rw [sum,Nat.mul_one,Nat.one_mul]
+  have pUnit := model.seed.record.probVal_le_one (singletonEvent z)
+  have pBound : QProb.LE p (QProb.add m C) := by
+    have covered := QProb.equiv_trans (QProb.equiv_symm (QProb.mul_one p))
+      (QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl p) (QProb.equiv_symm normal)) (QProb.mul_add_distrib _ _ _))
+    exact QProb.le_congr (QProb.equiv_symm covered) (QProb.add_congr (QProb.equiv_refl _) (QProb.one_mul _))
+      (QProb.add_le_add (QProb.le_refl m) (QProb.mul_le_mul pUnit missBound))
+  have seedLower := fit.dominant_seed_lower code model word z selected
+  have mLower := QProb.le_trans seedLower (QProb.add_le_add pBound (QProb.le_refl _))
+  have seedUpper : QProb.LE p (code.modalMass model word) := by
+    have preimageBound := model.seed.record.probVal_mono (singletonEvent z) (singletonEvent word ∘ code.modal model)
+      (fun y hit => by
+        change decide (y = z) = true at hit
+        rw [of_decide_eq_true hit]
+        change decide (code.modal model z = word) = true
+        exact decide_eq_true modal)
+    exact QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm
+      (model.seed.record.map_probVal (code.modal model) (singletonEvent word))) preimageBound
+  have mUpper : QProb.LE m p :=
+    QProb.le_congr (QProb.equiv_refl _) (QProb.mul_one _)
+      (QProb.mul_le_mul (QProb.le_refl _) (R.probVal_le_one (singletonEvent word)))
+  exact ⟨z,member,mode,selected,oddsBound,paid,
+    QProb.le_congr (QProb.equiv_refl _) (QProb.add_assoc _ _ _) mLower,
+    QProb.le_trans mUpper (QProb.le_trans seedUpper (fit.modal_close code model word).1)⟩
 
 private theorem accept_reject (code : Code n) (model : Protocol Z n) :
     QProb.Equiv (QProb.add (model.proposal.probVal code.accept) (code.rejection model)) QProb.one := by

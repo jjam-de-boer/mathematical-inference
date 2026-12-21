@@ -20,6 +20,23 @@ def differences (a b : Word n) : List (Fin n) := (List.finRange n).filter (fun i
 
 def distance (a b : Word n) : Nat := (differences a b).length
 
+/-- A word and itself have an empty difference support. -/
+theorem distance_self (center : Word n) : distance center center = 0 := by
+  unfold distance differences
+  have empty (coordinates : List (Fin n)) :
+      (coordinates.filter (fun i => center i != center i)) = [] := by
+    induction coordinates with
+    | nil => rfl
+    | cons i rest ih =>
+      rw [List.filter_cons]
+      change (if (center i != center i) then
+        i :: rest.filter (fun j => center j != center j)
+        else rest.filter (fun j => center j != center j)) = []
+      rw [bne_self_eq_false]
+      exact ih
+  rw [empty (List.finRange n)]
+  rfl
+
 /-- Pairwise Hamming separation on the actual finite acceptance grid. -/
 def SeparatedAt (code : Code n) (d : Nat) : Prop :=
   ∀ a ∈ code.grid.cells, ∀ b ∈ code.grid.cells, a ≠ b → d ≤ distance a b
