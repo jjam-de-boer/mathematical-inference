@@ -85,10 +85,12 @@ private theorem qreal_mul (a b : QProb) : Equiv (mul (qreal a) (qreal b)) (qreal
   rw [QProb.toSignedRatio_mul]
   exact ofSignedRatio_mul _ _
 
-private def doubleTerm (w : Distance.Weights 5) : QProb :=
+/-- Product of both weights on the heavy-to-heavy flip support. -/
+def doubleTerm (w : Distance.Weights 5) : QProb :=
   ⟨w.num 0*w.num 1,w.den*w.den,Nat.mul_pos w.positive w.positive⟩
 
-private def tripleTerm (w : Distance.Weights 5) : QProb :=
+/-- Product of the three weights from the first heavy word to the light word. -/
+def tripleTerm (w : Distance.Weights 5) : QProb :=
   ⟨w.num 2*w.num 3*w.num 4,w.den*w.den*w.den,Nat.mul_pos (Nat.mul_pos w.positive w.positive) w.positive⟩
 
 private def quarter : QProb := ⟨1,4,by decide⟩

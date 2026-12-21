@@ -1,5 +1,7 @@
 import Thesis.Probability.Distros.SharedSeedTwoBit
 import Thesis.Probability.Distros.SharedSeedNonuniformLedger
+import Thesis.Probability.Distros.SharedSeedTargetFlipObjective
+import Thesis.Probability.Distros.SharedSeedThreeWordCubicObjective
 
 /-!
 # An exact two-bit nonuniform benchmark
@@ -551,6 +553,71 @@ private theorem promise_cell (branch : Bool) :
   rw [countsTotal]
   change ((p.heavy+p.light)*(p.flipDen*p.flipDen))*(if branch then p.heavy else p.light)*total p =
     ((if branch then p.heavy else p.light)*(p.flipDen*p.flipDen))*(total p*(p.heavy+p.light))
+  ac_rfl
+
+
+/-- The earlier exact two-bit sampler has the transfer coefficient
+`1/(4 q_heavy)` after multiplying by its actual acceptance.
+The factor `1/4` is the maximum of the two-coordinate monomial,
+and the acceptance factor tends to one at zero rejection. This
+is the probability factor in the new degree-two correction. -/
+theorem accepted_transfer_coefficient :
+    let inverseQuarter : QProb := ⟨p.heavy+p.light,4*p.heavy,
+      Nat.mul_pos (by decide) (Nat.lt_of_lt_of_le p.lightPositive p.ordered)⟩
+    QProb.Equiv (QProb.mul (acceptedRate p) (acceptedTransfer p))
+      (QProb.mul inverseQuarter (QProb.mul (rejectedMass p) (rejectedMass p))) := by
+  intro inverseQuarter
+  have countsTotal : counts p p.heavy + counts p p.light =
+      (p.heavy+p.light)*(p.flipDen*p.flipDen) := (Nat.add_mul _ _ _).symm
+  change ((counts p p.heavy+counts p p.light)*transferCount p)*((4*p.heavy)*(total p*total p)) =
+    ((p.heavy+p.light)*((2*rejectCount p)*(2*rejectCount p)))*(total p*total p)
+  rw [countsTotal]
+  simp only [transferCount,rejectCount]
+  rw [show (4 : Nat) = 2*2 from rfl]
+  ac_rfl
+
+/-- A degree-two row on the two coordinates has sharp monomial
+maximum one quarter, attained by equal rational weights. -/
+theorem pair_weight_maximum :
+    (∀ weights : Distance.Weights 2,
+      QProb.LE (Distance.monomial weights [0,1]) ⟨1,4,by decide⟩) ∧
+    (∃ weights : Distance.Weights 2,
+      QProb.Equiv (Distance.monomial weights [0,1]) ⟨1,4,by decide⟩) := by
+  constructor
+  · intro weights
+    have total := weights.total
+    change weights.num 0+(weights.num 1+0) = weights.den at total
+    rw [Nat.add_zero] at total
+    have bound := ThreeWordTie.double_tickets_le (weights.num 0) (weights.num 1)
+    rw [total] at bound
+    change (weights.num 0*(weights.num 1*1))*4 ≤ 1*(weights.den*(weights.den*1))
+    simpa only [Nat.mul_one,Nat.one_mul,Nat.mul_comm 4,Nat.pow_succ,Nat.pow_zero] using bound
+  · exact ⟨⟨fun _ => 1,2,by decide,by decide +kernel⟩,by decide +kernel⟩
+
+/-- The new target log weight agrees with the log ratio of the
+accepted ticket weights in the exact two-bit benchmark. -/
+theorem accepted_pair_log_ratio :
+    ExactLog.Equiv (Distance.flipScore (target p) (word true) (word false))
+      (ExactLog.log ⟨p.heavy,p.light,Nat.lt_of_lt_of_le p.lightPositive p.ordered,p.lightPositive⟩) := by
+  have H := target_law p true
+  have L := target_law p false
+  let bh := Nat.lt_of_lt_of_le p.lightPositive p.ordered
+  have hi := (QProb.equiv_num_pos_iff H).mpr bh
+  have lo := (QProb.equiv_num_pos_iff L).mpr p.lightPositive
+  let heavy : PositiveRatio := ⟨((target p).pmf (word true)).num,((target p).pmf (word true)).den,
+    hi,((target p).pmf (word true)).den_pos⟩
+  let light : PositiveRatio := ⟨((target p).pmf (word false)).num,((target p).pmf (word false)).den,
+    lo,((target p).pmf (word false)).den_pos⟩
+  let Q : PositiveRatio := ⟨p.heavy,p.heavy+p.light,bh,Nat.add_pos_right _ p.lightPositive⟩
+  let P : PositiveRatio := ⟨p.light,p.heavy+p.light,p.lightPositive,Nat.add_pos_right _ p.lightPositive⟩
+  have hSame : PositiveRatio.Equiv heavy Q := H
+  have lSame : PositiveRatio.Equiv light P := L
+  have shift : PositiveRatio.Equiv (heavy.mul light.inv) (Q.mul P.inv) :=
+    PositiveRatio.mul_congr hSame (PositiveRatio.inv_congr lSame)
+  refine ExactLog.equiv_trans (Distance.flipScore_log_ratio (target p) (word true) (word false) hi lo) ?_
+  apply (ExactLog.log_equiv_log_iff _ _).mpr
+  refine QProb.equiv_trans shift ?_
+  simp only [Q,P,PositiveRatio.mul,PositiveRatio.inv,PositiveRatio.toQProb,QProb.Equiv]
   ac_rfl
 
 private theorem promise_rejection : QProb.Equiv (otherMass (acceptedRate p)) (rejectedMass p) := by

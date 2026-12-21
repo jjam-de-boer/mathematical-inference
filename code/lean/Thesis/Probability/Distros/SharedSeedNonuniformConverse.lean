@@ -644,7 +644,8 @@ theorem TargetFeasible.saving_upper (fit : TargetFeasible code model target thre
     exact le_trans sign upper
 
 
-private theorem TargetFeasible.rejection_bound (fit : TargetFeasible code model target threshold)
+/-- A supported at-least acceptance promise bounds actual rejection by its complement. -/
+theorem TargetFeasible.rejection_bound (fit : TargetFeasible code model target threshold)
     (unit : QProb.LE threshold QProb.one) : QProb.LE (code.rejection model) (otherMass threshold) := by
   let p := model.proposal.probVal code.accept
   have partition := (eventMass_add_complement model.proposal.atoms code.accept).trans model.proposal.total_mass

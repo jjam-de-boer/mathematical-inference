@@ -19,6 +19,7 @@ import Thesis.Probability.Distros.SharedSeedFrontierBitReduction
 import Thesis.Probability.Distros.SharedSeedFrontierVanishing
 import Thesis.Probability.Distros.SharedSeedFixedRateBenchmark
 import Thesis.Probability.Distros.SharedSeedFixedRateComposition
+import Thesis.Probability.Distros.SharedSeedFixedRateEdgeMask
 import Thesis.Probability.Distros.SharedSeedLocalTransfer
 import Thesis.Probability.Distros.SharedSeedExactRejectionConcentration
 import Thesis.Probability.Distros.SharedSeedEntropyLedgerError
@@ -70,6 +71,11 @@ import Thesis.Probability.Distros.SharedSeedThreeWordCubicObjective
 import Thesis.Probability.Distros.SharedSeedThreeWordConcentration
 import Thesis.Probability.Distros.SharedSeedThreeWordPairWitness
 import Thesis.Probability.Distros.SharedSeedThreeWordPairGainBound
+import Thesis.Probability.Distros.SharedSeedThreeWordCubicControl
+import Thesis.Probability.Distros.SharedSeedThreeWordCubicLog
+import Thesis.Probability.Distros.SharedSeedThreeWordCubicPeak
+import Thesis.Probability.Distros.SharedSeedThreeWordCubicScore
+import Thesis.Probability.Distros.SharedSeedThreeWordCubicFrontier
 import Thesis.Probability.Distros.SharedSeedNonuniformConverse
 import Thesis.Probability.Distros.SharedSeedNonuniformTwoBit
 import Thesis.Probability.Distros.SharedSeedParity

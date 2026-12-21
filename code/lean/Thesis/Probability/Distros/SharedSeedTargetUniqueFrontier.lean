@@ -53,23 +53,6 @@ private theorem targetUniqueRadius_parts {n : Nat} (code : Code n) (target : Dis
   · change 1*(4*D*D) ≤ 1*((targetGeometryRadius code target).den+4*D*D+1)
     omega
 
-private theorem fit_actual_le_budget {Z : Type u} [DecidableEq Z] {n : Nat} (code : Code n)
-    (model : Protocol Z n) (target : Distro (Word n)) (budget : PositiveRatio) (strict : budget.num < budget.den)
-    (fit : code.TargetFeasible model target (otherMass budget.toQProb)) :
-    QProb.LE (code.rejection model) budget.toQProb := by
-  let r := code.rejection model
-  let a := model.proposal.probVal code.accept
-  have split : a.num+r.num = a.den :=
-    (eventMass_add_complement model.proposal.atoms code.accept).trans model.proposal.total_mass
-  have read : QProb.Equiv (otherMass a) r := by
-    change (a.den-a.num)*a.den = r.num*a.den
-    rw [show a.den-a.num = r.num by omega]
-  have invert : QProb.Equiv (otherMass (otherMass budget.toQProb)) budget.toQProb := by
-    change (budget.den-(budget.den-budget.num))*budget.den = budget.num*budget.den
-    rw [show budget.den-(budget.den-budget.num) = budget.num by omega]
-  exact QProb.le_congr read invert
-    (otherMass_antitone fit.rate (otherMass_bounded budget.toQProb) (model.proposal.probVal_le_one code.accept))
-
 /-- Use one integer remainder multiplier for the matching
 witness and converse after reinserting the exact reference cost. -/
 def targetUniqueFrontierConstant {n : Nat} (code : Code n) (target : Distro (Word n))
@@ -120,7 +103,12 @@ theorem target_unique_frontier {n : Nat} (code : Code n) (target : Distro (Word 
   intro Z _ model fit
   let r := code.rejection model
   let c := targetFlipCoefficient code target positive h hIn maximal (k+2) pivot
-  have actual := fit_actual_le_budget code model target budget strict fit
+  have unit : QProb.LE e QProb.one := by
+    change budget.num*1 ≤ 1*budget.den
+    simpa only [Nat.one_mul,Nat.mul_one] using Nat.le_of_lt strict
+  have actual := fit.rejection_bound code model (otherMass_bounded e)
+  change QProb.LE r (otherMass (otherMass e)) at actual
+  rw [otherMass_involutive e unit] at actual
   have upper := target_unique_converse_actual code model target fit targetSupport positive h hIn heaviest maximal k
     separated pivot (QProb.le_trans actual (QProb.le_trans small radius.1))
   have correction := mul_le_mul_nonnegative (target_coefficient_nonnegative code target positive h hIn maximal (k+2) pivot)
