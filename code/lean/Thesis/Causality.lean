@@ -113,7 +113,7 @@ import Thesis.Causality.LatentRootDAG
 import Thesis.Causality.LatentRootProjection
 import Thesis.Causality.CliqueRootGraph
 import Thesis.Causality.CliqueForestParity
-import Thesis.Causality.ArticulationParity
+import Thesis.Causality.ArticulationSearch
 import Thesis.Causality.LatentRootGrouping
 import Thesis.Causality.ParitySourceFactorization
 import Thesis.Causality.ParitySourceSupport

@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.ArticulationParityReduction
+import Thesis.CausalTransport.ArticulationParityDispatch
 import Thesis.Examples.CliqueRootGraph
 
 namespace Thesis.Causality.Examples.ArticulationParityReduction
@@ -151,6 +151,33 @@ theorem existing_solvers_compose :
           pathBinary.read pathBinary.write pathBinary.write_read
           (pathCut.regionalLaw pathBinary pathLaw pathBinary.zeroAssignment side)
           false (pathCut.regionalLaw_zero _ _ _ side))).isFeasible = true := by
+  decide +kernel
+
+theorem path_split_found : path.findArticulation.isSome = true := by
+  decide +kernel
+
+/-- An isolated vertex outside a surviving edge cannot serve as the
+second incident side of a proper split. -/
+theorem one_edge_has_no_split : (pathCut.region true).findArticulation.isNone = true := by
+  decide +kernel
+
+/-- The same law can be fitted without supplying a split or a recovered
+law. The leaf callback needs only triangle-freeness, which survives
+edge restriction in either region. -/
+theorem automatic_split_reconstructs :
+    (ArticulationSplit.solveByArticulations pathBinary (fun _ _ => rfl)
+      ObservedGraph.TriangleFree
+      (fun triangleFree proper side => by
+        intro first second third different₁ different₂ different₃ edge₁ edge₂ edge₃
+        exact triangleFree different₁ different₂ different₃
+          ((proper.split.region_edge side first second).mp edge₁).1
+          ((proper.split.region_edge side first third).mp edge₂).1
+          ((proper.split.region_edge side second third).mp edge₃).1)
+      (fun graph triangleFree _ observed parity zero =>
+        fun _ _ => graph.solveParityFit triangleFree (fun _ _ => rfl)
+          pathBinary.read pathBinary.write pathBinary.write_read observed parity zero)
+      path (by unfold ObservedGraph.TriangleFree; decide +kernel) pathLaw false
+      (by decide +kernel) pathBinary.zeroAssignment (by decide +kernel)).isFeasible = true := by
   decide +kernel
 
 end Composition

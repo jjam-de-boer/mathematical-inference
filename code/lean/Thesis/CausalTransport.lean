@@ -186,7 +186,7 @@ import Thesis.CausalTransport.CliqueParityFitting
 import Thesis.CausalTransport.CliqueParityExactChecker
 import Thesis.CausalTransport.CliqueParityFixedLawIdentification
 import Thesis.CausalTransport.CliqueForestParityChecker
-import Thesis.CausalTransport.ArticulationParityReduction
+import Thesis.CausalTransport.ArticulationParityDispatch
 import Thesis.CausalTransport.CliqueDistrictEventBounds
 import Thesis.CausalTransport.CliqueDistrictConditionalBounds
 import Thesis.CausalTransport.ProjectedHiddenDAGModels
