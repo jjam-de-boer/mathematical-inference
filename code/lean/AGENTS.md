@@ -83,6 +83,14 @@ The main implemented results are:
   uniformity after acceptance. Given the code size, the exact cubic
   coefficient determines the largest local double-flip clique. Every
   input graph with an edge has a polynomial-size encoding of this kind.
+  Positive rational targets with a unique heaviest word have a sharp
+  log-weighted distance correction to the exact one-flip saving,
+  with an explicit remainder of the next degree. For the code
+  `00000`, `11000`, `00111` at masses `2/5`, `2/5`, `1/5`,
+  the cubic coefficient is `25/16` in nats, with quartic error
+  over every feasible rejection allocation. The clique queries use
+  shrinking budgets and have vanishing saving. Hardness at fixed
+  positive rejection and inverse-polynomial error remains open.
   In a three-bit hard-switch SCM, one seed law serves both settings.
   For the stated parity targets at certainty, the sharp seed cost rises
   from `3/2` to `2` bits when the first bit cannot read the switch.
