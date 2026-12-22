@@ -155,7 +155,8 @@ filler or thinning coordinate. -/
 def edgeWord (p : Fin n × Fin n) : Word (dimension graph) :=
   join (join (join GraphCode.zeroWord (GraphCode.pairWord p.1 p.2)) GraphCode.zeroWord) GraphCode.zeroWord
 
-private def fillerMask (j : Fin (fillerCount graph)) : Word (fillerWidth graph) :=
+/-- One half of the two identical filler patterns. -/
+def fillerMask (j : Fin (fillerCount graph)) : Word (fillerWidth graph) :=
   fun i => decide (i.val / fillerHalf graph = j.val)
 
 def fillerWord (j : Fin (fillerCount graph)) : Word (dimension graph) :=

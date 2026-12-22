@@ -93,7 +93,8 @@ private theorem scanRow_value (rows : Matrix) (indices : List (Fin rows.length))
   funext b
   by_cases order : a < b <;> simp [maybeEdge,Matrix.graph,order]
 
-private def scanEdges (rows : Matrix) (indices : List (Fin rows.length)) :=
+/-- Counted upper-triangle edge enumeration in the given index order. -/
+def scanEdges (rows : Matrix) (indices : List (Fin rows.length)) :=
   Counted.flatMap (scanRow rows indices) indices
 
 private theorem filter_pairs (rows : Matrix) (domain columns : List (Fin rows.length)) :
@@ -104,11 +105,13 @@ private theorem filter_pairs (rows : Matrix) (domain columns : List (Fin rows.le
   | nil => rfl
   | cons a rest ih => simp only [List.flatMap_cons,List.filter_append,List.filter_map,Function.comp_def,ih]
 
-private theorem scanEdges_value (rows : Matrix) :
+/-- The measured scan returns the declared edge list. -/
+theorem scanEdges_value (rows : Matrix) :
     (scanEdges rows (List.finRange rows.length)).value = GraphCode.edges rows.graph := by
   simp only [scanEdges,Counted.flatMap_value,scanRow_value,filter_pairs,GraphCode.edges]
 
-private theorem scanEdges_visits (rows : Matrix) (indices : List (Fin rows.length)) (fits : indices.length = rows.length) :
+/-- Visits include all inspected columns and copied edge list cells. -/
+theorem scanEdges_visits (rows : Matrix) (indices : List (Fin rows.length)) (fits : indices.length = rows.length) :
     (scanEdges rows indices).visits ≤ 1 + rows.length*(rows.length*(2*rows.length+9)+4) := by
   have result := Counted.flatMap_visits (scanRow rows indices) indices (rows.length*(2*rows.length+9)+4)
   rw [fits] at result
@@ -129,10 +132,10 @@ ordered list of indices used by the edge scan. -/
 def wordBits (indices : List (Fin n)) (word : Word n) : Counted Bits :=
   Counted.map (fun i => ⟨word i,4⟩) indices
 
-private theorem wordBits_value (indices : List (Fin n)) (word : Word n) :
+theorem wordBits_value (indices : List (Fin n)) (word : Word n) :
     (wordBits indices word).value = indices.map word := Counted.map_value _ _
 
-private theorem wordBits_visits (indices : List (Fin n)) (word : Word n) :
+theorem wordBits_visits (indices : List (Fin n)) (word : Word n) :
     (wordBits indices word).visits ≤ 1+indices.length*6 := Counted.map_visits _ _ 4 (fun _ _ => Nat.le_refl _)
 
 /-- The cover has the code rows and the exact binary dimension and size.
@@ -245,7 +248,8 @@ def queryWriter (data : GraphWords) (numbers : QueryFields) : Writer.Write :=
   Writer.join (Writer.sequence Writer.binaryDigits data.rowBits)
     (Writer.sequence Writer.binaryDigits [numbers.budgetDen,numbers.toleranceNum,numbers.toleranceDen])
 
-private theorem writer_visits (data : GraphWords) (fields : QueryFields) (n k L : Nat)
+/-- Bound the complete literal query writer, including the three numeric fields. -/
+theorem writer_visits (data : GraphWords) (fields : QueryFields) (n k L : Nat)
     (all : ∀ row ∈ data.rowBits, row.length ≤ n) (count : data.rowBits.length ≤ k)
     (num : fields.budgetDen.length+fields.toleranceNum.length+fields.toleranceDen.length ≤ L) :
     (queryWriter data fields).visits ≤ 3+k*(9*(1+2*n)+10)+1+3*(7*(1+2*L)+8)+2 := by

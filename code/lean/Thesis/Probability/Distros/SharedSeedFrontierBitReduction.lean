@@ -36,14 +36,16 @@ def finish (vertices : Nat) (dim size : Bits) (stream : Bits) : Counted (Option 
       ⟨some written.value,parsed.visits+nonzero.visits+width.visits+encoded.visits+written.visits+6⟩
     else ⟨none,parsed.visits+nonzero.visits+6⟩
 
-private theorem reply_read_visits (stream : Bits) : (replyCodec.read stream).visits ≤ 30+5*stream.length := by
+/-- The measured reply parser pays for every visited input bit. -/
+theorem reply_read_visits (stream : Bits) : (replyCodec.read stream).visits ≤ 30+5*stream.length := by
   have dig : digitsCodec.read.Pays 5 1 := Reader.sequence_pays _ _ _ Reader.bit_pays
   have pair := Codec.product_pays digitsCodec digitsCodec dig dig
   have cmp := Codec.product_pays digitsCodec (digitsCodec.product digitsCodec) dig pair
   have bound := Reader.Pays.visits_le cmp stream
   exact Nat.le_trans bound (by omega)
 
-private theorem reply_fields_le (stream : Bits) (pos neg den : Bits)
+/-- Each decoded field is bounded by the entire serialized reply. -/
+theorem reply_fields_le (stream : Bits) (pos neg den : Bits)
     (found : replyCodec.decode stream = some (pos,neg,den)) :
     pos.length ≤ stream.length ∧ neg.length ≤ stream.length ∧ den.length ≤ stream.length := by
   have encoded := (replyCodec.decode_iff stream (pos,neg,den)).mp found
