@@ -92,6 +92,11 @@ import Thesis.Probability.Distros.SharedSeedFixedRateBaseline
 import Thesis.Probability.Distros.SharedSeedFixedRateTail
 import Thesis.Probability.Distros.SharedSeedFixedRateLogs
 import Thesis.Probability.Distros.SharedSeedFixedRateTransfer
+import Thesis.Probability.Distros.SharedSeedFixedRateReadout
+import Thesis.Probability.Distros.SharedSeedFixedRateSecant
+import Thesis.Probability.Distros.SharedSeedFixedRateCellLedger
+import Thesis.Probability.Distros.SharedSeedFixedRateReadoutScore
+import Thesis.Probability.Distros.SharedSeedFixedRateCliqueBudget
 import Thesis.Probability.Distros.SharedSeedFixedRateScore
 import Thesis.Probability.Distros.SharedSeedFixedRateTangent
 import Thesis.Probability.Distros.SharedSeedFixedRateSubcube
