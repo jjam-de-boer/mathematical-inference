@@ -22,12 +22,13 @@ open BitStream BitStream.BinaryWord
 The return value is the numerator of the logarithm estimate over (D). -/
 def logSearch (D a b : Nat) : Counted Nat :=
   let step := BinaryNatural.encodeCounted D
-  let next := BinaryNatural.encodeCounted (D+1)
+  let successor := Scalar.natAdd D 1
+  let next := BinaryNatural.encodeCounted successor.value
   let left := BinaryNatural.encodeCounted a
   let right := BinaryNatural.encodeCounted b
   let rounds := Scalar.natMul D a
   let walk := logWalk step.value next.value rounds.value left.value right.value
-  ⟨walk.value,step.visits+next.visits+left.visits+right.visits+rounds.visits+walk.visits+12⟩
+  ⟨walk.value,successor.visits+step.visits+next.visits+left.visits+right.visits+rounds.visits+walk.visits+12⟩
 
 private theorem bernoulli_step (D j : Nat) :
     D^j*(D+j) ≤ D*(D+1)^j := by
@@ -80,7 +81,7 @@ theorem logSearch_bracket (D a b : Nat) (dp : 0 < D) (bp : 0 < b) (ordered : b �
     simpa only [x,y,d,s,BinaryNatural.decode_encode] using search_stops D a b dp bp
   have bracket := logWalk_bracket d s (D*a) x y start stop
   have steps := logWalk_bounded d s (D*a) x y
-  simp only [logSearch,BinaryNatural.encodeCounted_value,Scalar.natMul]
+  simp only [logSearch,BinaryNatural.encodeCounted_value,Scalar.natMul,Scalar.natAdd]
   exact ⟨steps,by simpa only [x,y,d,s,BinaryNatural.decode_encode] using bracket⟩
 
 /-- A conservative word-width cap in terms of the magnitudes of the
@@ -90,7 +91,7 @@ def logSearchWidth (D a b : Nat) : Nat := D+1+a+b+2*(D+(D+1))*(D*a)
 /-- Charged polynomial including initial encodings, the loop clock and
 all of the binary multiplication and comparison inside the search. -/
 def logSearchBound (D a b : Nat) : Nat :=
-  6*(D+(D+1)+a+b)+17+tariff (D+a+1)+
+  6*(D+(D+1)+a+b)+17+tariff (D+2)+tariff (D+a+1)+
     D*a*(3*tariff (logSearchWidth D a b)+8+logSearchWidth D a b+D*a)
 
 theorem logSearch_visits (D a b : Nat) : (logSearch D a b).visits ≤ logSearchBound D a b := by
@@ -109,11 +110,11 @@ theorem logSearch_visits (D a b : Nat) : (logSearch D a b).visits ≤ logSearchB
     omega
   have cost := logWalk_visits d s (D*a) W x y (by unfold W logSearchWidth; omega)
     (by unfold W logSearchWidth; omega) fits
-  simp only [logSearch,BinaryNatural.encodeCounted_value,BinaryNatural.encodeCounted_visits,Scalar.natMul]
-  change 6*d.length+1+(6*s.length+1)+(6*x.length+1)+(6*y.length+1)+tariff (D+a+1)+
+  simp only [logSearch,BinaryNatural.encodeCounted_value,BinaryNatural.encodeCounted_visits,Scalar.natMul,Scalar.natAdd]
+  change tariff (D+2)+(6*d.length+1)+(6*s.length+1)+(6*x.length+1)+(6*y.length+1)+tariff (D+a+1)+
     (logWalk d s (D*a) x y).visits+12 ≤ _
   unfold logSearchBound
-  change _ ≤ 6*(D+(D+1)+a+b)+17+tariff (D+a+1)+D*a*(3*tariff W+8+W+D*a)
+  change _ ≤ 6*(D+(D+1)+a+b)+17+tariff (D+2)+tariff (D+a+1)+D*a*(3*tariff W+8+W+D*a)
   omega
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.FixedRate

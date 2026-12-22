@@ -14,7 +14,7 @@ directly and charges each append of their bits.
 -/
 
 namespace Thesis.Probability.Distros.SharedSeedAcceptance.FixedRate
-open MotzkinStraus BitStream FrontierPrecision.WordQuery
+open MotzkinStraus BitStream BitStream.BinaryWord FrontierPrecision.WordQuery
 
 theorem rowOf_join {l r : Nat} (x : Word l) (y : Word r) :
     rowOf (join x y) = rowOf x ++ rowOf y := by
@@ -144,5 +144,118 @@ theorem buildRows_value (graph : Graph (Fin n)) :
     intro j _
     simp only [withFiller,Writer.join_value,zeros,Writer.replicate_value,fillerWord,dimension,rowOf_join,rowOf_zero,
       maskHalf_value graph j,List.append_assoc]
+
+/-- A common polynomial charge for writing any one literal row. -/
+def rowWriterBound (B : Nat) : Nat := 3 * tariff (2*B+2) + 60*((B+1)^2) + 60
+
+private theorem productCap (B a b : Nat) (ha : a ≤ B) (hb : b ≤ B) :
+    a*b ≤ (B+1)^2 := by
+  rw [Nat.pow_two]
+  exact Nat.mul_le_mul (Nat.le_trans ha (Nat.le_succ _)) (Nat.le_trans hb (Nat.le_succ _))
+
+private theorem baseCap (B : Nat) : B ≤ (B+1)^2 := by
+  rw [Nat.pow_two]
+  exact Nat.le_trans (Nat.le_succ _) (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+
+private theorem parityWrite_visits (B n width f : Nat) (bits : Bits)
+    (hn : n ≤ B) (hw : width ≤ B) (hf : f ≤ B) (hb : bits.length = f+1) :
+    (withParity n width bits).visits ≤ rowWriterBound B := by
+  have cap := baseCap B
+  simp only [withParity,Writer.join_visits,Writer.join_value,zeros,Writer.replicate_value,
+    Writer.replicate_visits,List.length_append,List.length_replicate,hb,rowWriterBound]
+  omega
+
+set_option maxHeartbeats 650000 in
+private theorem edgeWrite_visits (B n width f : Nat) (indices : List (Fin n)) (p : Fin n × Fin n)
+    (hn : indices.length ≤ B) (hw : width ≤ B) (hf : f ≤ B) :
+    (withEdge indices width f p).visits ≤ rowWriterBound B := by
+  let w := wordBits indices (GraphCode.pairWord p.1 p.2)
+  have length : w.value.length = indices.length := by simp only [w,wordBits_value,List.length_map]
+  have cost : w.visits ≤ 1+indices.length*6 := wordBits_visits ..
+  have cap := baseCap B
+  simp only [withEdge,Writer.join_visits,Writer.join_value,zeros,Writer.replicate_value,
+    Writer.replicate_visits,List.length_append,List.length_replicate]
+  change (f+1+1)+w.visits+2*(f+1)+2+(width+1)+2*(f+1+w.value.length)+2+
+    (1+1)+2*(f+1+w.value.length+width)+2 ≤ _
+  rw [length]
+  unfold rowWriterBound
+  omega
+
+private theorem maskHalf_bound (B count height j : Nat) (hc : count ≤ B) (hh : height ≤ B) (hj : j ≤ B) :
+    (maskHalf count height j).value.length ≤ 3*(B+1)^2 ∧
+    (maskHalf count height j).visits ≤ 3*tariff (2*B+2)+7*(B+1)^2+10 := by
+  have clip : count-(j+1) ≤ count := Nat.sub_le ..
+  have first := productCap B j height hj hh
+  have last := productCap B (count-(j+1)) height (Nat.le_trans clip hc) hh
+  have short := Nat.le_trans hh (baseCap B)
+  have p := Formula.tariff_mono (show j+height+1 ≤ 2*B+2 by omega)
+  have q := Formula.tariff_mono (show count+(j+1)+1 ≤ 2*B+2 by omega)
+  have r := Formula.tariff_mono (show count-(j+1)+height+1 ≤ 2*B+2 by omega)
+  simp only [maskHalf,zeros,Scalar.natMul,Scalar.natSub,Writer.join_visits,Writer.join_value,
+    Writer.replicate_visits,Writer.replicate_value,List.length_append,List.length_replicate]
+  constructor <;> omega
+
+private theorem fillerWrite_visits (B n count height f j : Nat) (hn : n ≤ B)
+    (hc : count ≤ B) (hh : height ≤ B) (hf : f ≤ B) (hj : j ≤ B) :
+    (withFiller n count height f j).visits ≤ rowWriterBound B := by
+  obtain ⟨len,visits⟩ := maskHalf_bound B count height j hc hh hj
+  have cap := baseCap B
+  simp only [withFiller,Writer.join_visits,Writer.join_value,zeros,Writer.replicate_visits,
+    Writer.replicate_value,List.length_append,List.length_replicate,rowWriterBound]
+  omega
+
+/-- Count all generated rows, all counted lookups and all appended
+copies. The caller supplies one bound on the explicit layout fields. -/
+def buildRowsBound (B : Nat) : Nat :=
+  (5+16*(B+1)*B+B*(2*B+3))+3*(1+B*(rowWriterBound B+2))+2*(4*B+1)+2*(2*B+1)+6
+
+set_option maxHeartbeats 850000 in
+theorem buildRows_visits (n free fillers height width : Nat) (edges : List (Fin n × Fin n)) (B : Nat)
+    (hn : n ≤ B) (hf : free ≤ B) (hg : fillers ≤ B) (hh : height ≤ B) (hw : width ≤ B)
+    (he : edges.length ≤ B) (hp : 2^free ≤ B) :
+    (buildRows n free fillers height width edges).visits ≤ buildRowsBound B := by
+  let p := (parityRows free).value
+  let idx := (Counted.finRange n).value
+  let fs := (Counted.finRange fillers).value
+  have plen : p.length = 2^free := by simp only [p,parityRows_value,List.length_map,Parity.code_size]
+  have ilen : idx.length = n := by simp only [idx,Counted.finRange_value,List.length_finRange]
+  have flen : fs.length = fillers := by simp only [fs,Counted.finRange_value,List.length_finRange]
+  have parityFits (row : Bits) (seen : row ∈ p) : row.length = free+1 := by
+    change row ∈ (parityRows free).value at seen
+    rw [parityRows_value] at seen
+    obtain ⟨w,_,rfl⟩ := List.mem_map.mp seen
+    exact rowOf_length w
+  have aCost := Counted.map_visits (withParity n width) p (rowWriterBound B)
+    (fun row seen => parityWrite_visits B n width free row hn hw hf (parityFits row seen))
+  have bCost := Counted.map_visits (withEdge idx width free) edges (rowWriterBound B)
+    (fun cell _ => edgeWrite_visits B n width free idx cell (by omega) hw hf)
+  have cCost := Counted.map_visits (fun (j : Fin fillers) => withFiller n fillers height free j.val) fs (rowWriterBound B)
+    (fun j _ => fillerWrite_visits B n fillers height free j.val hn hg hh hf (Nat.le_trans (Nat.le_of_lt j.isLt) hg))
+  rw [plen] at aCost
+  rw [flen] at cCost
+  let row := rowWriterBound B + 2
+  have paidA := Nat.le_trans aCost (Nat.add_le_add_left (Nat.mul_le_mul_right row hp) 1)
+  have paidB := Nat.le_trans bCost (Nat.add_le_add_left (Nat.mul_le_mul_right row he) 1)
+  have paidC := Nat.le_trans cCost (Nat.add_le_add_left (Nat.mul_le_mul_right row hg) 1)
+  have growA := Nat.mul_le_mul (Nat.mul_le_mul_left 16 (Nat.add_le_add_right hf 1)) hp
+  have growB := Nat.mul_le_mul hp (show 2*free+3 ≤ 2*B+3 by omega)
+  have measure := parityRows_visits free
+  let A := (Counted.map (withParity n width) p)
+  let C := (Counted.map (fun (j : Fin fillers) => withFiller n fillers height free j.val) fs)
+  let E := (Counted.map (withEdge idx width free) edges)
+  have appendE : (Counted.append E.value C.value).visits = 2*edges.length+1 := by
+    simp only [E,Counted.append_visits,Counted.map_value,List.length_map]
+  have appendA : (Counted.append A.value (Counted.append E.value C.value).value).visits = 2*2^free+1 := by
+    simp only [A,Counted.append_visits,Counted.map_value,List.length_map,plen]
+  change (parityRows free).visits+A.visits+(Counted.finRange n).visits+E.visits+
+    (Counted.finRange fillers).visits+C.visits+(Counted.append E.value C.value).visits+
+    (Counted.append A.value (Counted.append E.value C.value).value).visits+6 ≤ _
+  rw [appendE,appendA,Counted.finRange_visits,Counted.finRange_visits]
+  change A.visits ≤ 1+B*row at paidA
+  change E.visits ≤ 1+B*row at paidB
+  change C.visits ≤ 1+B*row at paidC
+  unfold buildRowsBound
+  change _ ≤ (5+16*(B+1)*B+B*(2*B+3))+3*(1+B*row)+2*(4*B+1)+2*(2*B+1)+6
+  omega
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.FixedRate

@@ -111,6 +111,8 @@ import Thesis.Probability.Distros.SharedSeedFixedRateDecision
 import Thesis.Probability.Distros.SharedSeedFixedRateRounding
 import Thesis.Probability.Distros.SharedSeedFixedRateCodeRows
 import Thesis.Probability.Distros.SharedSeedFixedRateSmallDecode
+import Thesis.Probability.Distros.SharedSeedFixedRateReduction
+import Thesis.Probability.Distros.SharedSeedFixedRateReductionCost
 import Thesis.Probability.Distros.SharedSeedFixedRateScore
 import Thesis.Probability.Distros.SharedSeedFixedRateTangent
 import Thesis.Probability.Distros.SharedSeedFixedRateSubcube

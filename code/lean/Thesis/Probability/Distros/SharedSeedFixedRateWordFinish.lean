@@ -116,6 +116,23 @@ theorem finishFixed_value (cut answer : ReplyWords)
   simp only [finishFixed,parsed,nonzero,BEq.rfl,if_true,Writer.single,
     compareRatioWords_value cut answer cp ap]
 
+/-- Malformed or trailing input never emits a decision. -/
+theorem finishFixed_malformed (cut : ReplyWords) (stream : Bits) (bad : replyCodec.decode stream = none) :
+    (finishFixed cut stream).value = none := by
+  change (replyCodec.read stream).complete = none at bad
+  simp only [finishFixed,bad]
+
+/-- Every presentation of a zero denominator is rejected after parsing. -/
+theorem finishFixed_zero_den (cut : ReplyWords) (stream : Bits) (p q d : Bits)
+    (parsed : replyCodec.decode stream = some (p,q,d)) (zero : BinaryNatural.decode d = 0) :
+    (finishFixed cut stream).value = none := by
+  change (replyCodec.read stream).complete = some (p,q,d) at parsed
+  have empty : (order d []).value = .eq := by
+    rw [order_value,zero]
+    rfl
+  simp only [finishFixed,parsed,empty]
+  rfl
+
 /-- Every path, including invalid input, has this polynomial reply bound. -/
 theorem finishFixed_visits (cut : ReplyWords) (stream : Bits) (L : Nat) (fits : stream.length ≤ L)
     (cp : cut.pos.length ≤ L) (cq : cut.neg.length ≤ L) (cd : cut.den.length ≤ L) :
