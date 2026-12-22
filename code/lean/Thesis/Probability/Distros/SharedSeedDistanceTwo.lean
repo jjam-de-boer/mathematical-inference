@@ -105,7 +105,8 @@ private theorem total_one (weights : Weights n) :
     change nums.sum*1 = 1*weights.den
     rw [weights.total,Nat.mul_one,Nat.one_mul])
 
-private theorem objective_filter_zero {V : Type u} (graph : Graph V) (entries : Graph.Weights V)
+/-- Entries of zero weight may be removed from the rational edge objective. -/
+theorem objective_filter_zero {V : Type u} (graph : Graph V) (entries : Graph.Weights V)
     (keep : V → Bool) (zero : ∀ row ∈ entries, keep row.1 = false → QProb.Equiv row.2 QProb.zero) :
     QProb.Equiv (graph.rationalObjective (entries.filter (fun row => keep row.1))) (graph.rationalObjective entries) := by
   have neighbors (v : V) (xs : Graph.Weights V)

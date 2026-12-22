@@ -283,7 +283,8 @@ theorem baselineWitness_certified :
     ac_rfl
   · exact baseline_weighted_rejection graph
 
-private theorem selection_sum {A : Type u} [DecidableEq A] (xs : List A) (center : A)
+/-- Sum one distinguished exact-log term over a distinct grid. -/
+theorem selected_term_sum {A : Type u} [DecidableEq A] (xs : List A) (center : A)
     (distinct : xs.Nodup) (seen : center ∈ xs) (term : ExactLog) :
     ExactLog.Equiv (ExactLog.listSum (xs.map (fun x => if x = center then term else ExactLog.zero))) term := by
   induction xs with
@@ -336,7 +337,7 @@ theorem baselineWitness_cost :
   have matchParity : ExactLog.Equiv (ExactLog.listSum (P.map f)) (entropyTerm a) := by
     refine ExactLog.equiv_trans (ExactLog.listSum_map_congr P f
       (fun w => if w = center then entropyTerm a else ExactLog.zero) (fun w listed => ?_))
-      (selection_sum P center pDistinct pSeen (entropyTerm a))
+      (selected_term_sum P center pDistinct pSeen (entropyTerm a))
     change ExactLog.Equiv (f w) (if w = center then entropyTerm a else ExactLog.zero)
     by_cases same : w = center
     · subst w
