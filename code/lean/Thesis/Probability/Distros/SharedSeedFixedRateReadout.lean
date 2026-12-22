@@ -1,6 +1,7 @@
 import Thesis.Probability.Distros.SharedSeedFixedRateTail
 import Thesis.Probability.Distros.SharedSeedFixedRateTangent
 import Thesis.Probability.Distros.EntropyDataProcessing
+import Thesis.Probability.Distros.EntropyGibbs
 
 /-!
 # Entropy of the selected label and the modal tail readout
@@ -116,5 +117,23 @@ theorem modal_entropy_le_seed :
       listSum_mul (((code graph).grid.cells).map
         (fun w => (entropyTerm (tailModalMass graph model z w)).interpret)) lnTwo)))
     (equiv_refl _)).mp interpreted
+
+/-- The selected mass and all modal tail masses sum to one on the
+existing supported grid. This normalization includes null grid cells. -/
+theorem modal_entropy_mass_balance :
+    QProb.Equiv (QProb.add (model.seed.pmf z)
+      (QProb.listSum ((words graph).map (tailModalMass graph model z)))) QProb.one := by
+  let f := readout graph model z
+  let target := readoutGrid graph
+  have total := (model.seed.map f).pmf_grid_normalization target (readout_support graph model z)
+  have rest : QProb.Equiv (QProb.listSum ((words graph).map
+      (fun w => (model.seed.map f).pmf (some w)))) (QProb.listSum ((words graph).map
+      (tailModalMass graph model z))) :=
+    QProb.listSum_map_congr _ _ _ (readout_some graph model z)
+  change QProb.Equiv (QProb.add ((model.seed.map f).pmf none)
+    (QProb.listSum (((words graph).map some).map (model.seed.map f).pmf))) QProb.one at total
+  rw [List.map_map] at total
+  exact QProb.equiv_trans (QProb.add_congr (QProb.equiv_symm (readout_none graph model z))
+    (QProb.equiv_symm rest)) total
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.FixedRate
