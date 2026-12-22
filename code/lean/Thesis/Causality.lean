@@ -176,6 +176,14 @@ This facade reexports causal foundations. Semantic soundness and
 identification completeness are assembled in `Thesis.CausalTransport`.
 Implementations should import focused foundational modules.
 
+`QualitativeExperiments` states the three causal requirements on supplied
+full experimental laws and a full acyclic graph. A hard setting takes effect.
+For an unset node, its parents suffice to predict its law given a supported
+earlier history. Supported parent rows agree across experiments leaving
+that node unset. `QualitativeExperimentRepresentation` reconstructs a causal
+urn game exactly when these requirements hold on the shared qualitative
+scale. Each evidence event must have positive mass when its conditional is used.
+
 ## Queries and identification programs
 
 A useful reading order is `Graph`, `Derivation`, `Model`, `SelectedEntropy`, `HardIntervention`,

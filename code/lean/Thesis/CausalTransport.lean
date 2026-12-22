@@ -471,7 +471,11 @@ hypotheses transports the posterior, including exhaustion. Invariant
 complexity weights preserve invariant prior knowledge. Equivalent
 representations can be aggregated by summing their assigned mass, with
 Bayesian updating commuting with the aggregation when the likelihood
-depends only on the chosen class.
+depends only on the chosen class. `CatalogueReadoutQuotient` gives the
+all-prior preservation criterion for the evidence mass and the supported
+causal mean. `CataloguePriorStudy` keeps a selected reference answer and
+the attained posterior bounds over the declared prior family available
+from the same experiment and query.
 
 `CausalAbstractionSynthesis` takes a fixed coarse signature, local
 aggregation and a partial intervention correspondence. It checks observation,
@@ -479,7 +483,11 @@ forced-value compatibility and required action coverage, then solves exact
 rational equations on the complete finite response-table carrier. For
 arbitrary shared noise it returns an actual exact macro model or refutes
 every model on that signature. Invalid protocols have their own result.
-The synthesis does not infer the aggregation or recover discarded detail.
+The aggregation and intervention correspondence are inputs.
+`WholeHostSynthesis` synthesizes a single executable macro against a
+whole evidence class or refutes existence in the declared class. Every compatible original law must have an admitted
+installation, and every admitted installation must meet the specified
+host tests under the allowed couplings.
 
 `CausalEquivalence` records three nested support-aware relations on
 `ExactModel`s: observational agreement of the actual finite joints

@@ -161,7 +161,15 @@ remain beside their declarations.
 
 Start with `Core`, `Urn`, `QualitativeUrn` and `FiniteRecord`: Boolean
 events, rational arithmetic, finite counting, weighted laws and supported
-conditioning. Records allow repeated labels and zero weights on arbitrary
+conditioning. The Clayton–Waddington rules in `QualitativeUrn` say that
+equal counts tie, positive uniform ticket refinements preserve plausibility,
+and larger winning sets of the same urn rank higher. Together they identify
+count ratios. In a supported conditional, the remaining tickets form the
+conditional urn. `Distros.TicketLikelihoodBayes` proves Bayes by conditioning
+the joint law built from a supplied prior and sampling kernel. Impossible
+and certain events have values zero and one on any supported urn.
+
+Records allow repeated labels and zero weights on arbitrary
 ambient outcome types. `FiniteRecordPresentation` distinguishes sampling
 codes from a declared observable domain retaining null values.
 
@@ -197,12 +205,14 @@ feasibility and approximation hypotheses.
 `Distros.UncertaintyCharacterization` derives Shannon entropy from explicit
 rational representation, permutation, null-outcome, grouping, uniform-order
 and fair-bit requirements. The implemented entropy inhabits that specification.
-Selecting the maximum is a further inference principle: it selects the
-admissible law with greatest uncertainty, rather than following from grouping
-consistency alone. The analytic optimization results prove the consequences
-of that selection, including constructive existence, uniqueness, exact feasible
-rational approximation, multiplier fitting, signed interval KKT and forced-zero
-face handling.
+Maximum entropy is a further selection principle. The analytic optimization
+results give constructive existence, uniqueness, exact feasible rational
+approximation, multiplier fitting, signed interval KKT and forced-zero face
+handling. `Distros.EmpiricalUrnLimit` studies a different question about actual
+independent draws from a supplied urn. Given a feasible supported histogram,
+the theorem bounds the conditional probability of feasible histograms with
+a fixed positive KL excess over it at the stated sample sizes. For a uniform urn the empirical KL score is log cardinality
+minus Shannon entropy.
 
 `FinitePhysicalModel` and `FinitePhysicalEnsembles` treat declared microstates
 as physical modeling data. `FinitePhysicalFitting` and

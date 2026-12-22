@@ -33,12 +33,30 @@ tests do not replace the kernel axiom audit.
 ## Scope and main results
 
 This Lean 4 library is a constructive (Martin-Löf type theory) finitary
-probability theory: finite rational weights, explicit zeros, and
-support-aware conditionals. Qualitative probability follows
-Clayton–Waddington finite-urn ratios; causality follows Pearl (structural
-causal models and the three do-calculus rules). A finished public mode is
-an SCM plus current belief; compact intervention and the modal stack stay
-on workspace records.
+probability theory with finite rational weights, explicit zeros and
+support-aware conditionals. Its qualitative requirements have distinct scopes.
+
+- On a fair urn, equal counts tie and more winning tickets rank higher.
+  Uniform ticket splitting preserves plausibility. These requirements
+  identify count ratios. Counting surviving tickets gives supported
+  conditioning and Bayes.
+- On the declared full acyclic graph, hard settings take effect. For an
+  unset node, its parents suffice for supported local conditionals, and
+  these conditionals agree across experiments at parent values supported
+  in both. The rules characterize causal urn realization of the supplied
+  whole-experiment laws. Pearl's rules follow under their graph and
+  support conditions.
+- Transport the full problem when renaming it. Mass-preserving recoding
+  adds the masses of equivalent descriptions. A causal scale change
+  specifies covered interventions and retained laws. Replacement also
+  checks the declared host tests over the admitted couplings.
+- Grouping and the stated uncertainty requirements force Shannon
+  entropy. Selection by entropy, coding cost or learnability requires
+  a declared criterion. Distinguish the resulting choice from conclusions
+  shared by all compatible laws.
+
+A finished public mode is an SCM plus current belief. Compact
+intervention and the modal stack stay on workspace records.
 
 The main implemented results are:
 
