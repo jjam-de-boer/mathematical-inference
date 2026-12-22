@@ -91,6 +91,10 @@ import Thesis.Probability.Distros.SharedSeedFixedRateAllowance
 import Thesis.Probability.Distros.SharedSeedFixedRateBaseline
 import Thesis.Probability.Distros.SharedSeedFixedRateTail
 import Thesis.Probability.Distros.SharedSeedFixedRateLogs
+import Thesis.Probability.Distros.SharedSeedFixedRateTransfer
+import Thesis.Probability.Distros.SharedSeedFixedRateScore
+import Thesis.Probability.Distros.SharedSeedFixedRateTangent
+import Thesis.Probability.Distros.SharedSeedFixedRateSubcube
 import Thesis.Probability.Distros.EntropySelectedReadout
 import Thesis.Probability.Distros.SharedSeedCouplingMinimum
 import Thesis.Probability.Distros.EntropyFibreConditioning
