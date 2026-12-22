@@ -88,9 +88,18 @@ The main implemented results are:
   with an explicit remainder of the next degree. For the code
   `00000`, `11000`, `00111` at masses `2/5`, `2/5`, `1/5`,
   the cubic coefficient is `25/16` in nats, with quartic error
-  over every feasible rejection allocation. The clique queries use
-  shrinking budgets and have vanishing saving. Hardness at fixed
-  positive rejection and inverse-polynomial error remains open.
+  over every feasible rejection allocation. An earlier CLIQUE reduction
+  uses shrinking rejection budgets and has vanishing saving. A second
+  one-query CLIQUE reduction fixes the rejection budget at `1/3`, admits
+  acceptance at least `2/3`, and requires an exactly uniform accepted law
+  on an explicit binary codebook. An all-seed bound and a rational clique
+  witness separate consecutive clique sizes at inverse-polynomial additive
+  error in nats. The encoded reduction has polynomial bit-time bounds for
+  parsing, query construction, certified logarithm rounding, and decision
+  serialization, including the full serialized reply. See
+  `Thesis.Probability.Distros.SharedSeedFixedRateReduction` and
+  `Thesis.Probability.Distros.SharedSeedFixedRateReductionCost`.
+  Fixed additive error remains open.
   In a three-bit hard-switch SCM, one seed law serves both settings.
   For the stated parity targets at certainty, the sharp seed cost rises
   from `3/2` to `2` bits when the first bit cannot read the switch.
