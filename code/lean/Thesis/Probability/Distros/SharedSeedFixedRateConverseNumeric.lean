@@ -177,4 +177,69 @@ private theorem entropy_after_errors (H H0 P ell T L R debt : ConstructiveReal)
       (by decide +kernel))).mp pay
   exact le_trans rearranged (le_trans before entropy)
 
+set_option maxHeartbeats 650000 in
+/-- The selected-label entropy bound after paying all analytic
+remainders. The deficit and remaining rejection have nonnegative
+net coefficients. The outside mass therefore contributes exactly
+the desired leading graph term. -/
+theorem sharp_converse_numeric (c s F H H0 P ell T L R debt : ConstructiveReal)
+    (small : c ≤ᶜ qr[1,1000]) (ellLarge : qr[6,1] ≤ᶜ ell)
+    (L0 : zero ≤ᶜ L) (R0 : zero ≤ᶜ R)
+    (entropy : (P+ᶜT-ᶜdebt-ᶜqr[6,1]*ᶜR) ≤ᶜ H)
+    (head : (H0-ᶜ(ell+ᶜone)*ᶜ(T-ᶜL-ᶜR)-ᶜqr[2,1]*ᶜsquare (T-ᶜL-ᶜR)) ≤ᶜ P)
+    (errors : (debt+ᶜqr[2,1]*ᶜsquare (T-ᶜL-ᶜR)) ≤ᶜ
+      (qr[3,1]*ᶜfifth c+ᶜqr[5,1]*ᶜL+ᶜqr[1,4]*ᶜR))
+    (transfer : T ≤ᶜ (c*ᶜs*ᶜs*ᶜF+ᶜqr[11,1]*ᶜfourth c+ᶜc*ᶜL)) :
+    (H0-ᶜell*ᶜ(c*ᶜs*ᶜs*ᶜF)-ᶜqr[12,1]*ᶜell*ᶜfourth c) ≤ᶜ H := by
+  let S := c*ᶜs*ᶜs*ᶜF
+  let c4 := fourth c
+  let c5 := fifth c
+  have ell0 : zero ≤ᶜ ell := le_trans (by ratio_order) ellLarge
+  have transfer' := (neg_le_neg_iff _ _).mpr (mul_le_mul_nonnegative ell0 transfer)
+  have cThird : c ≤ᶜ qr[1,3] := le_trans small (by ratio_order)
+  have remaining : qr[2,3] ≤ᶜ (one-ᶜc) :=
+    (le_congr (polynomialIdentity 0 [] (rc[1,1]-ₚrc[1,3]) rc[2,3] (by decide +kernel))
+      (equiv_refl _)).mp (add_le_add (le_refl one) ((neg_le_neg_iff _ _).mpr cThird))
+  have deficit0 : zero ≤ᶜ (ell-ᶜqr[4,1]-ᶜell*ᶜc) := by
+    have left := mul_le_mul remaining ellLarge (show zero ≤ᶜ qr[2,3] by ratio_order) ell0
+    have factor : qr[4,1] ≤ᶜ ((one-ᶜc)*ᶜell) :=
+      (le_congr (polynomialIdentity 0 [] (rc[2,3]*ₚrc[6,1]) rc[4,1] (by decide +kernel))
+        (equiv_refl _)).mp left
+    exact (le_congr (equiv_refl _) (polynomialIdentity 2 [c,ell]
+      ((rc[1,1]-ₚpv[0])*ₚpv[1]-ₚrc[4,1])
+      (pv[1]-ₚrc[4,1]-ₚpv[1]*ₚpv[0]) (by decide +kernel))).mp ((zero_le_sub_iff _ _).mpr factor)
+  have reject0 : zero ≤ᶜ (ell-ᶜqr[21,4]) :=
+    (zero_le_sub_iff _ _).mpr (le_trans (by ratio_order) ellLarge)
+  have quartic0 : zero ≤ᶜ (ell-ᶜqr[3,1]*ᶜc) := by
+    apply (zero_le_sub_iff _ _).mpr
+    have t := mul_le_mul_nonnegative (show zero ≤ᶜ qr[3,1] by ratio_order) cThird
+    exact le_trans t (le_trans
+      ((le_congr (polynomialIdentity 0 [] (rc[3,1]*ₚrc[1,3]) rc[1,1] (by decide +kernel))
+        (equiv_refl _)).mpr (by ratio_order)) ellLarge)
+  have loss := mul_nonnegative deficit0 L0
+  have tail := mul_nonnegative reject0 R0
+  have rem := mul_nonnegative quartic0 (square_nonnegative (square c))
+  have all := add_le_add (add_le_add loss tail) rem
+  let center := H0-ᶜell*ᶜS-ᶜqr[12,1]*ᶜell*ᶜc4
+  have combined := add_le_add (le_refl center) all
+  have before := add_le_add (add_le_add (add_le_add (add_le_add (le_refl H0) transfer')
+    (le_refl ((ell-ᶜqr[4,1])*ᶜL))) (le_refl ((ell-ᶜqr[21,4])*ᶜR))) (le_refl (neg (qr[3,1]*ᶜc5)))
+  have start : center ≤ᶜ (center+ᶜ(((ell-ᶜqr[4,1]-ᶜell*ᶜc)*ᶜL+ᶜ
+      (ell-ᶜqr[21,4])*ᶜR)+ᶜ(ell-ᶜqr[3,1]*ᶜc)*ᶜc4)) :=
+    (le_congr (polynomialIdentity 1 [center]
+      (pv[0]+ₚ(rc[0,1]+ₚrc[0,1]+ₚrc[0,1])) pv[0] (by decide +kernel)) (equiv_refl _)).mp combined
+  refine le_trans start (le_trans ?_ (entropy_after_errors H H0 P ell T L R debt c entropy head errors))
+  exact (le_congr
+      (polynomialIdentity 7 [H0,ell,S,c4,c,L,R]
+        (pv[0]+ₚ .neg (pv[1]*ₚ(pv[2]+ₚrc[11,1]*ₚpv[3]+ₚpv[4]*ₚpv[5]))+ₚ
+          (pv[1]-ₚrc[4,1])*ₚpv[5]+ₚ(pv[1]-ₚrc[21,4])*ₚpv[6]+ₚ .neg (rc[3,1]*ₚ(pv[4]*ₚpv[3])))
+        (pv[0]-ₚpv[1]*ₚpv[2]-ₚrc[12,1]*ₚpv[1]*ₚpv[3]+ₚ
+          (((pv[1]-ₚrc[4,1]-ₚpv[1]*ₚpv[4])*ₚpv[5]+ₚ(pv[1]-ₚrc[21,4])*ₚpv[6])+ₚ
+            (pv[1]-ₚrc[3,1]*ₚpv[4])*ₚpv[3])) (by decide +kernel))
+      (polynomialIdentity 6 [H0,ell,T,L,R,c5]
+        (pv[0]+ₚ .neg (pv[1]*ₚpv[2])+ₚ(pv[1]-ₚrc[4,1])*ₚpv[3]+ₚ
+          (pv[1]-ₚrc[21,4])*ₚpv[4]+ₚ .neg (rc[3,1]*ₚpv[5]))
+        (pv[0]-ₚpv[1]*ₚpv[2]+ₚ(pv[1]-ₚrc[4,1])*ₚpv[3]+ₚ(pv[1]-ₚrc[21,4])*ₚpv[4]-ₚrc[3,1]*ₚpv[5])
+        (by decide +kernel))).mp before
+
 end Thesis.Probability.Distros.SharedSeedAcceptance.FixedRate

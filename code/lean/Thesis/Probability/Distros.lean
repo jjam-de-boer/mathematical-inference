@@ -105,6 +105,8 @@ import Thesis.Probability.Distros.SharedSeedFixedRateAccounting
 import Thesis.Probability.Distros.SharedSeedFixedRateHeadEntropy
 import Thesis.Probability.Distros.SharedSeedFixedRateModelEntropy
 import Thesis.Probability.Distros.SharedSeedFixedRateConverseNumeric
+import Thesis.Probability.Distros.SharedSeedFixedRateReference
+import Thesis.Probability.Distros.SharedSeedFixedRateConverse
 import Thesis.Probability.Distros.SharedSeedFixedRateScore
 import Thesis.Probability.Distros.SharedSeedFixedRateTangent
 import Thesis.Probability.Distros.SharedSeedFixedRateSubcube
