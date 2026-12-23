@@ -1,5 +1,5 @@
 import Thesis.Probability.Distros.EmpiricalUrnLimit
-import Thesis.Probability.Distros.FiniteWallis
+import Thesis.Probability.Distros.CohortReportPrediction
 
 /-!
 For two fair colours, the evidence that the two counts are equal is
@@ -82,6 +82,29 @@ theorem balanced_pair :
     QProb.Equiv (conditionedPair.record.probVal (fun word => word.head? == some 0)) ⟨1, 2, by decide⟩ ∧
     QProb.Equiv (conditionedPair.pmf [0, 0]) QProb.zero ∧
     QProb.Equiv (twoFair.pmf [0, 0]) ⟨1, 4, by decide⟩ := by
+  decide +kernel
+
+private def balancedCohort (n : Nat) (positive : 0 < n) : CohortReport :=
+  ⟨n, positive, [1, 1], by decide, balanced⟩
+
+private def predictionError (n : Nat) (positive : 0 < n) (draws : Nat) (within : draws ≤ n) : Option QProb :=
+  match (balancedCohort n positive).predict draws within with
+  | .unsupported _ => none
+  | .predicted _ _ certificate => some certificate.error
+
+/-- The selected empirical law is an exact single-draw prediction, while
+the exact whole-cohort approximation error is one half. -/
+theorem balanced_prediction_errors :
+    (predictionError 2 (by decide) 1 (by decide)).any
+        (fun error => decide (QProb.Equiv error QProb.zero)) = true ∧
+    (predictionError 2 (by decide) 2 (by decide)).any
+        (fun error => decide (QProb.Equiv error ⟨1, 2, by decide⟩)) = true := by
+  decide +kernel
+
+/-- The same report is unsupported at size three, even though its
+equal-mass requirement is feasible and is realized at size two. -/
+theorem balanced_prediction_unsupported_at_three :
+    (predictionError 3 (by decide) 1 (by decide)).isNone = true := by
   decide +kernel
 
 end Thesis.Examples.EmpiricalUrnSupport

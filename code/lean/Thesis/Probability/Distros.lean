@@ -141,6 +141,7 @@ import Thesis.Probability.Distros.MultinomialTypeMode
 import Thesis.Probability.Distros.RelativeEntropyRefinementTower
 import Thesis.Probability.Distros.EmpiricalUrnDivergence
 import Thesis.Probability.Distros.FiniteWallis
+import Thesis.Probability.Distros.CohortReportPrediction
 import Thesis.Probability.Distros.EmpiricalUrnConcentration
 import Thesis.Probability.Distros.StochasticLearnability
 import Thesis.Probability.Distros.ClassConditioning
