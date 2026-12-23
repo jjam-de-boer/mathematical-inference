@@ -738,15 +738,16 @@ consolidate overlaps, and request approval before changing this section.
   The support-qualified package is unaffected. Revisit only with a changed
   admissible-domain claim.
 
-- **Unresolved — universal alternative-formula coverage and stopping.**
-  Finite saturation decides checked reachability between literal kernels at
-  a supplied demand. It returns an original checked trace or refutes every
-  such trace, with no length cutoff
-  (`Thesis.CausalTransport.NativeKernelReachability`).
-  Observational formula search is complete within its declared expression
-  and proof bounds (`Thesis.CausalTransport.NativeBoundedSelection`).
-  Revisit unbounded coverage with a finite terminal summary that preserves
-  support and reconstructs witnesses.
+- **Unresolved — universal semantic alternative-formula coverage.**
+  Finite saturation returns a checked observational formula or refutes
+  every available native certificate for a supplied literal kernel and
+  observable cell, without an expression-size or proof-length cutoff
+  (`Thesis.CausalTransport.NativeTerminalFormulaSelection`).
+  An exact IV law admits a fixed-law observational formula that the
+  projection-wide selector cannot certify. A different law with the
+  same support has causal disagreement
+  (`Thesis.Examples.IVFormulaCoverageObstruction`).
+  Coverage under numerical applicability conditions remains open.
 
 - **Unresolved — unrestricted arbitrary-graph fixed-law rational identification.**
   A finite family of integer-polynomial zero tests over the rationals
@@ -775,6 +776,13 @@ consolidate overlaps, and request approval before changing this section.
   binary fitting uses uniquely recovered even clique responses. Exact
   product replay constructs a native model or refutes every finite
   hidden DAG of the projection (`Thesis.CausalTransport.CliqueForestParityChecker`).
+  For fixed-parity binary laws on purely bidirected graphs, a finite
+  search finds proper articulation splits. Exact replay of the recovered
+  regional laws reduces fitting to the two sides. Each split removes
+  edges. Given exact solvers for the regions with no further split, the
+  dispatcher reconstructs a native model or refutes every fit.
+  Matching the two regional marginals alone is insufficient
+  (Thesis.Examples.ArticulationParityReduction).
   On any graph a query whose atoms read forced or structurally unaltered
   nodes has an observational formula that also determines evidence support.
   Revisit with a rational feasibility or uniqueness procedure, or an
