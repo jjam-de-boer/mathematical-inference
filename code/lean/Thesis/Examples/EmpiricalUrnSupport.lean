@@ -1,4 +1,5 @@
 import Thesis.Probability.Distros.EmpiricalUrnLimit
+import Thesis.Probability.Distros.FiniteWallis
 
 /-!
 For two fair colours, the evidence that the two counts are equal is
@@ -62,5 +63,25 @@ theorem positive_even_is_supported (n : Nat) (positive : 0 < n) :
   have actual := (QProb.equiv_num_pos_iff ((multinomial_categorical_correspondence counts.sum [1,1] (by decide)) balanced)).mpr kept
   rw [size] at actual
   exact actual
+
+/-- Two ordered words realize this histogram. The unused colour remains
+an explicit outcome in the finite Wallis bound. -/
+theorem balanced_with_unused_colour :
+    histogramMultiplicity [1, 1, 0] = 2 := by decide +kernel
+
+private def twoFair : Distro (List Nat) := categoricalWordDistro [1, 1] (by decide) 2
+
+private def balancedWord : Event (List Nat) := fun word => balanced (colourCounts 2 word)
+
+private def conditionedPair : Distro (List Nat) :=
+  twoFair.conditionOn balancedWord (by decide +kernel)
+
+/-- Learning just the balanced histogram preserves the fair first marginal.
+The pair is now dependent and both-heads has probability zero. -/
+theorem balanced_pair :
+    QProb.Equiv (conditionedPair.record.probVal (fun word => word.head? == some 0)) ⟨1, 2, by decide⟩ ∧
+    QProb.Equiv (conditionedPair.pmf [0, 0]) QProb.zero ∧
+    QProb.Equiv (twoFair.pmf [0, 0]) ⟨1, 4, by decide⟩ := by
+  decide +kernel
 
 end Thesis.Examples.EmpiricalUrnSupport

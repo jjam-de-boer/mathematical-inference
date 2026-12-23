@@ -522,7 +522,10 @@ The main implemented results are:
   Prefix codes sum fair-bit mass across equivalent native SCM encodings.
   Calibrated ticket order and independent composition force the local
   log score. Its expected value is supported KL. IID urn histograms have
-  explicit conditional concentration bounds from feasible types.
+  explicit conditional concentration bounds from feasible types. The
+  finite Wallis theorem bounds the gap between empirical entropy and
+  log ordered-word multiplicity per draw by `m log₂(n+1) / n` for
+  `n > 0` draws on `m` outcomes, including zero counts.
   Closed rational catalogue prior constraints give attained posterior
   bounds, with separate incompatible and unsupported cases.
 - A declared finite family of hard interventions (set some coordinates
