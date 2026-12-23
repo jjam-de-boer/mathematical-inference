@@ -117,6 +117,7 @@ import Thesis.Causality.ArticulationSearch
 import Thesis.Causality.LatentRootGrouping
 import Thesis.Causality.ParitySourceFactorization
 import Thesis.Causality.ParitySourceSupport
+import Thesis.Causality.OppositeBowParity
 import Thesis.Causality.CliqueDistrictFitting
 import Thesis.Causality.PairRoot
 import Thesis.Causality.PairRootUniqueness
