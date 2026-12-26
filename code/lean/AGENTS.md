@@ -777,6 +777,12 @@ consolidate overlaps, and request approval before changing this section.
   the model or pair, with no denominator bound.
   Restricted-class and bounded-model procedures do not decide the general case.
   Evidence: `Thesis.CausalTransport.ProjectionConditionalZeroTests`.
+  With supplied Boolean measurement mechanisms, an integer polynomial
+  has a rational zero exactly when two native fits of one compiled
+  observed law disagree on the intervention risk. The constant-zero
+  formula applies to every fit exactly when there is no rational zero.
+  Allowing arbitrary mechanisms on the same graph admits risks 0 and 1
+  for every input polynomial (Thesis.CausalTransport.FixedMeasurementNative).
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
   of that projection fits it (`Thesis.Examples.FourCycleRationalFit`).
