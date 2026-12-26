@@ -173,6 +173,15 @@ private theorem native_observed (gate : Bool → Bool → Bool) (factors : Fin 4
   have same := model.prior.probVal_congr _ _ (fun draw => congrArg event (eval_natural gate factors draw))
   exact QProb.equiv_trans same (QProb.equiv_symm (model.prior.map_probVal (readout gate) event))
 
+/-- The non-square observational law is compatible with the same graph. -/
+theorem nonSquare_fits (event : Event signature.Assignment) :
+    QProb.Equiv (nonSquareFit.model.observationalValue event) (nonSquareLaw.probVal event) :=
+  native_observed Bool.and noSquareAnd event
+
+theorem square_and_fits (event : Event signature.Assignment) :
+    QProb.Equiv (andFit.model.observationalValue event) (squareLaw.probVal event) :=
+  native_observed Bool.and squareAnd event
+
 /-- The two mechanisms reproduce the whole observed distribution,
 including its null cells. -/
 theorem square_fits_same_law (event : Event signature.Assignment) :

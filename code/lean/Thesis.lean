@@ -146,8 +146,7 @@ import Thesis.Examples.RationalValues
 import Thesis.Examples.IndependentBooleanObstruction
 import Thesis.Examples.FourCycleRationalFit
 import Thesis.Examples.FourCycleApproximation
-import Thesis.Examples.OppositeBowPointIdentification.SupportedGate
-import Thesis.Examples.OppositeBowPointIdentification.Witnesses
+import Thesis.Examples.OppositeBowPointIdentification
 import Thesis.Examples.CliqueParityExactChecker
 import Thesis.Examples.CliqueForestParityChecker
 import Thesis.Examples.ArticulationParityReduction
