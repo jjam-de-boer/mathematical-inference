@@ -24,7 +24,8 @@ structure FamilyParameter where
   lower : 31 * joint.den ≤ 60 * joint.num
   upper : 12 * joint.num ≤ 7 * joint.den
 
-private theorem signed_injective {p q : QProb} (same : signed p ≈ₛ signed q) : QProb.Equiv p q := by
+/-- The sign mean determines the underlying Boolean success probability. -/
+theorem signed_injective {p q : QProb} (same : signed p ≈ₛ signed q) : QProb.Equiv p q := by
   change ((p.den : Int) - 2 * p.num) * q.den = ((q.den : Int) - 2 * q.num) * p.den at same
   simp only [Int.sub_mul, Int.mul_assoc] at same
   rw [Int.mul_comm (q.den : Int) (p.den : Int)] at same

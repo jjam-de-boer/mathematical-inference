@@ -97,6 +97,7 @@ import Thesis.Probability.FiniteProbabilityPolynomialCertificates
 import Thesis.Probability.FiniteProbabilityPolynomialRealization
 import Thesis.Probability.IntegerPolynomialSolvability
 import Thesis.Probability.RationalPolynomialClearing
+import Thesis.Probability.RationalPolynomialSign
 import Thesis.Probability.NonnegativePolynomialSystem
 import Thesis.Probability.FiniteBinaryEncoding
 import Thesis.Probability.BinaryWordExecution

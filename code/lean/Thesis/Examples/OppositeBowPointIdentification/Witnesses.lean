@@ -2,6 +2,9 @@ import Thesis.Examples.OppositeBowPointIdentification.Classification
 import Thesis.Examples.OppositeBowPointIdentification.FamilyRates
 import Thesis.CausalTransport.ParityMomentInversion
 import Thesis.CausalTransport.HiddenDAGProbability
+import Thesis.Probability.FiniteProductReplacement
+import Thesis.Probability.RationalMixture
+import Thesis.Probability.RationalValues
 
 namespace Thesis.Causality.Examples.OppositeBowPointIdentification
 
@@ -539,6 +542,77 @@ theorem law_support (row : signature.Assignment) : p.law.support row = !odd row 
     exact map_supported (prior p.andRates) (readout Bool.and) draw row supported equal
   | true =>
     exact unsupported_at_null_event p.law odd p.law_moments.even row parity
+
+private def referenceParameter : FamilyParameter := ⟨⟨15, 28, by decide⟩, by decide, by decide⟩
+
+private def referenceLaw : FiniteProduct.IndependentLaw (fun _ : Fin 4 => Bool) :=
+  ⟨rateFactors referenceParameter.andRates, prior referenceParameter.andRates,
+    FiniteProduct.record_rectangular_probVal 4 _ _⟩
+
+private def branchEvent (event : Event signature.Assignment) (value : Bool) (draw : latent.Assignment) : Bool :=
+  event (readout Bool.and (FiniteProduct.replaceCoordinate (1 : Fin 4) value draw))
+
+/-- The two fixed observational readouts obtained by selecting the BC
+bit before drawing the remaining independent factors. -/
+def branchProbability (value : Bool) (event : Event signature.Assignment) : QProb :=
+  referenceLaw.prior.probVal (branchEvent event value)
+
+private theorem mixtureOfBranches (rate : QProb) (bound : rate.num ≤ rate.den) (R : FiniteProbRecord Ω)
+    (test : Event (Bool × Ω)) :
+    (((bitLaw rate.num rate.den rate.den_pos bound).product R).probVal test).toSignedRatio ≈ₛ
+      (SignedRatio.sub SignedRatio.one rate.toSignedRatio) *ₛ (R.probVal (fun x => test (false, x))).toSignedRatio +ₛ
+        rate.toSignedRatio *ₛ (R.probVal (fun x => test (true, x))).toSignedRatio := by
+  let left := R.probVal (fun x => test (false, x))
+  let right := R.probVal (fun x => test (true, x))
+  let complement : QProb := ⟨rate.den - rate.num, rate.den, rate.den_pos⟩
+  have complement_eq : complement.toSignedRatio ≈ₛ SignedRatio.sub SignedRatio.one rate.toSignedRatio := by
+    change ((rate.den - rate.num : Nat) : Int) * ↑(1 * rate.den) =
+      (1 * (rate.den : Int) + -(rate.num : Int) * 1) * (rate.den : Int)
+    rw [Nat.one_mul, Int.natCast_sub bound]
+    simp only [Int.one_mul, Int.mul_one]
+    rfl
+  have raw : QProb.Equiv (((bitLaw rate.num rate.den rate.den_pos bound).product R).probVal test)
+      (QProb.add (QProb.mul complement left) (QProb.mul rate right)) := by
+    change eventMass (weightedCartesian [(false, rate.den - rate.num), (true, rate.num)] R.atoms) test * _ = _
+    rw [eventMass_weightedCartesian_bind]
+    simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+    change ((rate.den - rate.num) * left.num + rate.num * right.num) *
+      ((rate.den * R.den) * (rate.den * R.den)) =
+      (((rate.den - rate.num) * left.num) * (rate.den * R.den) +
+        (rate.num * right.num) * (rate.den * R.den)) * (rate.den * R.den)
+    simp only [Nat.add_mul, Nat.mul_assoc]
+  have lift := QProb.toSignedRatio_congr raw
+  rw [QProb.toSignedRatio_add, QProb.toSignedRatio_mul, QProb.toSignedRatio_mul] at lift
+  exact SignedRatio.equiv_trans lift (SignedRatio.add_congr
+    (SignedRatio.mul_congr complement_eq (SignedRatio.equiv_refl _)) (SignedRatio.equiv_refl _))
+
+/-- Every observational event probability on the family is affine in
+the outgoing BC rate. Only that one independent factor varies. -/
+theorem law_affine (event : Event signature.Assignment) :
+    (p.law.probVal event).toSignedRatio ≈ₛ
+      (SignedRatio.sub SignedRatio.one p.andRates.outgoing.toSignedRatio) *ₛ (branchProbability false event).toSignedRatio +ₛ
+        p.andRates.outgoing.toSignedRatio *ₛ (branchProbability true event).toSignedRatio := by
+  let rate := p.andRates.outgoing
+  let factor := bitLaw rate.num rate.den rate.den_pos p.andRates.outgoingBound
+  let target := referenceLaw.replace (1 : Fin 4) factor
+  let test : Event latent.Assignment := fun draw => event (readout Bool.and draw)
+  have factors : FiniteProduct.replaceFactor referenceLaw.factor (1 : Fin 4) factor = rateFactors p.andRates := by
+    have alternatives : ∀ i : Fin 4, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by decide +kernel
+    funext i
+    rcases alternatives i with rfl | rfl | rfl | rfl <;> rfl
+  have complete : ∀ b : Bool, b ∈ [false, true] := by decide
+  have canonical := FiniteProduct.canonical_probVal target (fun _ => [false, true])
+    (fun _ => complete) (fun _ => inferInstance) test
+  change QProb.Equiv ((FiniteProduct.record 4 _ (FiniteProduct.replaceFactor referenceLaw.factor (1 : Fin 4) factor)).probVal test)
+    (target.prior.probVal test) at canonical
+  rw [factors] at canonical
+  have replaced : QProb.Equiv (target.prior.probVal test)
+      ((factor.product referenceLaw.prior).probVal (fun pair => branchEvent event pair.1 pair.2)) :=
+    (factor.product referenceLaw.prior).map_probVal _ _
+  have law_eq := QProb.equiv_trans ((prior p.andRates).map_probVal (readout Bool.and) event)
+    (QProb.equiv_trans canonical replaced)
+  exact SignedRatio.equiv_trans (QProb.toSignedRatio_congr law_eq)
+    (mixtureOfBranches rate p.andRates.outgoingBound referenceLaw.prior (fun pair => branchEvent event pair.1 pair.2))
 
 end FamilyParameter
 end Thesis.Causality.Examples.OppositeBowPointIdentification
