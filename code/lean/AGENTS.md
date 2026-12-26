@@ -526,6 +526,17 @@ The main implemented results are:
   finite Wallis theorem bounds the gap between empirical entropy and
   log ordered-word multiplicity per draw by `m log₂(n+1) / n` for
   `n > 0` draws on `m` outcomes, including zero counts.
+  At a fixed IID cohort size, a histogram report yields a supported
+  empirical KL minimizer or a null-evidence certificate. The exact
+  conditional word law gives sharp event errors for predictions using
+  that selected law. For an exact histogram, ordered prefixes sample
+  without replacement, with error bounded by the repeat probability
+  of sampling labelled tickets with replacement.
+  Hard events use supported joint conditioning. Exact class masses and
+  preserved within-class odds determine a reference-relative lift.
+  For separate marginal reports, product optimality in the stated smooth
+  separable class forces the normalized objective to agree with KL up to
+  a constant on positive tables. The reference law is supplied.
   Closed rational catalogue prior constraints give attained posterior
   bounds, with separate incompatible and unsupported cases.
 - A declared finite family of hard interventions (set some coordinates
@@ -541,6 +552,15 @@ The main implemented results are:
   certified information-gain optimization. Repeated independent blocks
   separating the classes give explicit bounds toward uniform class
   masses for information-maximizing priors. Within-class splits remain free.
+  Native bounded adaptive protocols distinguish fresh draws from reuse
+  of a held unit. The coarsest catalogue quotient preserves the target
+  and every declared transcript law, with transport of supported
+  conditioning and KL fits. Joint retained laws can be checked separately
+  for macro realization on a declared directed signature with shared noise.
+  Exact posterior ranges guide the least-cost policy search. The guarantee
+  counts wrong decisions and abstentions in each evidence-relevant model.
+  A budget failure and an all-depth indistinguishability witness have
+  different scopes.
 
 ## Living-document maintenance
 
