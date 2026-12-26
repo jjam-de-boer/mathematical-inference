@@ -792,6 +792,10 @@ consolidate overlaps, and request approval before changing this section.
   are attained, and at s = 1/16 they are 15/56 and 3/7. This covers
   every finite hidden DAG of the declared projection
   (Thesis.Examples.OppositeBowPointIdentification).
+  Finite polynomial sign tests on observed event probabilities cannot
+  decide the full applicability domain of P(A ≠ B)/2 on this family.
+  The obstruction includes guarded polynomial quotients with explicit
+  undefined outcomes (Thesis.Examples.OppositeBowPolynomialGuards).
   For fixed-parity binary laws on triangle-free purely bidirected graphs,
   exact cut moments recover products of edge means after grouping vertices
   joined by zero-mean edges. The fit checker constructs a native model
