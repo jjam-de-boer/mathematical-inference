@@ -4,6 +4,7 @@ import Thesis.CausalTransport.CatalogueDesign
 import Thesis.CausalTransport.AdaptivePriorDesign
 import Thesis.CausalTransport.NativeBlockCatalogue
 import Thesis.CausalTransport.NativeBlockConditionalTransfer
+import Thesis.CausalTransport.NativeJointDecisionDesign
 import Thesis.CausalTransport.NativeMacroRealization
 import Thesis.CausalTransport.ProtocolQuotientInference
 import Thesis.CausalTransport.CataloguePosteriorBounds

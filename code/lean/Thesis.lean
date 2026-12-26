@@ -55,6 +55,7 @@ import Thesis.Examples.PriorStudyWorkflow
 import Thesis.Examples.NativeTrialPrior
 import Thesis.Examples.NativeBlockEquivalence
 import Thesis.Examples.NativeBlockSynthesis
+import Thesis.Examples.NativeJointDecisionDesign
 import Thesis.Examples.NativeProtocolQuotient
 import Thesis.Examples.AdaptivePriorDesign
 import Thesis.Examples.LearnabilityNonunique
