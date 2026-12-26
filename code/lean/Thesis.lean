@@ -53,6 +53,7 @@ import Thesis.Examples.PriorUpdateOrder
 import Thesis.Examples.LearnabilityPrior
 import Thesis.Examples.PriorStudyWorkflow
 import Thesis.Examples.NativeTrialPrior
+import Thesis.Examples.NativeProtocolQuotient
 import Thesis.Examples.LearnabilityNonunique
 import Thesis.Examples.EmpiricalUrnSupport
 import Thesis.Examples.QualitativeUpdateLimits
