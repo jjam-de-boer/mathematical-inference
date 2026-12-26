@@ -1,6 +1,7 @@
 import Thesis.CausalTransport.CertifiedModeComputation
 import Thesis.CausalTransport.CatalogueSymmetry
 import Thesis.CausalTransport.CatalogueDesign
+import Thesis.CausalTransport.AdaptivePriorDesign
 import Thesis.CausalTransport.NativeMacroRealization
 import Thesis.CausalTransport.ProtocolQuotientInference
 import Thesis.CausalTransport.CataloguePosteriorBounds
