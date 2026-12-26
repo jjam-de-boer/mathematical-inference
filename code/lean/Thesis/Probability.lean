@@ -11,6 +11,7 @@ import Thesis.Probability.FiniteStatisticalEntropy
 import Thesis.Probability.ComplexityPriorTilt
 import Thesis.Probability.ComplexityPriorOddsReal
 import Thesis.Probability.TicketLogScore
+import Thesis.Probability.ProductMarginalTest
 import Thesis.Probability.PolynomialGeometricDecay
 import Thesis.Probability.ConstructiveRealFittedGibbsCertificates
 import Thesis.Probability.ConstructiveRealExternalEntropyCertificate

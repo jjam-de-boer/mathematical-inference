@@ -59,15 +59,22 @@ private theorem maximum_increment_le {domain : ConstructiveReal → Prop} {f : �
 
 namespace HasDerivativeWithinAt
 
-/-- Constructive Fermat theorem. A local maximum has zero slope when an
-explicit two-sided rational neighborhood belongs to the domain. The proof
-samples positive and negative rational steps shared with the derivative
-modulus. A maximum on an isolated or one-sided domain is not enough. -/
-theorem slope_zero_of_local_maximum {domain : ConstructiveReal → Prop} {f : ∀ x, domain x → ConstructiveReal}
+/-- A signed rational displacement from the basepoint. -/
+def rationalStep (point : ConstructiveReal) (step : PositiveRatio) (negative : Bool) : ConstructiveReal :=
+  let displacement := ofSignedRatio step.toSignedRatio
+  if negative then add point (neg displacement) else add point displacement
+
+/-- Fermat's test needs only the two families of rational displacements.
+This permits probability-fitting objectives to be specified originally
+only on rational alternatives, even when the certificate uses a real
+extension for its derivative. -/
+theorem slope_zero_on_rational_steps {domain : ConstructiveReal → Prop} {f : ∀ x, domain x → ConstructiveReal}
     {point slope : ConstructiveReal} {inside : domain point}
     (derivative : HasDerivativeWithinAt domain f point inside slope)
     (radius : PositiveRatio) (admitted : ∀ nearby, Within radius.toQProb point nearby → domain nearby)
-    (maximum : ∀ nearby supplied, Within radius.toQProb point nearby → LE (f nearby supplied) (f point inside)) :
+    (maximum : ∀ step negative (supplied : domain (rationalStep point step negative)),
+      Within radius.toQProb point (rationalStep point step negative) →
+        LE (f (rationalStep point step negative) supplied) (f point inside)) :
     Equiv slope zero := by
   have slopeBound (negative : Bool) : LE (if negative then neg slope else slope) zero := by
     apply le_of_forall_rational_error
@@ -75,14 +82,14 @@ theorem slope_zero_of_local_maximum {domain : ConstructiveReal → Prop} {f : �
     let step := sharedRadius radius (derivative.modulus epsilon)
     have bounds := sharedRadius_bounds radius (derivative.modulus epsilon)
     let h := ofSignedRatio step.toSignedRatio
-    let nearby := if negative then add point (neg h) else add point h
+    let nearby := rationalStep point step negative
     have close : Within step.toQProb point nearby := by
       cases negative
       · exact within_positive_shift point step
       · exact within_negative_shift point step
     have wider := within_mono close bounds.1
     have increment := maximum_increment_le derivative epsilon step bounds.2 nearby (admitted nearby wider) close
-      (maximum nearby (admitted nearby wider) wider)
+      (maximum step negative (admitted nearby wider) wider)
     have linear : Equiv (mul (sub nearby point) slope) (mul h (if negative then neg slope else slope)) := by
       cases negative
       · exact mul_congr (positive_shift_increment point step) (equiv_refl _)
@@ -98,6 +105,19 @@ theorem slope_zero_of_local_maximum {domain : ConstructiveReal → Prop} {f : �
   have lower := (neg_le_neg_iff zero slope).mp
     ((le_congr (equiv_refl _) (ofSignedRatio_neg SignedRatio.zero)).mp (slopeBound true))
   exact ⟨upper, lower⟩
+
+/-- Constructive Fermat theorem. A local maximum has zero slope when an
+explicit two-sided rational neighborhood belongs to the domain. The proof
+samples positive and negative rational steps shared with the derivative
+modulus. A maximum on an isolated or one-sided domain is not enough. -/
+theorem slope_zero_of_local_maximum {domain : ConstructiveReal → Prop} {f : ∀ x, domain x → ConstructiveReal}
+    {point slope : ConstructiveReal} {inside : domain point}
+    (derivative : HasDerivativeWithinAt domain f point inside slope)
+    (radius : PositiveRatio) (admitted : ∀ nearby, Within radius.toQProb point nearby → domain nearby)
+    (maximum : ∀ nearby supplied, Within radius.toQProb point nearby → LE (f nearby supplied) (f point inside)) :
+    Equiv slope zero := by
+  exact derivative.slope_zero_on_rational_steps radius admitted
+    (fun step negative supplied close => maximum (rationalStep point step negative) supplied close)
 
 end HasDerivativeWithinAt
 end Thesis.Probability.ConstructiveReal

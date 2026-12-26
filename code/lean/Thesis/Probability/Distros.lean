@@ -137,6 +137,7 @@ import Thesis.Probability.Distros.RelativeEntropyReferenceLift
 import Thesis.Probability.Distros.QualitativePrior
 import Thesis.Probability.Distros.DeterministicLearnability
 import Thesis.Probability.Distros.TicketLikelihoodBayes
+import Thesis.Probability.Distros.EvidenceUpdate
 import Thesis.Probability.Distros.MultinomialTypeMode
 import Thesis.Probability.Distros.RelativeEntropyRefinementTower
 import Thesis.Probability.Distros.EmpiricalUrnDivergence

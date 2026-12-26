@@ -89,6 +89,55 @@ theorem product_max_entropy (grid : TargetGrid A B) (p : Distro A) (q : Distro B
   exact exactly.trans ((grid.information_zero_iff law).trans
     ⟨fun same => same.trans sameProduct, fun same => same.trans sameProduct.symm⟩)
 
+private theorem grid_score_congr {X : Type w} [DecidableEq X] (g : EntropyGrid X)
+    {first second : Distro X} (same : first.SameLaw second) (score : X → ExactLog) :
+    Equiv (first.gridLogExpectation g score) (second.gridLogExpectation g score) :=
+  listSum_map_congr g.cells _ _ (fun cell _ => scaleRatio_weight_congr (same (singletonEvent cell)) _)
+
+/-- For every positive product reference, KL uniquely chooses the
+product of the reported marginals. The reference score remains constant
+across compatible couplings, so the existing entropy comparison gives
+both optimality and its equality case, including observed null cells. -/
+theorem product_reference_min_KL (grid : TargetGrid A B) (r : Distro A) (s : Distro B)
+    (rPositive : r.GridPositive grid.target) (sPositive : s.GridPositive grid.outcomes)
+    (p : Distro A) (q : Distro B) (law : Distro (A × B))
+    (left : (law.map Prod.fst).SameLaw p) (right : (law.map Prod.snd).SameLaw q) :
+    let reference := r.product s
+    let best := p.product q
+    let supported := fun (joint : Distro (A × B)) => joint.relativeEntropyOnSupport reference grid.pairs
+      (fun atom _ _ => grid.pairsComplete atom.1) (fun atom _ _ => grid.pairsComplete atom.1)
+      (fun cell included _ => grid.product_reference_positive r s rPositive sPositive cell included)
+    LE (supported best) (supported law) ∧ (Equiv (supported best) (supported law) ↔ law.SameLaw best) := by
+  let best := p.product q
+  let ref := r.product s
+  let scoreA := referenceLogScore ∘ r.pmf
+  let scoreB := referenceLogScore ∘ s.pmf
+  let constant := add (p.gridLogExpectation grid.target scoreA) (q.gridLogExpectation grid.outcomes scoreB)
+  have expression (joint : Distro (A × B)) (a : (joint.map Prod.fst).SameLaw p) (b : (joint.map Prod.snd).SameLaw q) := by
+    let dominated : joint.GridAbsolutelyContinuous ref grid.pairs :=
+      fun cell included _ => grid.product_reference_positive r s rPositive sPositive cell included
+    have common := equiv_trans (grid.product_reference_score joint r s dominated)
+      (add_congr (grid_score_congr grid.target a scoreA) (grid_score_congr grid.outcomes b scoreB))
+    exact equiv_trans
+      (joint.relativeEntropyOnSupport_score_sub ref grid.pairs
+        (fun atom _ _ => grid.pairsComplete atom.1) (fun atom _ _ => grid.pairsComplete atom.1) dominated)
+      (add_congr common (equiv_refl _))
+  have optimal := grid.product_max_entropy p q law left right
+  have bestFormula := expression best (product_left p q) (product_right p q)
+  have lawFormula := expression law left right
+  refine ⟨(le_congr bestFormula lawFormula).mpr
+    ((add_le_add_left_iff _ _ constant).mpr ((neg_le_neg_iff _ _).mpr optimal.1)), ?_⟩
+  refine Iff.trans ?_ optimal.2
+  rw [equiv_iff_le, equiv_iff_le]
+  exact ⟨fun order => ⟨(neg_le_neg_iff _ _).mp ((add_le_add_left_iff _ _ constant).mp
+      ((le_congr bestFormula lawFormula).mp order.1)),
+    (neg_le_neg_iff _ _).mp ((add_le_add_left_iff _ _ constant).mp
+      ((le_congr lawFormula bestFormula).mp order.2))⟩,
+    fun order => ⟨(le_congr bestFormula lawFormula).mpr
+      ((add_le_add_left_iff _ _ constant).mpr ((neg_le_neg_iff _ _).mpr order.1)),
+    (le_congr lawFormula bestFormula).mpr
+      ((add_le_add_left_iff _ _ constant).mpr ((neg_le_neg_iff _ _).mpr order.2))⟩⟩
+
 /-- Against the uniform reference on the full declared table, the
 independent coupling is also the unique KL update for fixed marginals. -/
 theorem uniform_reference_note (grid : TargetGrid A B) (p : Distro A) (q : Distro B) (law : Distro (A × B))

@@ -74,6 +74,49 @@ private theorem ref_log_mul {a b : QProb} (la : 0 < a.num) (lb : 0 < b.num) :
   exact (log_equiv_log_iff _ _).mpr (by simp only [PositiveRatio.Equiv, PositiveRatio.toQProb,
     QProb.Equiv, PositiveRatio.mul, PositiveRatio.inv, QProb.mul])
 
+/-- The expected score of a product reference depends only on the two
+observed marginal laws. Null observed cells carry zero weight. -/
+theorem product_reference_score (grid : TargetGrid C Y) (joint : Distro (C × Y))
+    (p : Distro C) (q : Distro Y)
+    (dominated : joint.GridAbsolutelyContinuous (p.product q) grid.pairs) :
+    Equiv (joint.gridLogExpectation grid.pairs (referenceLogScore ∘ (p.product q).pmf))
+      (add ((joint.map Prod.fst).gridLogExpectation grid.target (referenceLogScore ∘ p.pmf))
+        ((joint.map Prod.snd).gridLogExpectation grid.outcomes (referenceLogScore ∘ q.pmf))) := by
+  let scoreA := referenceLogScore ∘ p.pmf
+  let scoreB := referenceLogScore ∘ q.pmf
+  have split : Equiv (joint.gridLogExpectation grid.pairs (referenceLogScore ∘ (p.product q).pmf))
+      (add (joint.gridLogExpectation grid.pairs (scoreA ∘ Prod.fst))
+        (joint.gridLogExpectation grid.pairs (scoreB ∘ Prod.snd))) := by
+    refine equiv_trans ?_ (listSum_map_add _ _ _)
+    apply listSum_map_congr
+    intro cell included
+    by_cases live : 0 < (joint.pmf cell).num
+    · have factor := product_mass p q cell
+      have positive := (QProb.equiv_num_pos_iff factor).mp (dominated cell included live)
+      have terms := ref_log_mul (Nat.pos_of_mul_pos_right positive) (Nat.pos_of_mul_pos_left positive)
+      exact equiv_trans (scaleRatio_value_congr _ (equiv_trans (referenceLogScore_congr factor) terms))
+        (scaleRatio_add_value _ _ _)
+    · have vanishes (v : ExactLog) : Equiv (scaleRatio (joint.pmf cell) v) zero := by
+        have null := Nat.eq_zero_of_not_pos live
+        have zeroMass : QProb.Equiv (joint.pmf cell) QProb.zero := by
+          simp only [QProb.Equiv, QProb.zero, null, Nat.zero_mul]
+        exact equiv_trans (scaleRatio_weight_congr zeroMass v) (scaleRatio_zero_weight v)
+      exact equiv_trans (vanishes _) (equiv_symm (equiv_trans (add_congr (vanishes _) (vanishes _))
+        (by rw [zero_add]; exact equiv_refl _)))
+  exact equiv_trans split
+    (add_congr (grid_mean_map joint grid.pairs grid.target Prod.fst
+      (fun atom _ _ => grid.pairsComplete atom.1) (fun cell _ => grid.targetComplete cell.1) scoreA)
+      (grid_mean_map joint grid.pairs grid.outcomes Prod.snd
+        (fun atom _ _ => grid.pairsComplete atom.1) (fun cell _ => grid.outcomesComplete cell.2) scoreB))
+
+/-- A strictly positive marginal reference in each coordinate yields
+strictly positive reference probabilities on the full product grid. -/
+theorem product_reference_positive (grid : TargetGrid C Y) (p : Distro C) (q : Distro Y)
+    (left : p.GridPositive grid.target) (right : q.GridPositive grid.outcomes) :
+    (p.product q).GridPositive grid.pairs :=
+  fun cell _ => (QProb.equiv_num_pos_iff (product_mass p q cell)).mpr
+    (Nat.mul_pos (left cell.1 (grid.targetComplete cell.1)) (right cell.2 (grid.outcomesComplete cell.2)))
+
 private theorem entropy_is_self_score (p : Distro C) (grid : EntropyGrid C)
     (support : p.AlmostSurely (fun a => a ∈ grid.cells)) :
     Equiv (p.gridLogExpectation grid (referenceLogScore ∘ p.pmf)) (p.entropy grid support) := by
@@ -101,35 +144,13 @@ theorem information_eq_kl (grid : TargetGrid C Y) (joint : Distro (C × Y)) :
         (grid.independentMarginals_dominated joint)) := by
   let a := joint.map Prod.fst
   let b := joint.map Prod.snd
-  let scoreA := referenceLogScore ∘ a.pmf
-  let scoreB := referenceLogScore ∘ b.pmf
-  have split : Equiv (joint.gridLogExpectation grid.pairs (referenceLogScore ∘ (independentMarginals joint).pmf))
-      (add (joint.gridLogExpectation grid.pairs (scoreA ∘ Prod.fst))
-        (joint.gridLogExpectation grid.pairs (scoreB ∘ Prod.snd))) := by
-    refine equiv_trans ?_ (listSum_map_add _ _ _)
-    apply listSum_map_congr
-    intro cell _
-    by_cases live : 0 < (joint.pmf cell).num
-    · have product := referenceLogScore_congr (product_mass a b cell)
-      have terms := ref_log_mul (map_live joint Prod.fst cell live) (map_live joint Prod.snd cell live)
-      exact equiv_trans (scaleRatio_value_congr _ (equiv_trans product terms)) (scaleRatio_add_value _ _ _)
-    · have vanishes (v : ExactLog) : Equiv (scaleRatio (joint.pmf cell) v) zero := by
-        have null := Nat.eq_zero_of_not_pos live
-        have zeroMass : QProb.Equiv (joint.pmf cell) QProb.zero := by
-          simp only [QProb.Equiv, QProb.zero, null, Nat.zero_mul]
-        exact equiv_trans (scaleRatio_weight_congr zeroMass v) (scaleRatio_zero_weight v)
-      exact equiv_trans (vanishes _) (equiv_symm (equiv_trans (add_congr (vanishes _) (vanishes _))
-        (by rw [zero_add]; exact equiv_refl _)))
-  have left := equiv_trans (grid_mean_map joint grid.pairs grid.target Prod.fst
-    (fun atom _ _ => grid.pairsComplete atom.1) (fun cell _ => grid.targetComplete cell.1) scoreA)
-    (entropy_is_self_score a grid.target (fun atom _ _ => grid.targetComplete atom.1))
-  have right := equiv_trans (grid_mean_map joint grid.pairs grid.outcomes Prod.snd
-    (fun atom _ _ => grid.pairsComplete atom.1) (fun cell _ => grid.outcomesComplete cell.2) scoreB)
-    (entropy_is_self_score b grid.outcomes (fun atom _ _ => grid.outcomesComplete atom.1))
+  have common := grid.product_reference_score joint a b (grid.independentMarginals_dominated joint)
+  have left := entropy_is_self_score a grid.target (fun atom _ _ => grid.targetComplete atom.1)
+  have right := entropy_is_self_score b grid.outcomes (fun atom _ _ => grid.outcomesComplete atom.1)
   exact equiv_symm (equiv_trans (joint.relativeEntropyOnSupport_score_sub (independentMarginals joint) grid.pairs
     (fun atom _ _ => grid.pairsComplete atom.1) (fun atom _ _ => grid.pairsComplete atom.1)
     (grid.independentMarginals_dominated joint))
-    (add_congr (equiv_trans split (add_congr left right)) (equiv_refl _)))
+    (add_congr (equiv_trans common (add_congr left right)) (equiv_refl _)))
 
 /-- Any deterministic processing of the transcript can only lose
 information about the original target. -/
