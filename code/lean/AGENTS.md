@@ -785,6 +785,11 @@ consolidate overlaps, and request approval before changing this section.
   same null events (`Thesis.Examples.FourCycleApproximation`).
   Real feasibility and arbitrary-precision, support-preserving rational
   approximation are insufficient for exact rational compatibility.
+  On a four-cycle with two opposite directed arrows, compatible binary
+  laws of identical support can differ in point identification. One law
+  fixes the risk of B under do(A = 0) at 7/24 across every finite hidden
+  DAG of that projection. Another admits risks 15/56 and 3/7
+  (`Thesis.Examples.OppositeBowPointIdentification`).
   For fixed-parity binary laws on triangle-free purely bidirected graphs,
   exact cut moments recover products of edge means after grouping vertices
   joined by zero-mean edges. The fit checker constructs a native model

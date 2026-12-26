@@ -133,24 +133,20 @@ private theorem mul_neutral {x unit : SignedRatio} (same : unit ≈ₛ SignedRat
 
 /-- The three factors AB, BC, DA contribute separately. No function of
 the CD input enters this signed integral. -/
-theorem expect_arm (original : ProjectedHiddenDAGModel graph)
-    (f : EdgeValue original 0 → Int) (g : EdgeValue original 1 → Int)
-    (h : EdgeValue original 3 → Int) :
-    expect (grouped original).prior (fun draw => h (draw (3 : Fin 4)) *
-      (g (draw (1 : Fin 4)) * f (draw (0 : Fin 4)))) ≈ₛ
-    expect ((grouped original).factor (3 : Fin 4)) h *ₛ
-      (expect ((grouped original).factor (1 : Fin 4)) g *ₛ
-        expect ((grouped original).factor (0 : Fin 4)) f) := by
-  let factor := (grouped original).factor
-  let functions : (i : Fin 4) → EdgeValue original i → Int :=
+theorem expect_arm {Value : Fin 4 → Type}
+    (factor : (i : Fin 4) → FiniteProbRecord (Value i))
+    (f : Value 0 → Int) (g : Value 1 → Int) (h : Value 3 → Int) :
+    expect (FiniteProduct.record 4 Value factor) (fun draw => h (draw 3) * (g (draw 1) * f (draw 0))) ≈ₛ
+    expect (factor 3) h *ₛ (expect (factor 1) g *ₛ expect (factor 0) f) := by
+  let functions : (i : Fin 4) → Value i → Int :=
     Fin.cases f (Fin.cases g (Fin.cases (fun _ => 1) (Fin.cases h (fun i => Fin.elim0 i))))
-  have integrated := expect_rectangular 4 (EdgeValue original) factor functions
-  change expect (grouped original).prior (fun draw => h (draw (3 : Fin 4)) *
-    (1 * (g (draw (1 : Fin 4)) * (f (draw (0 : Fin 4)) * 1)))) ≈ₛ _ at integrated
+  have integrated := expect_rectangular 4 Value factor functions
+  change expect (FiniteProduct.record 4 Value factor) (fun draw => h (draw 3) *
+    (1 * (g (draw 1) * (f (draw 0) * 1)))) ≈ₛ _ at integrated
   simp only [Int.one_mul, Int.mul_one] at integrated
   refine SignedRatio.equiv_trans integrated ?_
   exact SignedRatio.mul_congr (SignedRatio.equiv_refl _)
-    (SignedRatio.equiv_trans (mul_neutral (expect_const (factor (2 : Fin 4)) 1))
+    (SignedRatio.equiv_trans (mul_neutral (expect_const (factor 2) 1))
       (SignedRatio.mul_congr (SignedRatio.equiv_refl _) (SignedRatio.mul_one _)))
 
 /-- A sign character factors when its two readouts use disjoint groups

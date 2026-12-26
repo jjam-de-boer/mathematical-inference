@@ -18,44 +18,45 @@ local infix:50 " ≈ₛ " => SignedRatio.Equiv
 local infixl:65 " +ₛ " => SignedRatio.add
 local infixl:70 " *ₛ " => SignedRatio.mul
 
-structure ArmBits (original : ProjectedHiddenDAGModel graph) where
-  shift : EdgeValue original 0 → Bool
-  outgoing : EdgeValue original 1 → Bool
-  incoming : EdgeValue original 3 → Bool
+structure ArmBits (Value : Fin 4 → Type) where
+  shift : Value 0 → Bool
+  outgoing : Value 1 → Bool
+  incoming : Value 3 → Bool
 
 namespace ArmBits
 
-variable {original : ProjectedHiddenDAGModel graph} (bits : ArmBits original)
+variable {Value : Fin 4 → Type} (bits : ArmBits Value)
+variable (factor : (i : Fin 4) → FiniteProbRecord (Value i))
 
-abbrev Draw (original : ProjectedHiddenDAGModel graph) := (grouped original).latent.Assignment
+abbrev Draw (Value : Fin 4 → Type) := FiniteProduct.Assignment 4 Value
 
-def shiftBit (draw : Draw original) := bits.shift (draw (0 : Fin 4))
-def outgoingBit (draw : Draw original) := bits.outgoing (draw (1 : Fin 4))
-def incomingBit (draw : Draw original) := bits.incoming (draw (3 : Fin 4))
+def shiftBit (draw : Draw Value) := bits.shift (draw (0 : Fin 4))
+def outgoingBit (draw : Draw Value) := bits.outgoing (draw (1 : Fin 4))
+def incomingBit (draw : Draw Value) := bits.incoming (draw (3 : Fin 4))
 
-def shiftProb := ((grouped original).factor (0 : Fin 4)).probVal bits.shift
-def outgoingProb := ((grouped original).factor (1 : Fin 4)).probVal bits.outgoing
-def incomingProb := ((grouped original).factor (3 : Fin 4)).probVal bits.incoming
+def shiftProb := (factor 0).probVal bits.shift
+def outgoingProb := (factor 1).probVal bits.outgoing
+def incomingProb := (factor 3).probVal bits.incoming
 
-def parentBit (draw : Draw original) := Bool.xor (bits.shiftBit draw) (bits.incomingBit draw)
+def parentBit (draw : Draw Value) := Bool.xor (bits.shiftBit draw) (bits.incomingBit draw)
 
-def gateBit (gate : Bool → Bool → Bool) (draw : Draw original) :=
+def gateBit (gate : Bool → Bool → Bool) (draw : Draw Value) :=
   gate (bits.incomingBit draw) (bits.outgoingBit draw)
 
-def factualBit (gate : Bool → Bool → Bool) (draw : Draw original) :=
+def factualBit (gate : Bool → Bool → Bool) (draw : Draw Value) :=
   Bool.xor (bits.parentBit draw) (bits.gateBit gate draw)
 
-def forcedBit (gate : Bool → Bool → Bool) (draw : Draw original) :=
+def forcedBit (gate : Bool → Bool → Bool) (draw : Draw Value) :=
   gate (bits.shiftBit draw) (bits.outgoingBit draw)
 
-private theorem from_sign {test : Event (Draw original)} {value : SignedRatio}
-    (h : expect (grouped original).prior (fun draw => characterSign (test draw)) ≈ₛ value) :
-    signMean (grouped original).prior test ≈ₛ value :=
+private theorem from_sign {test : Event (Draw Value)} {value : SignedRatio}
+    (h : expect (FiniteProduct.record 4 Value factor) (fun draw => characterSign (test draw)) ≈ₛ value) :
+    signMean (FiniteProduct.record 4 Value factor) test ≈ₛ value :=
   SignedRatio.equiv_trans (SignedRatio.equiv_symm (expect_sign _ _)) h
 
-private theorem from_indicator {test : Event (Draw original)} {value : QProb}
-    (h : expect (grouped original).prior (fun draw => indicator (test draw)) ≈ₛ asSigned value) :
-    QProb.Equiv ((grouped original).prior.probVal test) value := by
+private theorem from_indicator {test : Event (Draw Value)} {value : QProb}
+    (h : expect (FiniteProduct.record 4 Value factor) (fun draw => indicator (test draw)) ≈ₛ asSigned value) :
+    QProb.Equiv ((FiniteProduct.record 4 Value factor).probVal test) value := by
   have same := SignedRatio.equiv_trans (SignedRatio.equiv_symm (expect_indicator _ _)) h
   simp only [SignedRatio.Equiv, asSigned] at same
   exact_mod_cast same
@@ -78,12 +79,12 @@ private theorem removeOuter {x one : SignedRatio} (same : one ≈ₛ SignedRatio
 
 /-- The factual parent is the XOR of its private bit and incoming bit. -/
 theorem parentMoment :
-    signMean (grouped original).prior bits.parentBit ≈ₛ signed bits.shiftProb *ₛ signed bits.incomingProb := by
+    signMean (FiniteProduct.record 4 Value factor) bits.parentBit ≈ₛ signed (bits.shiftProb factor) *ₛ signed (bits.incomingProb factor) := by
   apply from_sign
-  have calcMoment := expect_arm original (fun u => characterSign (bits.shift u)) (fun _ => 1)
+  have calcMoment := expect_arm factor (fun u => characterSign (bits.shift u)) (fun _ => 1)
     (fun r => characterSign (bits.incoming r))
   simp only [Int.one_mul] at calcMoment
-  have order (draw : Draw original) : characterSign (bits.parentBit draw) =
+  have order (draw : Draw Value) : characterSign (bits.parentBit draw) =
       characterSign (bits.incomingBit draw) * characterSign (bits.shiftBit draw) := by
     rw [parentBit, characterSign_xor, Int.mul_comm]
   rw [expect_congr _ order]
@@ -93,13 +94,13 @@ theorem parentMoment :
 
 /-- The gate sign with XOR interaction averages the two gate inputs. -/
 theorem xorGateMoment :
-    signMean (grouped original).prior (bits.gateBit Bool.xor) ≈ₛ
-      signed bits.incomingProb *ₛ signed bits.outgoingProb := by
+    signMean (FiniteProduct.record 4 Value factor) (bits.gateBit Bool.xor) ≈ₛ
+      signed (bits.incomingProb factor) *ₛ signed (bits.outgoingProb factor) := by
   apply from_sign
-  have calcMoment := expect_arm original (fun _ => 1) (fun v => characterSign (bits.outgoing v))
+  have calcMoment := expect_arm factor (fun _ => 1) (fun v => characterSign (bits.outgoing v))
     (fun r => characterSign (bits.incoming r))
   simp only [Int.mul_one] at calcMoment
-  have order (draw : Draw original) : characterSign (bits.gateBit Bool.xor draw) =
+  have order (draw : Draw Value) : characterSign (bits.gateBit Bool.xor draw) =
       characterSign (bits.incomingBit draw) * characterSign (bits.outgoingBit draw) :=
     characterSign_xor _ _
   rw [expect_congr _ order]
@@ -108,45 +109,45 @@ theorem xorGateMoment :
 
 /-- Under XOR interaction the incoming character occurs twice and cancels. -/
 theorem xorFactualMoment :
-    signMean (grouped original).prior (bits.factualBit Bool.xor) ≈ₛ
-      signed bits.outgoingProb *ₛ signed bits.shiftProb := by
+    signMean (FiniteProduct.record 4 Value factor) (bits.factualBit Bool.xor) ≈ₛ
+      signed (bits.outgoingProb factor) *ₛ signed (bits.shiftProb factor) := by
   apply from_sign
-  have calcMoment := expect_arm original (fun u => characterSign (bits.shift u))
+  have calcMoment := expect_arm factor (fun u => characterSign (bits.shift u))
     (fun v => characterSign (bits.outgoing v)) (fun _ => 1)
   simp only [Int.one_mul] at calcMoment
   have cancels : ∀ a v r : Bool, characterSign ((a ^^ r) ^^ (r ^^ v)) =
       characterSign v * characterSign a := by decide
-  have same (draw : Draw original) : characterSign (bits.factualBit Bool.xor draw) =
+  have same (draw : Draw Value) : characterSign (bits.factualBit Bool.xor draw) =
       characterSign (bits.outgoingBit draw) * characterSign (bits.shiftBit draw) := cancels _ _ _
   rw [expect_congr _ same]
   exact SignedRatio.equiv_trans calcMoment (SignedRatio.equiv_trans (removeOuter (expect_const _ 1))
     (SignedRatio.mul_congr (expect_sign _ _) (expect_sign _ _)))
 
 theorem andGateProbability :
-    QProb.Equiv ((grouped original).prior.probVal (bits.gateBit Bool.and))
-      (QProb.mul bits.incomingProb bits.outgoingProb) := by
+    QProb.Equiv ((FiniteProduct.record 4 Value factor).probVal (bits.gateBit Bool.and))
+      (QProb.mul (bits.incomingProb factor) (bits.outgoingProb factor)) := by
   apply from_indicator
-  have calcMoment := expect_arm original (fun _ => 1) (fun v => indicator (bits.outgoing v))
+  have calcMoment := expect_arm factor (fun _ => 1) (fun v => indicator (bits.outgoing v))
     (fun r => indicator (bits.incoming r))
   simp only [Int.mul_one] at calcMoment
   have mulInd (r v : Bool) : indicator (r && v) = indicator r * indicator v := by
     cases r <;> cases v <;> rfl
-  have same (draw : Draw original) : indicator (bits.gateBit Bool.and draw) =
+  have same (draw : Draw Value) : indicator (bits.gateBit Bool.and draw) =
       indicator (bits.incomingBit draw) * indicator (bits.outgoingBit draw) := mulInd _ _
   rw [expect_congr _ same]
   exact SignedRatio.equiv_trans calcMoment (SignedRatio.equiv_trans (removeLast (expect_const _ 1))
     (SignedRatio.mul_congr (expect_indicator _ _) (expect_indicator _ _)))
 
 theorem andForcedProbability :
-    QProb.Equiv ((grouped original).prior.probVal (bits.forcedBit Bool.and))
-      (QProb.mul bits.shiftProb bits.outgoingProb) := by
+    QProb.Equiv ((FiniteProduct.record 4 Value factor).probVal (bits.forcedBit Bool.and))
+      (QProb.mul (bits.shiftProb factor) (bits.outgoingProb factor)) := by
   apply from_indicator
-  have calcMoment := expect_arm original (fun x => indicator (bits.shift x))
+  have calcMoment := expect_arm factor (fun x => indicator (bits.shift x))
     (fun v => indicator (bits.outgoing v)) (fun _ => 1)
   simp only [Int.one_mul] at calcMoment
   have mulInd (a v : Bool) : indicator (a && v) = indicator v * indicator a := by
     cases a <;> cases v <;> rfl
-  have same (draw : Draw original) : indicator (bits.forcedBit Bool.and draw) =
+  have same (draw : Draw Value) : indicator (bits.forcedBit Bool.and draw) =
       indicator (bits.outgoingBit draw) * indicator (bits.shiftBit draw) := mulInd _ _
   rw [expect_congr _ same]
   refine SignedRatio.equiv_trans calcMoment (SignedRatio.equiv_trans (removeOuter (expect_const _ 1)) ?_)
@@ -157,27 +158,27 @@ theorem andForcedProbability :
 factual A there is the negative of its private sign. Flipping A on that
 corner consequently contributes twice the private sign times its mass. -/
 theorem andFactualMoment :
-    signMean (grouped original).prior (bits.factualBit Bool.and) ≈ₛ
-      (signed bits.shiftProb *ₛ signed bits.incomingProb) +ₛ
-        (twice *ₛ signed bits.shiftProb) *ₛ asSigned (QProb.mul bits.incomingProb bits.outgoingProb) := by
+    signMean (FiniteProduct.record 4 Value factor) (bits.factualBit Bool.and) ≈ₛ
+      (signed (bits.shiftProb factor) *ₛ signed (bits.incomingProb factor)) +ₛ
+        (twice *ₛ signed (bits.shiftProb factor)) *ₛ asSigned (QProb.mul (bits.incomingProb factor) (bits.outgoingProb factor)) := by
   apply from_sign
-  let prior := (grouped original).prior
+  let prior := FiniteProduct.record 4 Value factor
   let localA := fun draw => characterSign (bits.parentBit draw)
   let corner := fun draw => indicator (bits.incomingBit draw) *
     (indicator (bits.outgoingBit draw) * characterSign (bits.shiftBit draw))
   have split : ∀ a v r : Bool, characterSign ((a ^^ r) ^^ (r && v)) =
       characterSign (a ^^ r) + 2 * (indicator r * (indicator v * characterSign a)) := by decide
-  have same (draw : Draw original) : characterSign (bits.factualBit Bool.and draw) =
+  have same (draw : Draw Value) : characterSign (bits.factualBit Bool.and draw) =
       localA draw + 2 * corner draw := split _ _ _
   rw [expect_congr _ same]
-  have first := SignedRatio.equiv_trans (expect_sign prior bits.parentBit) bits.parentMoment
-  have second := expect_arm original (fun u => characterSign (bits.shift u))
+  have first := SignedRatio.equiv_trans (expect_sign prior bits.parentBit) (bits.parentMoment factor)
+  have second := expect_arm factor (fun u => characterSign (bits.shift u))
     (fun v => indicator (bits.outgoing v)) (fun r => indicator (bits.incoming r))
   have reordered := SignedRatio.equiv_trans second (SignedRatio.equiv_trans
     (SignedRatio.equiv_symm (SignedRatio.mul_assoc ..)) (SignedRatio.mul_comm ..))
-  have separated := SignedRatio.mul_congr (expect_sign ((grouped original).factor (0 : Fin 4)) bits.shift)
-    (SignedRatio.mul_congr (expect_indicator ((grouped original).factor (3 : Fin 4)) bits.incoming)
-      (expect_indicator ((grouped original).factor (1 : Fin 4)) bits.outgoing))
+  have separated := SignedRatio.mul_congr (expect_sign (factor 0) bits.shift)
+    (SignedRatio.mul_congr (expect_indicator (factor 3) bits.incoming)
+      (expect_indicator (factor 1) bits.outgoing))
   have scaled := SignedRatio.equiv_trans (expect_scale prior 2 corner)
     (SignedRatio.mul_congr (SignedRatio.equiv_refl twice) (SignedRatio.equiv_trans reordered separated))
   exact SignedRatio.equiv_trans (expect_add prior localA _)

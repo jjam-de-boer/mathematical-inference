@@ -1,325 +1,186 @@
-import Thesis.Examples.OppositeBowPointIdentification.ArmMoments
-import Thesis.Examples.OppositeBowPointIdentification.SupportedGate
 import Thesis.Examples.OppositeBowPointIdentification.Witnesses
 
 namespace Thesis.Causality.Examples.OppositeBowPointIdentification
 
-open Probability FiniteProbRecord
+open Probability
 
 /-!
-# Equal support can give opposite fixed-law identification decisions
+# Exact risks on the opposite-bow four-cycle
 
-The two observed laws are rational and have exactly the eight even cells
-as support. At the square instance the AND and XOR mechanisms fit the
-same whole law and give different values of Pr(B = 1 | do(A = 0)).
-At the nonsquare instance every finite hidden-DAG fit of the projection
-gives 7/24. That instance also has a native fitting witness.
-
-The exclusion ranges over arbitrary finite hidden topology, root
-alphabets and rational denominators. It uses exact moment constraints
-on the entire positive source rectangle and preserves the forced
-response when reconstructing the binary table.
+Every family law has a finite rational fit. Its forced B risk is either
+the AND value or the XOR value. The latter is attained exactly when
+the associated parameter is a rational square. The proof covers all
+finite hidden DAGs with the declared projection, including arbitrary
+finite hidden alphabets and rational denominators.
 -/
 
-local infix:50 " ≈ₛ " => SignedRatio.Equiv
-local infixl:70 " *ₛ " => SignedRatio.mul
+namespace FamilyParameter
 
-/-- Agreement on every observed event, including zero-probability cells. -/
-abbrev Fits (original : ProjectedHiddenDAGModel graph)
-    (law : FiniteProbRecord signature.Assignment) :=
-  ∀ event, QProb.Equiv (original.model.observationalValue event) (law.probVal event)
+/-- The parameterization by parity mass is equivalent to using the
+rational square-test parameter s in the closed interval [1/32, 1/8]. -/
+def ofSquareParameter (s : QProb) (lower : s.den ≤ 32 * s.num) (upper : 8 * s.num ≤ s.den) :
+    FamilyParameter where
+  joint := ⟨s.den - s.num, 2 * (s.den - 2 * s.num), by have := s.den_pos; omega⟩
+  lower := by
+    change 31 * (2 * (s.den - 2 * s.num)) ≤ 60 * (s.den - s.num)
+    have := s.den_pos
+    omega
+  upper := by
+    change 12 * (s.den - s.num) ≤ 7 * (2 * (s.den - 2 * s.num))
+    have := s.den_pos
+    omega
 
-private def aEvent (sample : signature.Assignment) := sample 0
-private def bEvent (sample : signature.Assignment) := sample 1
-private def jEvent (sample : signature.Assignment) := Bool.xor (sample 0) (sample 1)
+theorem squareParameter_ofSquareParameter (s : QProb) (lower : s.den ≤ 32 * s.num)
+    (upper : 8 * s.num ≤ s.den) :
+    QProb.Equiv (ofSquareParameter s lower upper).squareParameter s := by
+  let p := ofSquareParameter s lower upper
+  have num : p.gap = 2 * s.num := by
+    change 2 * (s.den - s.num) - 2 * (s.den - 2 * s.num) = _
+    have := s.den_pos
+    omega
+  have den : p.squareDen = 2 * s.den := by
+    change 4 * (s.den - s.num) - 2 * (s.den - 2 * s.num) = _
+    have := s.den_pos
+    omega
+  change p.gap * s.den = s.num * p.squareDen
+  rw [num, den]
+  ac_rfl
 
-private abbrev Draw := ArmBits.Draw
-private def factual (original : ProjectedHiddenDAGModel graph) (event : Event signature.Assignment) :
-    Event (Draw original) := fun draw => event ((grouped original).eval draw)
+variable (p : FamilyParameter)
 
-private def setEvent (original : ProjectedHiddenDAGModel graph) : Event (Draw original) :=
-  fun draw => (grouped original).evalUnder setAZero.value draw (1 : Fin 4)
+/-- An attainable risk is witnessed by an actual fitted finite hidden DAG. -/
+def Attainable (risk : QProb) : Prop :=
+  ∃ model : ProjectedHiddenDAGModel graph, Fits model p.law ∧ QProb.Equiv risk (childRisk model)
 
-private abbrev drawSupported (original : ProjectedHiddenDAGModel graph) (draw : Draw original) :=
-  (grouped original).prior.support draw = true
+theorem attainable_iff (risk : QProb) : p.Attainable risk ↔ AllowedRisk p risk := by
+  constructor
+  · rintro ⟨model, fitted, value⟩
+    rcases allowedRisk_of_moments model fitted p.law_moments with andValue | ⟨root, square, xorValue⟩
+    · exact Or.inl (QProb.equiv_trans value andValue)
+    · exact Or.inr ⟨root, square, QProb.equiv_trans value xorValue⟩
+  · rintro (andValue | ⟨root, square, xorValue⟩)
+    · exact ⟨p.andWitness, p.and_fits, QProb.equiv_trans andValue (QProb.equiv_symm p.and_risk_eq)⟩
+    · exact ⟨p.xorWitness root square, p.xor_fits root square,
+        QProb.equiv_trans xorValue (QProb.equiv_symm (p.xor_risk_eq root square))⟩
 
-private def onSupport {original : ProjectedHiddenDAGModel graph} {draw : Draw original}
-    (present : drawSupported original draw) (i : Fin 4) : Supported original i :=
-  ⟨draw i, ((grouped original).prior_support_iff_factorSupport draw).mp present i⟩
+/-- A successful square test yields precisely two distinct attained risks. -/
+theorem attainable_square (root : QProb) (square : QProb.Equiv (QProb.mul root root) p.squareParameter)
+    (risk : QProb) : p.Attainable risk ↔ QProb.Equiv risk p.andRisk ∨ QProb.Equiv risk p.xorRisk := by
+  rw [p.attainable_iff]
+  constructor
+  · rintro (andValue | ⟨_, _, xorValue⟩)
+    · exact Or.inl andValue
+    · exact Or.inr xorValue
+  · rintro (andValue | xorValue)
+    · exact Or.inl andValue
+    · exact Or.inr ⟨root, square, xorValue⟩
 
-private def extend {original : ProjectedHiddenDAGModel graph} {i : Fin 4}
-    (bit : Supported original i → Bool) (value : EdgeValue original i) : Bool :=
-  if present : (grouped original).factorSupport i value = true then bit ⟨value, present⟩ else false
+/-- A failed exact square test yields a single attained risk. -/
+theorem attainable_nonsquare (none : p.squareParameter.squareRoot? = Option.none)
+    (risk : QProb) : p.Attainable risk ↔ QProb.Equiv risk p.andRisk := by
+  rw [p.attainable_iff]
+  constructor
+  · rintro (andValue | ⟨root, square, _⟩)
+    · exact andValue
+    · obtain ⟨found, computed, _⟩ := QProb.squareRoot?_complete _ root square
+      rw [none] at computed
+      cases computed
+  · exact Or.inl
 
-private theorem extend_on {original : ProjectedHiddenDAGModel graph} {i : Fin 4}
-    (bit : Supported original i → Bool) (value : Supported original i) :
-    extend bit value.val = bit value := by simp only [extend, dif_pos value.property]
+/-- Point identification is exactly the nonsquare result of the executable
+test. Compatibility always holds by the AND witness. -/
+theorem point_identified_iff_nonsquare :
+    (∀ first second : ProjectedHiddenDAGModel graph, Fits first p.law → Fits second p.law →
+      QProb.Equiv (childRisk first) (childRisk second)) ↔ p.squareParameter.squareRoot? = none := by
+  constructor
+  · intro agrees
+    cases checked : p.squareParameter.squareRoot? with
+    | none => rfl
+    | some root =>
+      have square := QProb.squareRoot?_some checked
+      have same := agrees p.andWitness (p.xorWitness root square) p.and_fits (p.xor_fits root square)
+      exact False.elim (p.risk_distinct (QProb.equiv_trans (QProb.equiv_symm p.and_risk_eq)
+        (QProb.equiv_trans same (p.xor_risk_eq root square))))
+  · intro none first second left right
+    have firstValue := (p.attainable_nonsquare none _).mp ⟨first, left, QProb.equiv_refl _⟩
+    have secondValue := (p.attainable_nonsquare none _).mp ⟨second, right, QProb.equiv_refl _⟩
+    exact QProb.equiv_trans firstValue (QProb.equiv_symm secondValue)
 
-private theorem prior_congr (original : ProjectedHiddenDAGModel graph) {test read : Event (Draw original)}
-    (agrees : ∀ draw, drawSupported original draw → test draw = read draw) :
-    QProb.Equiv ((grouped original).prior.probVal test) ((grouped original).prior.probVal read) := by
-  let law := (grouped original).prior
-  apply law.probVal_congr_on_probability_one law.support test read _ agrees
-  apply (law.probVal_one_iff_complement_not_positive law.support).mpr
-  intro positive
-  obtain ⟨draw, present, impossible⟩ := (law.eventPositive_iff_exists_supported _).mp positive
-  rw [present] at impossible
-  cases impossible
+private theorem squareNone_of_equiv {left right : QProb} (same : QProb.Equiv left right)
+    (absent : left.squareRoot? = none) : right.squareRoot? = none := by
+  cases checked : right.squareRoot? with
+  | none => rfl
+  | some root =>
+    have square := QProb.equiv_trans (QProb.squareRoot?_some checked) (QProb.equiv_symm same)
+    obtain ⟨found, computed, _⟩ := QProb.squareRoot?_complete left root square
+    rw [absent] at computed
+    cases computed
 
-private theorem moment_congr (original : ProjectedHiddenDAGModel graph) {test read : Event (Draw original)}
-    (agrees : ∀ draw, drawSupported original draw → test draw = read draw) :
-    signMean (grouped original).prior test ≈ₛ signMean (grouped original).prior read :=
-  signed_congr (prior_congr original agrees)
+/-- In the original parameter s, the intervention risk is
+point-identified exactly when the rational square test for s fails. -/
+theorem point_identified_iff_original_parameter (s : QProb) (lower : s.den ≤ 32 * s.num)
+    (upper : 8 * s.num ≤ s.den) :
+    let parameter := ofSquareParameter s lower upper
+    (∀ first second : ProjectedHiddenDAGModel graph, Fits first parameter.law → Fits second parameter.law →
+      QProb.Equiv (childRisk first) (childRisk second)) ↔ s.squareRoot? = none := by
+  dsimp only
+  rw [(ofSquareParameter s lower upper).point_identified_iff_nonsquare]
+  have same := squareParameter_ofSquareParameter s lower upper
+  exact ⟨squareNone_of_equiv same, squareNone_of_equiv (QProb.equiv_symm same)⟩
 
-private theorem dataMoment (original : ProjectedHiddenDAGModel graph) (fits : Fits original nonSquareLaw)
-    (event : Event signature.Assignment) (mean : SignedRatio)
-    (known : signMean nonSquareLaw event ≈ₛ mean) :
-    signMean (grouped original).prior (factual original event) ≈ₛ mean := by
-  refine SignedRatio.equiv_trans (signed_congr ?_) known
-  exact QProb.equiv_trans (QProb.equiv_symm ((grouped original).observationalValue_eq event))
-    (QProb.equiv_trans (grouped_observationalValue original event) (fits event))
+end FamilyParameter
 
-private theorem odd_null (original : ProjectedHiddenDAGModel graph) (fits : Fits original nonSquareLaw) :
-    (original.model.observationalValue odd).num = 0 :=
-  (QProb.equiv_num_zero_iff (fits odd)).mpr (by decide +kernel)
+private def squareExample : FamilyParameter := ⟨⟨15, 28, by decide⟩, by decide, by decide⟩
+private def nonSquareExample : FamilyParameter := ⟨⟨7, 12, by decide⟩, by decide, by decide⟩
 
-private theorem xorRelations : ∀ a b j : Bool, (a ^^ b) = j → b = (a ^^ j) ∧ a = (b ^^ j) := by decide
+local instance : DecidableEq signature.Assignment := signature.assignmentDecidableEq
 
-private theorem fittedParity (original : ProjectedHiddenDAGModel graph)
-    (parity : Supported original 3 → Supported original 1 → Bool)
-    (shared : ∀ (u : Supported original 0) (r : Supported original 3) (v : Supported original 1),
-      Bool.xor (outputA original u.val r.val)
-        (outputB original (outputA original u.val r.val) u.val v.val) = parity r v)
-    (draw : Draw original) (present : drawSupported original draw) :
-    factual original jEvent draw = parity (onSupport present 3) (onSupport present 1) := by
-  change Bool.xor ((grouped original).eval draw 0) ((grouped original).eval draw 1) = _
-  rw [eval_A, eval_B]
-  exact shared (onSupport present 0) (onSupport present 3) (onSupport present 1)
+private theorem squareExample_law (event : Event signature.Assignment) :
+    QProb.Equiv (squareLaw.probVal event) (squareExample.law.probVal event) := by
+  apply FiniteProbRecord.probVal_extensional_of_singletons _ _ signature.assignmentEnumeration
+    signature.assignmentEnumeration_nodup signature.assignmentEnumeration_complete _ event
+  have checked : signature.assignmentEnumeration.all (fun row =>
+      decide (QProb.Equiv (squareLaw.probVal (FiniteProbRecord.singletonEvent row))
+        (squareExample.law.probVal (FiniteProbRecord.singletonEvent row)))) = true := by decide +kernel
+  exact fun row => of_decide_eq_true (List.all_eq_true.mp checked row (signature.assignmentEnumeration_complete row))
 
-private theorem exclude_left_independent (original : ProjectedHiddenDAGModel graph)
-    (fits : Fits original nonSquareLaw) (fromBC : Supported original 1 → Bool)
-    (shared : ∀ (draw : Draw original) (present : drawSupported original draw),
-      factual original jEvent draw = fromBC (onSupport present 1)) : False := by
-  let owner : Fin 4 → Fin 2 := fun i => if i = 1 then 1 else 0
-  let left (block : FiniteProductGrouping.Block (EdgeValue original) owner 0) :=
-    outputA original (block 0 rfl) (block 3 rfl)
-  let right (block : FiniteProductGrouping.Block (EdgeValue original) owner 1) :=
-    extend fromBC (block 1 rfl)
-  let readA : Event (Draw original) := fun draw => left (FiniteProductGrouping.encode owner draw 0)
-  let readJ : Event (Draw original) := fun draw => right (FiniteProductGrouping.encode owner draw 1)
-  have readA_eq (draw : Draw original) : factual original aEvent draw = readA draw := eval_A original draw
-  have readJ_eq (draw : Draw original) (present : drawSupported original draw) :
-      factual original jEvent draw = readJ draw :=
-    (shared draw present).trans (extend_on fromBC (onSupport present 1)).symm
-  have readB_eq (draw : Draw original) (present : drawSupported original draw) :
-      factual original bEvent draw = Bool.xor (readA draw) (readJ draw) := by
-    have read := (xorRelations _ _ _ (readJ_eq draw present)).1
-    change factual original bEvent draw = (factual original aEvent draw ^^ readJ draw) at read
-    rw [readA_eq draw] at read
-    exact read
-  have split := grouped_xor (grouped original) owner left right
-  have a := dataMoment original fits aEvent meanA (by decide +kernel)
-  have b := dataMoment original fits bEvent meanB (by decide +kernel)
-  have j := dataMoment original fits jEvent meanJ (by decide +kernel)
-  have aRead := SignedRatio.equiv_trans
-    (SignedRatio.equiv_symm (moment_congr original (fun draw _ => readA_eq draw))) a
-  have jRead := SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original readJ_eq)) j
-  have bRead := SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original readB_eq)) b
-  exact noIncomingIndependent (SignedRatio.equiv_trans (SignedRatio.equiv_symm (SignedRatio.mul_congr aRead jRead))
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm split) bRead))
+private theorem nonSquareExample_law (event : Event signature.Assignment) :
+    QProb.Equiv (nonSquareLaw.probVal event) (nonSquareExample.law.probVal event) := by
+  apply FiniteProbRecord.probVal_extensional_of_singletons _ _ signature.assignmentEnumeration
+    signature.assignmentEnumeration_nodup signature.assignmentEnumeration_complete _ event
+  have checked : signature.assignmentEnumeration.all (fun row =>
+      decide (QProb.Equiv (nonSquareLaw.probVal (FiniteProbRecord.singletonEvent row))
+        (nonSquareExample.law.probVal (FiniteProbRecord.singletonEvent row)))) = true := by decide +kernel
+  exact fun row => of_decide_eq_true (List.all_eq_true.mp checked row (signature.assignmentEnumeration_complete row))
 
-private theorem exclude_right_independent (original : ProjectedHiddenDAGModel graph)
-    (fits : Fits original nonSquareLaw) (fromDA : Supported original 3 → Bool)
-    (fromAB : Supported original 0 → Bool)
-    (shared : ∀ (draw : Draw original) (present : drawSupported original draw),
-      factual original jEvent draw = fromDA (onSupport present 3))
-    (child : ∀ (draw : Draw original) (present : drawSupported original draw),
-      factual original bEvent draw = fromAB (onSupport present 0)) : False := by
-  let owner : Fin 4 → Fin 2 := fun i => if i = 3 then 1 else 0
-  let left (block : FiniteProductGrouping.Block (EdgeValue original) owner 0) :=
-    extend fromAB (block 0 rfl)
-  let right (block : FiniteProductGrouping.Block (EdgeValue original) owner 1) :=
-    extend fromDA (block 3 rfl)
-  let readB : Event (Draw original) := fun draw => left (FiniteProductGrouping.encode owner draw 0)
-  let readJ : Event (Draw original) := fun draw => right (FiniteProductGrouping.encode owner draw 1)
-  have readB_eq (draw : Draw original) (present : drawSupported original draw) :
-      factual original bEvent draw = readB draw :=
-    (child draw present).trans (extend_on fromAB (onSupport present 0)).symm
-  have readJ_eq (draw : Draw original) (present : drawSupported original draw) :
-      factual original jEvent draw = readJ draw :=
-    (shared draw present).trans (extend_on fromDA (onSupport present 3)).symm
-  have readA_eq (draw : Draw original) (present : drawSupported original draw) :
-      factual original aEvent draw = Bool.xor (readB draw) (readJ draw) := by
-    have read := (xorRelations _ _ _ (readJ_eq draw present)).2
-    change factual original aEvent draw = (factual original bEvent draw ^^ readJ draw) at read
-    rw [readB_eq draw present] at read
-    exact read
-  have split := grouped_xor (grouped original) owner left right
-  have a := dataMoment original fits aEvent meanA (by decide +kernel)
-  have b := dataMoment original fits bEvent meanB (by decide +kernel)
-  have j := dataMoment original fits jEvent meanJ (by decide +kernel)
-  have bRead := SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original readB_eq)) b
-  have jRead := SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original readJ_eq)) j
-  have aRead := SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original readA_eq)) a
-  exact noOutgoingIndependent (SignedRatio.equiv_trans (SignedRatio.equiv_symm (SignedRatio.mul_congr bRead jRead))
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm split) aRead))
-
-private structure GateAgreement {original : ProjectedHiddenDAGModel graph}
-    (bits : ArmBits original) (gate : Bool → Bool → Bool) : Prop where
-  parent : ∀ draw, drawSupported original draw → factual original aEvent draw = bits.parentBit draw
-  parity : ∀ draw, drawSupported original draw → factual original jEvent draw = bits.gateBit gate draw
-  forced : ∀ draw, drawSupported original draw → setEvent original draw = bits.forcedBit gate draw
-
-private theorem GateAgreement.factualValue {original : ProjectedHiddenDAGModel graph}
-    {bits : ArmBits original} {gate : Bool → Bool → Bool} (agrees : GateAgreement bits gate)
-    (draw : Draw original) (present : drawSupported original draw) :
-    factual original bEvent draw = bits.factualBit gate draw := by
-  have read := (xorRelations _ _ _ (agrees.parity draw present)).1
-  change factual original bEvent draw = (factual original aEvent draw ^^ bits.gateBit gate draw) at read
-  rw [agrees.parent draw present] at read
-  exact read
-
-private theorem exclude_xor {original : ProjectedHiddenDAGModel graph} (fits : Fits original nonSquareLaw)
-    (bits : ArmBits original) (agrees : GateAgreement bits Bool.xor) : False := by
-  let a := signed bits.shiftProb
-  let v := signed bits.outgoingProb
-  let r := signed bits.incomingProb
-  have A : a *ₛ r ≈ₛ meanA := SignedRatio.equiv_trans (SignedRatio.equiv_symm bits.parentMoment)
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original agrees.parent))
-      (dataMoment original fits aEvent meanA (by decide +kernel)))
-  have J : r *ₛ v ≈ₛ meanJ := SignedRatio.equiv_trans (SignedRatio.equiv_symm bits.xorGateMoment)
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original agrees.parity))
-      (dataMoment original fits jEvent meanJ (by decide +kernel)))
-  have B : v *ₛ a ≈ₛ meanB := SignedRatio.equiv_trans (SignedRatio.equiv_symm bits.xorFactualMoment)
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original agrees.factualValue))
-      (dataMoment original fits bEvent meanB (by decide +kernel)))
-  have rearranged : (a *ₛ r) *ₛ (r *ₛ v) ≈ₛ (v *ₛ a) *ₛ (r *ₛ r) := by
-    simp only [SignedRatio.Equiv, SignedRatio.mul, Int.natCast_mul]
-    ac_rfl
-  exact noXor r (SignedRatio.equiv_trans (SignedRatio.equiv_symm (SignedRatio.mul_congr A J))
-    (SignedRatio.equiv_trans rearranged (SignedRatio.mul_congr B (SignedRatio.equiv_refl (r *ₛ r)))))
-
-private theorem corner_value {original : ProjectedHiddenDAGModel graph} (fits : Fits original nonSquareLaw)
-    (bits : ArmBits original) (agrees : GateAgreement bits Bool.and) :
-    QProb.Equiv (childRisk original) ⟨7, 24, by decide⟩ := by
-  have a := SignedRatio.equiv_trans (SignedRatio.equiv_symm bits.parentMoment)
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original agrees.parent))
-      (dataMoment original fits aEvent meanA (by decide +kernel)))
-  have j := SignedRatio.equiv_trans (SignedRatio.equiv_symm (signed_congr bits.andGateProbability))
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original agrees.parity))
-      (dataMoment original fits jEvent meanJ (by decide +kernel)))
-  have b := SignedRatio.equiv_trans (SignedRatio.equiv_symm bits.andFactualMoment)
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original agrees.factualValue))
-      (dataMoment original fits bEvent meanB (by decide +kernel)))
-  exact QProb.equiv_trans (QProb.equiv_symm (grouped_childRisk original))
-    (QProb.equiv_trans ((grouped original).interventionalValue_eq setAZero.value bEvent)
-      (QProb.equiv_trans (prior_congr original agrees.forced)
-        (QProb.equiv_trans bits.andForcedProbability (cornerRisk _ _ _ a j b))))
-
-private theorem exclude_complement_corner {original : ProjectedHiddenDAGModel graph}
-    (fits : Fits original nonSquareLaw) (bits : ArmBits original)
-    (agrees : GateAgreement bits (fun r v => !(r && v))) : False := by
-  have a := SignedRatio.equiv_trans (SignedRatio.equiv_symm bits.parentMoment)
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original agrees.parent))
-      (dataMoment original fits aEvent meanA (by decide +kernel)))
-  have j := SignedRatio.equiv_trans (SignedRatio.equiv_symm
-      (SignedRatio.neg_congr (signed_congr bits.andGateProbability)))
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (signed_neg_complement _ (bits.gateBit Bool.and)))
-      (SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original agrees.parity))
-        (dataMoment original fits jEvent meanJ (by decide +kernel))))
-  have flip : ∀ a b : Bool, (a ^^ !b) = !(a ^^ b) := by decide
-  have factualNeg (draw : Draw original) (present : drawSupported original draw) :
-      factual original bEvent draw = !bits.factualBit Bool.and draw :=
-    (agrees.factualValue draw present).trans (flip ..)
-  have b := SignedRatio.equiv_trans (SignedRatio.equiv_symm (SignedRatio.neg_congr bits.andFactualMoment))
-    (SignedRatio.equiv_trans (SignedRatio.equiv_symm (signed_neg_complement _ (bits.factualBit Bool.and)))
-      (SignedRatio.equiv_trans (SignedRatio.equiv_symm (moment_congr original factualNeg))
-        (dataMoment original fits bEvent meanB (by decide +kernel))))
-  exact noComplementCorner _ _ _ a j b
-
-private theorem solve_table {original : ProjectedHiddenDAGModel graph} (fits : Fits original nonSquareLaw)
-    (bits : ArmBits original) (gate : Bool → Bool → Bool) (agrees : GateAgreement bits gate)
-    (usesLeft : ∃ v, gate false v ≠ gate true v) (usesRight : ∃ r, gate r false ≠ gate r true) :
-    QProb.Equiv (childRisk original) ⟨7, 24, by decide⟩ := by
-  rcases OppositeBowParity.interactionCases gate usesLeft usesRight with ⟨offset, equation⟩ |
-    ⟨hitR, hitV, rare, equation⟩
-  · let changed : ArmBits original := ⟨bits.shift, fun v => Bool.xor offset (bits.outgoing v), bits.incoming⟩
-    have reorder : ∀ c a b : Bool, (c ^^ (a ^^ b)) = (a ^^ (c ^^ b)) := by decide
-    apply False.elim (exclude_xor fits changed ⟨agrees.parent, ?_, ?_⟩)
-    · intro draw present
-      exact (agrees.parity draw present).trans ((equation ..).trans (reorder ..))
-    · intro draw present
-      exact (agrees.forced draw present).trans ((equation ..).trans (reorder ..))
-  · let changed : ArmBits original :=
-      ⟨fun u => bits.shift u == hitR, fun v => bits.outgoing v == hitV, fun r => bits.incoming r == hitR⟩
-    have preserves : ∀ a r hit : Bool, (a ^^ r) = ((a == hit) ^^ (r == hit)) := by decide
-    have parent (draw : Draw original) (present : drawSupported original draw) :
-        factual original aEvent draw = changed.parentBit draw :=
-      (agrees.parent draw present).trans (preserves ..)
-    cases rare
-    · have flipped : ∀ trigger : Bool, (if trigger then false else !false) = !trigger := by decide
-      apply False.elim (exclude_complement_corner fits changed ⟨parent, ?_, ?_⟩)
-      · intro draw present
-        exact (agrees.parity draw present).trans ((equation ..).trans (flipped _))
-      · intro draw present
-        exact (agrees.forced draw present).trans ((equation ..).trans (flipped _))
-    · have unchanged : ∀ trigger : Bool, (if trigger then true else !true) = trigger := by decide
-      apply corner_value fits changed ⟨parent, ?_, ?_⟩
-      · intro draw present
-        exact (agrees.parity draw present).trans ((equation ..).trans (unchanged _))
-      · intro draw present
-        exact (agrees.forced draw present).trans ((equation ..).trans (unchanged _))
+/-- The square-law regression has exactly two attainable risks. In
+particular, no rational value strictly between them has a fitted witness. -/
+theorem squareLaw_exact_risks (risk : QProb) :
+    (∃ model : ProjectedHiddenDAGModel graph, Fits model squareLaw ∧ QProb.Equiv risk (childRisk model)) ↔
+      QProb.Equiv risk ⟨15, 56, by decide⟩ ∨ QProb.Equiv risk ⟨3, 7, by decide⟩ := by
+  have lawTransfer :
+      (∃ model : ProjectedHiddenDAGModel graph, Fits model squareLaw ∧ QProb.Equiv risk (childRisk model)) ↔
+        squareExample.Attainable risk := by
+    constructor
+    · rintro ⟨model, fit, value⟩
+      exact ⟨model, fun event => QProb.equiv_trans (fit event) (squareExample_law event), value⟩
+    · rintro ⟨model, fit, value⟩
+      exact ⟨model, fun event => QProb.equiv_trans (fit event) (QProb.equiv_symm (squareExample_law event)), value⟩
+  refine lawTransfer.trans ((squareExample.attainable_square ⟨1, 4, by decide⟩ (by decide +kernel) risk).trans ?_)
+  have andValue : QProb.Equiv squareExample.andRisk ⟨15, 56, by decide⟩ := by decide +kernel
+  have xorValue : QProb.Equiv squareExample.xorRisk ⟨3, 7, by decide⟩ := by decide +kernel
+  exact or_congr
+    ⟨fun h => QProb.equiv_trans h andValue, fun h => QProb.equiv_trans h (QProb.equiv_symm andValue)⟩
+    ⟨fun h => QProb.equiv_trans h xorValue, fun h => QProb.equiv_trans h (QProb.equiv_symm xorValue)⟩
 
 /-- The nonsquare law point-identifies the forced risk throughout the
 declared projection class, with no bound on hidden topology or weights. -/
 theorem nonSquare_identifies (original : ProjectedHiddenDAGModel graph) (fits : Fits original nonSquareLaw) :
     QProb.Equiv (childRisk original) ⟨7, 24, by decide⟩ := by
-  obtain ⟨parity, shared, cases⟩ := parityCases original (odd_null original fits)
-  have j := fittedParity original parity shared
-  rcases cases with ⟨fromBC, noR⟩ | ⟨fromDA, fromAB, noV, child⟩ |
-    ⟨shift, incoming, outgoing, gate, parent, table, forced, usesLeft, usesRight⟩
-  · exact False.elim (exclude_left_independent original fits fromBC
-      (fun draw present => (j draw present).trans (noR _ _)))
-  · apply False.elim (exclude_right_independent original fits fromDA fromAB
-      (fun draw present => (j draw present).trans (noV _ _)) ?_)
-    intro draw present
-    unfold factual bEvent
-    rw [eval_B]
-    exact child _ (onSupport present 0) (onSupport present 1)
-  · let bits : ArmBits original := ⟨extend shift, extend outgoing, extend incoming⟩
-    apply solve_table fits bits gate ⟨?_, ?_, ?_⟩ usesLeft usesRight
-    · intro draw present
-      change (grouped original).eval draw 0 = Bool.xor (extend shift (draw (0 : Fin 4)))
-        (extend incoming (draw (3 : Fin 4)))
-      rw [eval_A]
-      have fromShift := extend_on shift (onSupport present 0)
-      have fromIncoming := extend_on incoming (onSupport present 3)
-      change extend shift (draw (0 : Fin 4)) = _ at fromShift
-      change extend incoming (draw (3 : Fin 4)) = _ at fromIncoming
-      rw [fromShift, fromIncoming]
-      exact parent (onSupport present 0) (onSupport present 3)
-    · intro draw present
-      change _ = gate (extend incoming (draw (3 : Fin 4))) (extend outgoing (draw (1 : Fin 4)))
-      have fromIncoming := extend_on incoming (onSupport present 3)
-      have fromOutgoing := extend_on outgoing (onSupport present 1)
-      change extend incoming (draw (3 : Fin 4)) = _ at fromIncoming
-      change extend outgoing (draw (1 : Fin 4)) = _ at fromOutgoing
-      rw [fromIncoming, fromOutgoing]
-      exact (j draw present).trans (table ..)
-    · intro draw present
-      change (grouped original).evalUnder setAZero.value draw 1 =
-        gate (extend shift (draw (0 : Fin 4))) (extend outgoing (draw (1 : Fin 4)))
-      rw [eval_setAZero_B]
-      have reduced := forced false (onSupport present 0) (onSupport present 1)
-      simp only [Bool.false_xor, Bool.xor_false] at reduced
-      have fromShift := extend_on shift (onSupport present 0)
-      have fromOutgoing := extend_on outgoing (onSupport present 1)
-      change extend shift (draw (0 : Fin 4)) = _ at fromShift
-      change extend outgoing (draw (1 : Fin 4)) = _ at fromOutgoing
-      rw [fromShift, fromOutgoing]
-      exact reduced
-
-local instance : DecidableEq signature.Assignment := signature.assignmentDecidableEq
+  have attainable : nonSquareExample.Attainable (childRisk original) :=
+    ⟨original, fun event => QProb.equiv_trans (fits event) (nonSquareExample_law event), QProb.equiv_refl _⟩
+  exact QProb.equiv_trans ((nonSquareExample.attainable_nonsquare (by decide +kernel) _).mp attainable)
+    (by decide +kernel)
 
 /-- Equal observational support on the same projection is compatible
 with point identification at one law and genuine ambiguity at another. -/
