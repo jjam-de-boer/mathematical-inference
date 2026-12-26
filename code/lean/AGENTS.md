@@ -553,14 +553,23 @@ The main implemented results are:
   separating the classes give explicit bounds toward uniform class
   masses for information-maximizing priors. Within-class splits remain free.
   Native bounded adaptive protocols distinguish fresh draws from reuse
-  of a held unit. The coarsest catalogue quotient preserves the target
-  and every declared transcript law, with transport of supported
-  conditioning and KL fits. Joint retained laws can be checked separately
-  for macro realization on a declared directed signature with shared noise.
-  Exact posterior ranges guide the least-cost policy search. The guarantee
-  counts wrong decisions and abstentions in each evidence-relevant model.
-  A budget failure and an all-depth indistinguishability witness have
-  different scopes.
+  of a held unit. Observable same-unit blocks characterize every bounded
+  adaptive transcript law and give an all-depth finite test. A differing
+  block compiles to a legal probe. The block quotient preserves the target,
+  transcript laws, supported conditioning and KL fits.
+  On a declared directed signature with arbitrary finite shared noise,
+  uniform exact macro synthesis checks consistency of the exact or interval
+  response-table ledger. It distinguishes disagreement among compatible
+  populations from common block laws that the signature cannot realize.
+  The minimax solver attains the least uniform block total variation.
+  Fixed adaptive policies and terminal rules have a certified transcript
+  error bound. Conditional bounds require support and scale inversely
+  with the evidence mass floor.
+  Bounded design jointly chooses the least-cost policy and deterministic
+  terminal rule. Posterior unanimity remains available. Wrong decisions
+  and abstentions count against per-model success. The block quotient
+  prunes redundant checks. An opposite-decision pair agreeing at every
+  depth rules out uniform success above one half.
 
 ## Living-document maintenance
 
