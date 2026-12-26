@@ -15,11 +15,11 @@ variable {actions outcomes steps : Nat} {reuse : Fin actions → Bool}
 def BlockLegal (reuse : Fin actions → Bool) (readings : Readings actions outcomes) : Prop :=
   ∀ r ∈ readings.drop 1, reuse r.1 = true
 
-private def heldLegality (reuse : Fin actions → Bool) (trace : Transcript actions outcomes) : Prop :=
+def heldLegality (reuse : Fin actions → Bool) (trace : Transcript actions outcomes) : Prop :=
   ∀ r ∈ trace, r.1 = false → reuse r.2.1 = true
 
 /-- An accepted path respects the depth and every held action permission. -/
-private theorem Policy.follows_legal (policy : Policy reuse outcomes steps) (trace : Transcript actions outcomes)
+theorem Policy.follows_legal (policy : Policy reuse outcomes steps) (trace : Transcript actions outcomes)
     (accepted : policy.follows trace = true) : trace.length ≤ steps ∧ heldLegality reuse trace := by
   induction policy generalizing trace with
   | stop =>
@@ -58,7 +58,7 @@ private theorem Policy.follows_legal (policy : Policy reuse outcomes steps) (tra
                 exact permitted
               · exact tailLegal.2 r later held
 
-private theorem heldPrefix_legal (trace : Transcript actions outcomes) (valid : heldLegality reuse trace) :
+theorem heldPrefix_legal (trace : Transcript actions outcomes) (valid : heldLegality reuse trace) :
     (heldPrefix trace).length ≤ trace.length ∧
       ∀ r ∈ heldPrefix trace, reuse r.1 = true := by
   induction trace with
@@ -75,7 +75,7 @@ private theorem heldPrefix_legal (trace : Transcript actions outcomes) (valid : 
           · exact valid _ List.mem_cons_self rfl
           · exact tail.2 r later
 
-private theorem freshBlocks_legal (trace : Transcript actions outcomes) (valid : heldLegality reuse trace) :
+theorem freshBlocks_legal (trace : Transcript actions outcomes) (valid : heldLegality reuse trace) :
     ∀ readings ∈ freshBlocks trace, readings.length ≤ trace.length ∧ BlockLegal reuse readings := by
   induction trace with
   | nil => intro _ member; exact False.elim (List.not_mem_nil member)
