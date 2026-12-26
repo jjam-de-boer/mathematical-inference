@@ -22,6 +22,8 @@ import Thesis.Causality.QualitativeTieBitTime
 import Thesis.Causality.QualitativeTieLocalExecution
 import Thesis.Causality.BoundedArithmeticTies
 import Thesis.Causality.PolynomialToQualitativeTies
+import Thesis.Causality.FixedMeasurementArithmetic
+import Thesis.Causality.FixedMeasurementIdentification
 import Thesis.Causality.CausalUrnExperimentalLaw
 import Thesis.Causality.QualitativeExperimentFactorization
 import Thesis.Causality.QualitativeExperimentRoundTrip
