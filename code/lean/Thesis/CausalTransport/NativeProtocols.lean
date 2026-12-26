@@ -37,7 +37,8 @@ inductive Policy {actions : Nat} (reuse : Fin actions → Bool) (outcomes : Nat)
 variable {actions outcomes steps modelCount : Nat} {reuse : Fin actions → Bool}
 variable {S : ObservedSignature}
 
-private def sampleRow (source : Distro A) (rows : A → Distro B) : Distro B :=
+/-- Draw from a source and then run the selected finite continuation law. -/
+def sampleRow (source : Distro A) (rows : A → Distro B) : Distro B :=
   ⟨(RecordMixture.ofSelector source.record (fun unit => (rows unit).record)).law⟩
 
 private theorem sampleRow_congr {left right : Distro A} (source : left.SameLaw right)

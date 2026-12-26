@@ -79,6 +79,19 @@ theorem protocolClass_eq_iff (target : Fin models → SignedRatio) (protocols : 
         exact False.elim (missing available)
     | some member => rfl
 
+/-- An equivalent family of transcript tests computes the very same
+representative, because both scans use the same catalogue order. -/
+theorem protocolClass_congr_protocols (target : Fin models → SignedRatio)
+    (left right : List (Protocol models))
+    (same : ∀ i j, Indistinguishable left i j ↔ Indistinguishable right i j)
+    (i : Fin models) : protocolClass target left i = protocolClass target right i := by
+  have predicate : preservesCheck target left i = preservesCheck target right i := by
+    funext j
+    apply Bool.eq_iff_iff.mpr
+    exact (preservesCheck_iff target left i j).trans
+      ((and_congr_right (fun _ => same i j)).trans (preservesCheck_iff target right i j).symm)
+  simp only [protocolClass, predicate]
+
 /-- Every representation preserving these data refines the computed
 classes. The theorem quantifies over all supplied comparison maps. -/
 theorem protocolClass_coarsest (target : Fin models → SignedRatio) (protocols : List (Protocol models))
