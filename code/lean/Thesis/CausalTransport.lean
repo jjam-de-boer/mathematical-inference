@@ -290,6 +290,8 @@ import Thesis.CausalTransport.ProjectionPolynomialFeasibility
 import Thesis.CausalTransport.ProjectionPolynomialZeroTests
 import Thesis.CausalTransport.ProjectionConditionalZeroTests
 import Thesis.CausalTransport.FixedMeasurementNative
+import Thesis.CausalTransport.ResponseParityObserved
+import Thesis.CausalTransport.CopiedResponseIntervention
 import Thesis.CausalTransport.HiddenDAG
 import Thesis.CausalTransport.HiddenDAGFullFamily
 import Thesis.CausalTransport.HiddenDAGCollapse

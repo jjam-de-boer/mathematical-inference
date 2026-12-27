@@ -24,6 +24,8 @@ import Thesis.Causality.BoundedArithmeticTies
 import Thesis.Causality.PolynomialToQualitativeTies
 import Thesis.Causality.FixedMeasurementArithmetic
 import Thesis.Causality.FixedMeasurementIdentification
+import Thesis.Causality.ResponseParityReplay
+import Thesis.Causality.ResponseParityRouting
 import Thesis.Causality.CausalUrnExperimentalLaw
 import Thesis.Causality.QualitativeExperimentFactorization
 import Thesis.Causality.QualitativeExperimentRoundTrip
