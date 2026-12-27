@@ -104,12 +104,10 @@ private theorem fixedReduction_comparison (rows : Matrix) (kBits : Bits)
           some [decodeFixedDecision comparison (answer.ratio ap)] := by
   intro k graph error
   let fields := (cutFields (BinaryNatural.encode rows.length) (BinaryNatural.encode (anchorCount graph)) kBits).value
-  let j := cutDepth graph (by omega)
-  let c := (roundAt (thresholdArgument graph) (thresholdWeight graph k many) (2^j)
-    (Nat.pow_pos (by decide))).value
+  let cut := (storedCut fields).value
+  obtain ⟨positive,rounding⟩ := storedCut_certificate graph k many kn kBits rfl
   let payload := queryCodec.encode ((code graph).grid.cells.map rowOf,[[true,true],[true],fields.toleranceDen])
-  refine ⟨payload,(encodeCut c).value,fields.toleranceDen,c,?_,(queryCodec.decode_iff _ _).mpr rfl,?_,
-    roundAt_certified graph k many kn,?_⟩
+  refine ⟨payload,cut,fields.toleranceDen,cut.ratio positive,?_,(queryCodec.decode_iff _ _).mpr rfl,?_,rounding,?_⟩
   · have within := checkOrder_false kBits (BinaryNatural.encode rows.length)
       (by simpa only [BinaryNatural.decode_encode] using kn)
     have long := checkOrder_true kBits [true] (by change 1 < BinaryNatural.decode kBits; omega)
@@ -118,10 +116,7 @@ private theorem fixedReduction_comparison (rows : Matrix) (kBits : Bits)
     exact prepareQuery_value rows k many kn kBits rfl
   · exact (cutFields_value graph k many kn kBits rfl).1
   · intro answer ap
-    let cp : 0 < BinaryNatural.decode (encodeCut c).value.den := (encodeCut_den c) ▸ c.den_pos
-    have result := finishFixed_value (encodeCut c).value answer cp ap
-    rw [encodeCut_value] at result
-    exact result
+    exact finishFixed_value cut answer positive ap
 
 set_option maxHeartbeats 850000 in
 /-- The nontrivial branch sends precisely the explicit grid, budget

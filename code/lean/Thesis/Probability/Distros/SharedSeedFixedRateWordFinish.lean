@@ -7,6 +7,7 @@ import Thesis.Probability.Distros.SharedSeedFixedRateDecision
 The saved threshold and the oracle's reply both have one unsigned
 positive field, one unsigned negative field and a positive denominator.
 Cross multiplication places both expressions on the same denominator.
+The binary arithmetic uses accumulator loops for the wider stored cuts.
 Moving the negative products to the opposing sides allows a single
 unsigned word comparison, regardless of either input's sign.
 
@@ -22,20 +23,20 @@ open BitStream BitStream.BinaryWord FrontierPrecision.WordQuery
 
 /-- Compare two signed binary ratios without reducing their fields. -/
 def compareRatioWords (cut answer : ReplyWords) : Counted Bool :=
-  let p := multiply cut.pos answer.den
-  let q := multiply answer.neg cut.den
-  let r := multiply answer.pos cut.den
-  let s := multiply cut.neg answer.den
-  let left := add false p.value q.value
-  let right := add false r.value s.value
-  let order := BinaryWord.order left.value right.value
+  let p := multiplyStack cut.pos answer.den
+  let q := multiplyStack answer.neg cut.den
+  let r := multiplyStack answer.pos cut.den
+  let s := multiplyStack cut.neg answer.den
+  let left := addStack false p.value q.value
+  let right := addStack false r.value s.value
+  let order := BinaryWord.orderStack left.value right.value
   ⟨order.value != .gt,p.visits+q.visits+r.visits+s.visits+left.visits+right.visits+order.visits+6⟩
 
 theorem compareRatioWords_value (cut answer : ReplyWords)
     (cp : 0 < BinaryNatural.decode cut.den) (ap : 0 < BinaryNatural.decode answer.den) :
     (compareRatioWords cut answer).value = decodeFixedDecision (cut.ratio cp) (answer.ratio ap) := by
   apply Bool.eq_iff_iff.mpr
-  simp only [compareRatioWords,order_value,add_value,multiply_value,Bool.toNat_false,Nat.zero_add,
+  simp only [compareRatioWords,orderStack_value,addStack_value,multiplyStack_value,Bool.toNat_false,Nat.zero_add,
     decodeFixedDecision,decide_eq_true_eq,bne_iff_ne,ne_eq,Nat.compare_eq_gt]
   rw [SignedRatio.le_iff_cross]
   simp only [ReplyWords.ratio,Int.sub_mul]
@@ -50,39 +51,39 @@ theorem compareRatioWords_visits (cut answer : ReplyWords) (L : Nat)
     (cpos : cut.pos.length ≤ L) (cneg : cut.neg.length ≤ L) (cden : cut.den.length ≤ L)
     (apos : answer.pos.length ≤ L) (aneg : answer.neg.length ≤ L) (aden : answer.den.length ≤ L) :
     (compareRatioWords cut answer).visits ≤ 7*tariff (3*L+1)+6 := by
-  let p := multiply cut.pos answer.den
-  let q := multiply answer.neg cut.den
-  let r := multiply answer.pos cut.den
-  let s := multiply cut.neg answer.den
-  let A := add false p.value q.value
-  let B := add false r.value s.value
+  let p := multiplyStack cut.pos answer.den
+  let q := multiplyStack answer.neg cut.den
+  let r := multiplyStack answer.pos cut.den
+  let s := multiplyStack cut.neg answer.den
+  let A := addStack false p.value q.value
+  let B := addStack false r.value s.value
   let W := 3*L+1
   have fit (x y : Bits) (hx : x.length ≤ L) (hy : y.length ≤ L) :
-      (multiply x y).value.length ≤ 3*L := by
-    have result := multiply_length x y
+      (multiplyStack x y).value.length ≤ 3*L := by
+    have result := multiplyStack_length x y
     omega
   have pfit : p.value.length ≤ 3*L := fit _ _ cpos aden
   have qfit : q.value.length ≤ 3*L := fit _ _ aneg cden
   have rfit : r.value.length ≤ 3*L := fit _ _ apos cden
   have sfit : s.value.length ≤ 3*L := fit _ _ cneg aden
-  have pCost := (tariff_covers cut.pos answer.den W (by unfold W; omega) (by unfold W; omega)).2.2.1
-  have qCost := (tariff_covers answer.neg cut.den W (by unfold W; omega) (by unfold W; omega)).2.2.1
-  have rCost := (tariff_covers answer.pos cut.den W (by unfold W; omega) (by unfold W; omega)).2.2.1
-  have sCost := (tariff_covers cut.neg answer.den W (by unfold W; omega) (by unfold W; omega)).2.2.1
-  have aCost := (tariff_covers p.value q.value W (by unfold W; omega) (by unfold W; omega)).1
-  have bCost := (tariff_covers r.value s.value W (by unfold W; omega) (by unfold W; omega)).1
+  have pCost := (stack_tariff_covers cut.pos answer.den W (by unfold W; omega) (by unfold W; omega)).2.1
+  have qCost := (stack_tariff_covers answer.neg cut.den W (by unfold W; omega) (by unfold W; omega)).2.1
+  have rCost := (stack_tariff_covers answer.pos cut.den W (by unfold W; omega) (by unfold W; omega)).2.1
+  have sCost := (stack_tariff_covers cut.neg answer.den W (by unfold W; omega) (by unfold W; omega)).2.1
+  have aCost := (stack_tariff_covers p.value q.value W (by unfold W; omega) (by unfold W; omega)).1
+  have bCost := (stack_tariff_covers r.value s.value W (by unfold W; omega) (by unfold W; omega)).1
   have af : A.value.length ≤ W := by
-    change (add false p.value q.value).value.length ≤ W
-    rw [add_length]
+    change (addStack false p.value q.value).value.length ≤ W
+    rw [addStack_length]
     unfold W
     omega
   have bf : B.value.length ≤ W := by
-    change (add false r.value s.value).value.length ≤ W
-    rw [add_length]
+    change (addStack false r.value s.value).value.length ≤ W
+    rw [addStack_length]
     unfold W
     omega
-  have decision := (tariff_covers A.value B.value W af bf).2.2.2.1
-  change p.visits+q.visits+r.visits+s.visits+A.visits+B.visits+(order A.value B.value).visits+6 ≤ 7*tariff W+6
+  have decision := (stack_tariff_covers A.value B.value W af bf).2.2
+  change p.visits+q.visits+r.visits+s.visits+A.visits+B.visits+(orderStack A.value B.value).visits+6 ≤ 7*tariff W+6
   change p.visits ≤ tariff W at pCost
   change q.visits ≤ tariff W at qCost
   change r.visits ≤ tariff W at rCost
@@ -97,7 +98,7 @@ def finishFixed (cut : ReplyWords) (stream : Bits) : Counted (Option Bits) :=
   match run.complete with
   | none => ⟨none,run.visits+2⟩
   | some (p,q,d) =>
-    let positive := order d []
+    let positive := orderStack d []
     if positive.value == .gt then
       let compare := compareRatioWords cut ⟨p,q,d⟩
       let out := Writer.single compare.value
@@ -110,8 +111,8 @@ theorem finishFixed_value (cut answer : ReplyWords)
       some [decodeFixedDecision (cut.ratio cp) (answer.ratio ap)] := by
   have parsed := (replyCodec.decode_iff _ (answer.pos,answer.neg,answer.den)).mpr rfl
   change (replyCodec.read _).complete = _ at parsed
-  have nonzero : (order answer.den []).value = .gt := by
-    rw [order_value]
+  have nonzero : (orderStack answer.den []).value = .gt := by
+    rw [orderStack_value]
     exact Nat.compare_eq_gt.mpr ap
   simp only [finishFixed,parsed,nonzero,BEq.rfl,if_true,Writer.single,
     compareRatioWords_value cut answer cp ap]
@@ -127,8 +128,8 @@ theorem finishFixed_zero_den (cut : ReplyWords) (stream : Bits) (p q d : Bits)
     (parsed : replyCodec.decode stream = some (p,q,d)) (zero : BinaryNatural.decode d = 0) :
     (finishFixed cut stream).value = none := by
   change (replyCodec.read stream).complete = some (p,q,d) at parsed
-  have empty : (order d []).value = .eq := by
-    rw [order_value,zero]
+  have empty : (orderStack d []).value = .eq := by
+    rw [orderStack_value,zero]
     rfl
   simp only [finishFixed,parsed,empty]
   rfl
@@ -147,7 +148,7 @@ theorem finishFixed_visits (cut : ReplyWords) (stream : Bits) (L : Nat) (fits : 
     obtain ⟨p,q,d⟩ := fields
     change replyCodec.decode stream = some (p,q,d) at h
     obtain ⟨fp,fq,fd⟩ := reply_fields_le stream p q d h
-    have ordering := (tariff_covers d [] L (Nat.le_trans fd fits) (Nat.zero_le _)).2.2.2.1
+    have ordering := (stack_tariff_covers d [] L (Nat.le_trans fd fits) (Nat.zero_le _)).2.2
     have compared := compareRatioWords_visits cut ⟨p,q,d⟩ L cp cq cd
       (Nat.le_trans fp fits) (Nat.le_trans fq fits) (Nat.le_trans fd fits)
     change (replyCodec.read stream).complete = some (p,q,d) at h

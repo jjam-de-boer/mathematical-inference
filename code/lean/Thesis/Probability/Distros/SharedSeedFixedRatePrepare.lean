@@ -1,7 +1,7 @@
 import Thesis.Probability.Distros.SharedSeedFixedRateCodeRows
 import Thesis.Probability.Distros.SharedSeedFixedRateCutFields
 import Thesis.Probability.Distros.SharedSeedFixedRateLayout
-import Thesis.Probability.Distros.SharedSeedFixedRateSmallDecode
+import Thesis.Probability.Distros.SharedSeedFastFixedCut
 
 /-!
 # Preparing the actual single oracle query
@@ -28,50 +28,94 @@ inductive Prepared where
   | immediate (decision : Bits)
   | ask (payload : Bits) (cut : ReplyWords)
 
-/-- Evaluate the fixed formulas' small fields and write the rounded cut.
-The internal positivity checks are established for every valid nontrivial
-input by the formula certificate. -/
-def readCut (fields : CutFields) : Counted (Option ReplyWords) :=
-  let a := decodeSmall fields.argumentNum
-  let p := decodeSmall fields.coefficientNum
-  let q := decodeSmall fields.coefficientDen
-  let scale := decodeSmall fields.stepScale
-  let digits := binaryLog2 scale.value
-  let depth := Scalar.natAdd digits.value 1
-  let D := powerTwo depth.value
-  let before := a.visits+p.visits+q.visits+scale.visits+digits.visits+depth.visits+D.visits+
-    tariff (a.value+q.value+D.value+1)+7
-  if valid : 0 < a.value ∧ 0 < q.value ∧ 0 < D.value then
-    let arg : PositiveRatio := ⟨a.value,2,valid.1,by decide⟩
-    let w : QProb := ⟨p.value,q.value,valid.2.1⟩
-    let rounded := roundAt arg w D.value valid.2.2
-    let stored := encodeCut rounded.value
-    ⟨some stored.value,before+rounded.visits+stored.visits+3⟩
-  else ⟨none,before+2⟩
+/-- Read the required precision from the significant width of the
+already computed scale. Build the threshold directly as three binary
+words, allowing redundant positive and negative numerators. -/
+def storedCut (fields : CutFields) : Counted ReplyWords :=
+  let precision := activeWidth fields.stepScale
+  let result := roundCutWords fields.argumentNum ⟨fields.coefficientNum,fields.coefficientDen⟩ precision.value
+  ⟨result.value,precision.visits+result.visits+2⟩
 
-set_option maxHeartbeats 650000 in
+/-- Only binary comparisons precede the logarithm evaluator. The
+nontrivial CLIQUE path supplies a log argument of at least one and
+a positive weight denominator. -/
+def readCut (fields : CutFields) : Counted (Option ReplyWords) :=
+  let a := order fields.argumentNum [false,true]
+  let d := order fields.coefficientDen []
+  let before := a.visits+d.visits+4
+  if (a.value == .lt) || (d.value != .gt) then
+    ⟨none,before+2⟩
+  else
+    let cut := storedCut fields
+    ⟨some cut.value,before+cut.visits+3⟩
+
+private theorem argument_at_least_two {n : Nat} (graph : Graph (Fin n)) :
+    2 ≤ (thresholdArgument graph).num := by
+  change 2 ≤ 2*(2*anchorCount graph+1)-1
+  have live : 0 < anchorCount graph := Nat.pow_pos (by decide)
+  omega
+
 private theorem readCut_value {n : Nat} (graph : Graph (Fin n)) (k : Nat) (many : 2 ≤ k) (kn : k ≤ n)
     (kBits : Bits) (decodes : BinaryNatural.decode kBits = k) :
-    let data := (cutFields (BinaryNatural.encode n) (BinaryNatural.encode (anchorCount graph))
-      kBits).value
-    let D := 2^cutDepth graph (by omega)
-    let cut := (roundAt (thresholdArgument graph) (thresholdWeight graph k many) D
-      (Nat.pow_pos (by decide))).value
-    (readCut data).value = some (encodeCut cut).value := by
-  intro data D cut
+    let data := (cutFields (BinaryNatural.encode n) (BinaryNatural.encode (anchorCount graph)) kBits).value
+    (readCut data).value = some (storedCut data).value := by
+  intro data
+  obtain ⟨_,arg,_,den,_⟩ := cutFields_value graph k many kn kBits decodes
+  change BinaryNatural.decode data.argumentNum = _ at arg
+  change BinaryNatural.decode data.coefficientDen = _ at den
+  have large : 2 ≤ BinaryNatural.decode data.argumentNum := arg ▸ argument_at_least_two graph
+  have avail : 0 < BinaryNatural.decode data.coefficientDen := den ▸ (thresholdWeight graph k many).den_pos
+  have first : ((order data.argumentNum [false,true]).value == .lt) = false := by
+    cases seen : (order data.argumentNum [false,true]).value with
+    | lt =>
+      rw [order_value] at seen
+      have fail : BinaryNatural.decode data.argumentNum < 2 := Nat.compare_eq_lt.mp seen
+      omega
+    | eq => rfl
+    | gt => rfl
+  have second : (order data.coefficientDen []).value = .gt := by
+    rw [order_value]
+    exact Nat.compare_eq_gt.mpr avail
+  simp only [readCut,first,second,Bool.false_or,bne,beq_self_eq_true,Bool.not_true,Bool.false_eq_true,if_false]
+
+/-- Every stored nontrivial cut has a positive denominator and the
+numeric midpoint certificate needed by the encoded decision. -/
+theorem storedCut_certificate {n : Nat} (graph : Graph (Fin n)) (k : Nat) (many : 2 ≤ k)
+    (kn : k ≤ n) (kBits : Bits) (decodes : BinaryNatural.decode kBits = k) :
+    let data := (cutFields (BinaryNatural.encode n) (BinaryNatural.encode (anchorCount graph)) kBits).value
+    let cut := (storedCut data).value
+    ∃ cp : 0 < BinaryNatural.decode cut.den, MidpointRounded graph k many kn (cut.ratio cp) := by
+  intro data cut
   obtain ⟨_,arg,num,den,scale⟩ := cutFields_value graph k many kn kBits decodes
   change BinaryNatural.decode data.argumentNum = _ at arg
   change BinaryNatural.decode data.coefficientNum = _ at num
   change BinaryNatural.decode data.coefficientDen = _ at den
   change BinaryNatural.decode data.stepScale = _ at scale
-  have sj : (cutPrecision graph (by omega)*errorNumerator graph).log2+1 =
-      cutDepth graph (by omega) := rfl
-  have valid : 0 < (thresholdArgument graph).num ∧ 0 < (thresholdWeight graph k many).den ∧
-      0 < 2^cutDepth graph (by omega) :=
-    ⟨anchorWeight_pos graph,(thresholdWeight graph k many).den_pos,Nat.pow_pos (by decide)⟩
-  simp only [readCut,decodeSmall_value,binaryLog2_value,Scalar.natAdd,powerTwo_value,arg,num,den,scale,
-    sj,dif_pos valid]
-  rfl
+  let weight : LogFraction := ⟨data.coefficientNum,data.coefficientDen⟩
+  let w := thresholdWeight graph k many
+  have wp : weight.Valid := by
+    change 0 < BinaryNatural.decode data.coefficientDen
+    rw [den]
+    exact w.den_pos
+  have ratioEq (u v : QProb) (sameNum : u.num = v.num) (sameDen : u.den = v.den) : u = v := by
+    cases u
+    cases v
+    cases sameNum
+    cases sameDen
+    rfl
+  have wEq : weight.mass wp = w := ratioEq _ _ num den
+  have ap : 0 < BinaryNatural.decode data.argumentNum := by
+    rw [arg]
+    exact (thresholdArgument graph).num_pos
+  let p := (activeWidth data.stepScale).value
+  have beyond := activeWidth_value_bound data.stepScale
+  change BinaryNatural.decode data.stepScale < 2^p at beyond
+  have errorCap : 4*(fixedTolerance graph (by omega)).den ≤ 2^p := by
+    rw [scale] at beyond
+    have nonzero : 1 ≤ errorNumerator graph := Nat.le_trans (by decide : 1 ≤ 7) (Nat.le_max_left ..)
+    exact Nat.le_trans (Nat.le_mul_of_pos_right _ nonzero) (Nat.le_of_lt beyond)
+  exact ⟨roundCutWords_valid data.argumentNum weight p ap wp,
+    roundCutWords_certified graph k many kn data.argumentNum weight p arg wp wEq errorCap⟩
 
 /-- The writer uses the existing query codec. Its other two fields are
 exactly three and one, for rejection (1/3) and a unit tolerance
@@ -111,13 +155,11 @@ theorem prepareQuery_value (rows : Matrix) (k : Nat) (many : 2 ≤ k) (kn : k �
     let graph := rows.graph
     let fields := (cutFields (BinaryNatural.encode rows.length) (BinaryNatural.encode (anchorCount graph))
       kBits).value
-    let j := cutDepth graph (by omega)
-    let cut := (roundAt (thresholdArgument graph) (thresholdWeight graph k many) (2^j)
-      (Nat.pow_pos (by decide))).value
+    let cut := (storedCut fields).value
     (prepareQuery rows (BinaryNatural.encode rows.length) kBits).value =
       some (.ask (queryCodec.encode ((code graph).grid.cells.map rowOf,
-        [[true,true],[true],fields.toleranceDen])) (encodeCut cut).value) := by
-  intro graph fields j cut
+        [[true,true],[true],fields.toleranceDen])) cut) := by
+  intro graph fields cut
   have measured : (measuredLayout rows.length (GraphCode.edges rows.graph).length).value =
     ⟨parityFree rows.graph,anchorCount rows.graph,codeSize rows.graph,fillerCount rows.graph,
       fillerHalf rows.graph,fillerWidth rows.graph+fillerWidth rows.graph⟩ :=

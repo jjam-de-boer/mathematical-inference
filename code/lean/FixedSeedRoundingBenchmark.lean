@@ -1,5 +1,4 @@
-import Thesis.Probability.Distros.SharedSeedFastFixedCut
-import Thesis.Probability.Distros.SharedSeedFixedRateCutFields
+import Thesis.Probability.Distros.SharedSeedFixedRatePrepare
 
 /-!
 Run from `code/lean` with
@@ -23,33 +22,51 @@ open Thesis.Probability.BitStream BitStream.BinaryWord
 open Thesis.Probability.Distros.SharedSeedAcceptance.FixedRate
 
 private abbrev enc := BinaryNatural.encode
-private abbrev dec := BinaryNatural.decode
+private def dec (word : Bits) : Nat :=
+  word.reverse.foldl (fun value digit => digit.toNat+2*value) 0
+
+private theorem dec_eq (word : Bits) : dec word = BinaryNatural.decode word := by
+  induction word with
+  | nil => rfl
+  | cons bit tail ih =>
+    simp only [dec,List.reverse_cons,List.foldl_append,List.foldl_cons,List.foldl_nil,BinaryNatural.decode]
+    rw [← ih]
+    rfl
+
 private def two : Bits := [false,true]
 
 private def wordWidth (f : LogFraction) : Nat := max f.num.length f.den.length
 
-private def hornerWidths (t : LogFraction) (start : Nat) : Nat → Nat
-  | 0 => max (wordWidth t) 1
+private def hornerProfile (t : LogFraction) (start : Nat) : Nat → LogFraction × Nat
+  | 0 => (LogFraction.zero,max (wordWidth t) 1)
   | n+1 =>
-    let tail := (logHorner t (start+1) n).value
+    let (tail,peak) := hornerProfile t (start+1) n
     let field := (LogFraction.product t tail).value
-    let head := (logHorner t start (n+1)).value
-    max (hornerWidths t (start+1) n)
-      (max (enc (start+1)).length (max (wordWidth field) (wordWidth head)))
+    let index := enc (start+1)
+    let top := (multiplyStack index field.num).value
+    let sum := (addStack false top field.den).value
+    let bot := (multiplyStack index field.den).value
+    let head : LogFraction := ⟨sum,bot⟩
+    (head,max peak (max index.length (max (wordWidth field) (wordWidth head))))
 
-private def magnitudeWidths (a b : Bits) (p : Nat) : Nat × Nat :=
+private def prefixProfile (t : LogFraction) (terms : Nat) : LogFraction × Nat :=
+  let (body,peak) := hornerProfile t 0 terms
+  let value := (LogFraction.product t body).value
+  (value,max peak (wordWidth value))
+
+private def magnitudeWidths (a b : Bits) (p : Nat) : Nat × LogFraction × Nat :=
   let normalized := (logRange a b).value
   let k := normalized.exponent
   let reduced : LogFraction := ⟨(subtract a normalized.denominator).value,a⟩
   let half : LogFraction := ⟨[true],two⟩
   let m := logTerms p k
-  let y := (binaryLogPolynomial reduced m).value
-  let z := (binaryLogPolynomial half m).value
-  let scaled := (LogFraction.product ⟨enc k,[true]⟩ z).value
-  let result := (logMagnitude a b p).value
-  (m,max (max a.length (normalized.denominator.length+1))
-    (max (hornerWidths reduced 0 m) (max (hornerWidths half 0 m)
-      (max (wordWidth y) (max (wordWidth z) (max (wordWidth scaled) (wordWidth result)))))))
+  let (y,wy) := prefixProfile reduced m
+  let (z,wz) := prefixProfile half m
+  let index := enc k
+  let scaled := (LogFraction.product ⟨index,[true]⟩ z).value
+  let result := (LogFraction.sum y scaled).value
+  (m,result,max (max a.length (normalized.denominator.length+1))
+    (max wy (max wz (max index.length (max (wordWidth scaled) (wordWidth result))))))
 
 private def agrees (a b : Int) (ad bd p extra factor : Nat) : Bool :=
   let diff := (a*(bd : Int)-b*(ad : Int)).natAbs
@@ -61,7 +78,7 @@ private def benchCut (n : Nat) : IO Unit := do
   let p := (activeWidth fields.stepScale).value
   let weight : LogFraction := ⟨fields.coefficientNum,fields.coefficientDen⟩
   let start ← IO.monoNanosNow
-  let result := (roundCutWords fields.argumentNum weight p).value
+  let result := (storedCut fields).value
   let cutWidth := max result.pos.length (max result.neg.length result.den.length)
   let cutNum := (dec result.pos : Int) - (dec result.neg : Int)
   let cutDen := dec result.den
@@ -71,9 +88,12 @@ private def benchCut (n : Nat) : IO Unit := do
   let checkDen := dec check.den
   unless cutDen > 0 && checkDen > 0 && agrees cutNum checkNum cutDen checkDen p 6 3 do
     throw (IO.userError ("cut interval overlap failed for n=" ++ toString n))
-  let (large,wl) := magnitudeWidths fields.argumentNum two p
-  let (small,ws) := magnitudeWidths (enc 3) two p
-  let scale := (LogFraction.product weight (logMagnitude fields.argumentNum two p).value).value
+  let zeroReply := Distros.SharedSeedAcceptance.FrontierPrecision.WordQuery.replyCodec.encode ([],[],[true])
+  unless (finishFixed result zeroReply).value == some [decide (cutNum ≤ 0)] do
+    throw (IO.userError ("wide reply comparison failed for n=" ++ toString n))
+  let (large,approx,wl) := magnitudeWidths fields.argumentNum two p
+  let (small,_,ws) := magnitudeWidths (enc 3) two p
+  let scale := (LogFraction.product weight approx).value
   let peak := max (max wl ws) (max (wordWidth weight) (max (wordWidth scale) cutWidth))
   IO.println s!"n={n}  bits={p}  terms={large}/{small}  peak={peak}  time_us={(stop-start)/1000}  overlap=ok"
 
@@ -90,11 +110,16 @@ private def benchLog (a b p : Nat) : IO Unit := do
   let den := dec check.magnitude.den
   unless bottom > 0 && den > 0 && agrees top high bottom den p 6 1 && (a != b || top == 0) do
     throw (IO.userError "log interval overlap or log(1) check failed")
-  let (terms,peak) := if a < b then magnitudeWidths bw aw p else magnitudeWidths aw bw p
+  let (terms,profile,peak) := if a < b then magnitudeWidths bw aw p else magnitudeWidths aw bw p
+  unless profile.num == value.magnitude.num && profile.den == value.magnitude.den do
+    throw (IO.userError "log profile disagreed with the measured execution")
   IO.println s!"log {a}/{b}  bits={p}  terms={terms}/each  peak={peak}  time_us={(stop-start)/1000}  overlap=ok"
 
 def main : IO Unit := do
+  let output ← IO.getStdout
   for n in [2,8,32,128] do
     benchCut n
+    output.flush
   for (a,b) in [(1,1),(255,128),(2,1),(257,128),(128,257),(16,1)] do
     benchLog a b 32
+    output.flush

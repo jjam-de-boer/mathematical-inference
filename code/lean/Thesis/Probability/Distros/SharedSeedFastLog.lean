@@ -23,43 +23,43 @@ local infixl:70 " *ᶜ " => ConstructiveReal.mul
 namespace LogFraction
 
 def sum (a b : LogFraction) : Counted LogFraction :=
-  let left := multiply a.den b.num
-  let right := multiply b.den a.num
-  let top := BinaryWord.add false left.value right.value
-  let bot := multiply a.den b.den
+  let left := multiplyStack a.den b.num
+  let right := multiplyStack b.den a.num
+  let top := BinaryWord.addStack false left.value right.value
+  let bot := multiplyStack a.den b.den
   ⟨⟨top.value,bot.value⟩,left.visits+right.visits+top.visits+bot.visits+4⟩
 
 theorem sum_valid (a b : LogFraction) (ha : a.Valid) (hb : b.Valid) :
     (sum a b).value.Valid := by
-  change 0 < BinaryNatural.decode (multiply a.den b.den).value
-  rw [multiply_value]
+  change 0 < BinaryNatural.decode (multiplyStack a.den b.den).value
+  rw [multiplyStack_value]
   exact Nat.mul_pos ha hb
 
 theorem sum_mass (a b : LogFraction) (ha : a.Valid) (hb : b.Valid) :
     (sum a b).value.mass (sum_valid a b ha hb) = QProb.add (a.mass ha) (b.mass hb) := by
-  simp only [sum,mass,value,QProb.add,multiply_value,add_value,Bool.toNat_false,Nat.zero_add]
+  simp only [sum,mass,value,QProb.add,multiplyStack_value,addStack_value,Bool.toNat_false,Nat.zero_add]
   rw [Nat.add_comm, Nat.mul_comm (BinaryNatural.decode a.den), Nat.mul_comm (BinaryNatural.decode b.den)]
 
 theorem sum_fits (a b : LogFraction) (W : Nat) (ha : a.Fits W) (hb : b.Fits W) :
     (sum a b).value.Fits (3*W+1) := by
-  have left := multiply_length a.den b.num
-  have right := multiply_length b.den a.num
-  have bot := multiply_length a.den b.den
+  have left := multiplyStack_length a.den b.num
+  have right := multiplyStack_length b.den a.num
+  have bot := multiplyStack_length a.den b.den
   obtain ⟨an,ad⟩ := ha
   obtain ⟨bn,bd⟩ := hb
-  refine ⟨?_,by change (multiply a.den b.den).value.length ≤ _; omega⟩
-  change (BinaryWord.add false (multiply a.den b.num).value (multiply b.den a.num).value).value.length ≤ _
-  rw [add_length]
+  refine ⟨?_,by change (multiplyStack a.den b.den).value.length ≤ _; omega⟩
+  change (BinaryWord.addStack false (multiplyStack a.den b.num).value (multiplyStack b.den a.num).value).value.length ≤ _
+  rw [addStack_length]
   exact Nat.succ_le_succ (Nat.max_le.mpr ⟨by omega,by omega⟩)
 
 theorem sum_work (a b : LogFraction) (W : Nat) (ha : a.Fits W) (hb : b.Fits W) :
-    (sum a b).visits ≤ 3*mulWork W+48*W+5 := by
+    (sum a b).visits ≤ 3*mulWork W+96*W+7 := by
   have left := one_mul_work a.den b.num W ha.2 hb.1
   have right := one_mul_work b.den a.num W hb.2 ha.1
   have bot := one_mul_work a.den b.den W ha.2 hb.2
-  have wl := multiply_length a.den b.num
-  have wr := multiply_length b.den a.num
-  have join := add_visits false (multiply a.den b.num).value (multiply b.den a.num).value
+  have wl := multiplyStack_length a.den b.num
+  have wr := multiplyStack_length b.den a.num
+  have join := addStack_visits false (multiplyStack a.den b.num).value (multiplyStack b.den a.num).value
   obtain ⟨an,ad⟩ := ha
   obtain ⟨bn,bd⟩ := hb
   simp only [sum]
@@ -301,7 +301,7 @@ def fastLogWork (B P : Nat) : Nat :=
   let L := maximumTerms B P
   let W := joinWidth B P
   B*(16*B+14)+40*B+P+40+2*polynomialWork (W+L) L+
-    5*LogFraction.mulWork W+48*W
+    5*LogFraction.mulWork W+96*W
 
 theorem logMagnitude_bounds (a b : Bits) (p B P : Nat)
     (size : a.length+b.length ≤ B) (bits : p ≤ P) :
@@ -369,7 +369,7 @@ theorem logMagnitude_bounds (a b : Bits) (p B P : Nat)
     z.visits + index.visits + scaled.visits + (LogFraction.sum y.value scaled.value).visits +
     p+k+9+(5*B+4) ≤ _
   change B*(16*B+14)+40*B+P+40+2*polynomialWork (W+L) L+
-    5*LogFraction.mulWork W+48*W ≥ _
+    5*LogFraction.mulWork W+96*W ≥ _
   omega
 
 theorem fastLog_bounds (a b : Bits) (p B P : Nat) (size : a.length+b.length ≤ B)

@@ -8,8 +8,8 @@ serialized source length. The adjacency scan and the row writer
 use explicit lists, so their loop costs are assessed separately from
 the small integer arithmetic. After the binary comparison with the
 vertex count, the CLIQUE threshold itself also has polynomial
-magnitude. This justifies decoding the formula outputs used as
-structural counts by the logarithm computation.
+magnitude. Logarithm rounding needs only the bounds on the formula
+output word widths and the bit precision taken from the scale field.
 
 The clock of the finishing step includes the entire serialized reply
 and the stored threshold width. No time inside the entropy oracle is
@@ -27,9 +27,7 @@ def requestLayoutWidth (L : Nat) : Nat := layoutWidthBound (layoutInputBound L)
 
 def requestFieldWidth (L : Nat) : Nat := L+requestLayoutWidth L+1
 
-def requestMagnitude (L : Nat) : Nat := (16+requestFieldWidth L)^cutFieldsDegree
-
-def requestCutWidth (L : Nat) : Nat := cutStorageBound (cutInputCap (requestMagnitude L))
+def requestCutWidth (L : Nat) : Nat := roundCutWidth (cutFieldsWidth (requestFieldWidth L))
 
 private def queryWriteBound (n k L : Nat) : Nat :=
   3+k*(9*(1+2*n)+10)+1+3*(7*(1+2*L)+8)+2
@@ -87,14 +85,14 @@ theorem fixedTolerance_inverse_polynomial {n : Nat} (graph : Graph (Fin n)) (pos
     (Nat.pow_le_pow_left (Nat.mul_le_mul_left 3 size) 3)
 
 /-- The nontrivial branch includes graph scan, size arithmetic, the
-two logarithm searches, and the complete codebook and query writers. -/
+two certified logarithm evaluations, and the complete codebook and query writers. -/
 def prepareQueryBound (L : Nat) : Nat :=
   let U := layoutInputBound L
   let V := requestLayoutWidth L
   let B := requestFieldWidth L
   let W := cutFieldsWidth B
   3*(L+1)+(4*L+1)+(1+L*(L*(2*L+9)+4))+(L*L+1)+measuredLayoutBound U+(6*V+1)+
-    cutFieldsBound B+readCutBound (requestMagnitude L) W+
+    cutFieldsBound B+readCutBound W+
     buildRowsBound B+queryWriteBound (3*B) V (3+W)+11
 
 set_option maxHeartbeats 1400000 in
@@ -119,7 +117,6 @@ theorem prepareQuery_bounds (rows : Matrix) (k : Bits) (L : Nat)
   let V := requestLayoutWidth L
   let B := requestFieldWidth L
   let W := cutFieldsWidth B
-  let C := requestMagnitude L
   have edgeEq : edges.value = GraphCode.edges graph := by
     change (scanEdges rows (Counted.finRange n).value).value = _
     rw [Counted.finRange_value,scanEdges_value]
@@ -149,21 +146,8 @@ theorem prepareQuery_bounds (rows : Matrix) (k : Bits) (L : Nat)
     omega
   have kFits : k.length ≤ B := by unfold B requestFieldWidth; omega
   have formulaPay := cutFields_visits nBits anchor.value k B dimFits anchorFits kFits
-  have vf : 16 ≤ 16+B := by omega
-  have inputN : BinaryNatural.decode nBits ≤ 16+B := by
-    change BinaryNatural.decode (BinaryNatural.encode n) ≤ _
-    rw [BinaryNatural.decode_encode]
-    unfold B requestFieldWidth
-    omega
-  have inputA : BinaryNatural.decode anchor.value ≤ 16+B := by
-    rw [show anchor.value = BinaryNatural.encode d.anchor from BinaryNatural.encodeCounted_value _,BinaryNatural.decode_encode]
-    change d.anchor ≤ V at da
-    unfold B requestFieldWidth
-    omega
-  have inputK : BinaryNatural.decode k ≤ 16+B := by unfold B requestFieldWidth; omega
-  obtain ⟨_,an,pn,qn,sn⟩ := cutFields_magnitudes nBits anchor.value k (16+B) vf inputN inputA inputK
   obtain ⟨tw,aw,pw,qw,sw⟩ := cutFields_widths nBits anchor.value k B dimFits anchorFits kFits
-  obtain ⟨cutPay,stored⟩ := readCut_bounds fields.value C W aw pw qw sw an pn qn sn
+  obtain ⟨cutPay,stored⟩ := readCut_bounds fields.value W aw pw qw sw
   have indexLength : indices.value.length = n := by simp only [indices,Counted.finRange_value,List.length_finRange]
   have edgePay := scanEdges_visits rows indices.value indexLength
   have edgeFit : edges.value.length ≤ B := by
@@ -234,11 +218,11 @@ theorem prepareQuery_bounds (rows : Matrix) (k : Bits) (L : Nat)
   let before := 3*(Counted.length rows).visits+indices.visits+edges.visits+(Counted.length edges.value).visits+shape.visits+
     anchor.visits+fields.visits+cut.visits+7
   have prior : before ≤ 3*(L+1)+(4*L+1)+(1+L*(L*(2*L+9)+4))+(L*L+1)+measuredLayoutBound U+(6*V+1)+
-      cutFieldsBound B+readCutBound C W+7 := by
+      cutFieldsBound B+readCutBound W+7 := by
     unfold before
     change edges.visits ≤ 1+L*(L*(2*L+9)+4) at measuredE
     change fields.visits ≤ cutFieldsBound B at formulaPay
-    change cut.visits ≤ readCutBound C W at cutPay
+    change cut.visits ≤ readCutBound W at cutPay
     omega
   change (let result := match cut.value with
     | none => (⟨none,before+2⟩ : Counted (Option Prepared))
@@ -251,7 +235,7 @@ theorem prepareQuery_bounds (rows : Matrix) (k : Bits) (L : Nat)
     constructor
     · unfold prepareQueryBound
       change before+2 ≤ 3*(L+1)+(4*L+1)+(1+L*(L*(2*L+9)+4))+(L*L+1)+measuredLayoutBound U+(6*V+1)+
-        cutFieldsBound B+readCutBound C W+buildRowsBound B+queryWriteBound (3*B) V (3+W)+11
+        cutFieldsBound B+readCutBound W+buildRowsBound B+queryWriteBound (3*B) V (3+W)+11
       omega
     · intro payload c no
       cases no
@@ -261,7 +245,7 @@ theorem prepareQuery_bounds (rows : Matrix) (k : Bits) (L : Nat)
     · unfold prepareQueryBound
       change before+rowsOut.visits+(writeFixedQuery rowsOut.value fields.value.toleranceDen).visits+4 ≤
         3*(L+1)+(4*L+1)+(1+L*(L*(2*L+9)+4))+(L*L+1)+measuredLayoutBound U+(6*V+1)+
-        cutFieldsBound B+readCutBound C W+buildRowsBound B+queryWriteBound (3*B) V (3+W)+11
+        cutFieldsBound B+readCutBound W+buildRowsBound B+queryWriteBound (3*B) V (3+W)+11
       omega
     · intro payload c yes
       have same : found = c := by cases yes; rfl

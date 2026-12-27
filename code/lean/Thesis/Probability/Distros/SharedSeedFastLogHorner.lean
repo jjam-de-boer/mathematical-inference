@@ -35,31 +35,31 @@ def zero : LogFraction := ⟨[],[true]⟩
 
 /-- The order of operands is significant for the bit-width estimate. -/
 def product (a b : LogFraction) : Counted LogFraction :=
-  let n := multiply a.num b.num
-  let d := multiply a.den b.den
+  let n := multiplyStack a.num b.num
+  let d := multiplyStack a.den b.den
   ⟨⟨n.value,d.value⟩,n.visits+d.visits+2⟩
 
 theorem product_valid (a b : LogFraction) (ha : a.Valid) (hb : b.Valid) :
     (product a b).value.Valid := by
-  change 0 < BinaryNatural.decode (multiply a.den b.den).value
-  rw [multiply_value]
+  change 0 < BinaryNatural.decode (multiplyStack a.den b.den).value
+  rw [multiplyStack_value]
   exact Nat.mul_pos ha hb
 
 theorem product_mass (a b : LogFraction) (ha : a.Valid) (hb : b.Valid) :
     (product a b).value.mass (product_valid a b ha hb) = QProb.mul (a.mass ha) (b.mass hb) := by
-  simp only [product,mass,QProb.mul,value,multiply_value]
+  simp only [product,mass,QProb.mul,value,multiplyStack_value]
 
 theorem product_fits (a b : LogFraction) {A B : Nat} (ha : a.Fits A) (hb : b.Fits B) :
     (product a b).value.Fits (2*A+B) :=
-  ⟨Nat.le_trans (multiply_length _ _) (Nat.add_le_add (Nat.mul_le_mul_left _ ha.1) hb.1),
-    Nat.le_trans (multiply_length _ _) (Nat.add_le_add (Nat.mul_le_mul_left _ ha.2) hb.2)⟩
+  ⟨Nat.le_trans (multiplyStack_length _ _) (Nat.add_le_add (Nat.mul_le_mul_left _ ha.1) hb.1),
+    Nat.le_trans (multiplyStack_length _ _) (Nat.add_le_add (Nat.mul_le_mul_left _ ha.2) hb.2)⟩
 
-/-- Clock upper bound for one two-field multiplication. -/
-def mulWork (W : Nat) : Nat := 1+W*(16*(2*W+1)+5)
+/-- Clock upper bound for multiplying two binary words. -/
+def mulWork (W : Nat) : Nat := 3+W*(32*(2*W+1)+12)
 
 theorem one_mul_work (a b : Bits) (W : Nat) (ha : a.length ≤ W) (hb : b.length ≤ W) :
-    (multiply a b).visits ≤ mulWork W := by
-  apply Nat.le_trans (multiply_visits a b)
+    (multiplyStack a b).visits ≤ mulWork W := by
+  apply Nat.le_trans (multiplyStack_visits a b)
   unfold mulWork
   apply Nat.add_le_add_left
   exact Nat.mul_le_mul ha (by omega)
@@ -76,39 +76,39 @@ end LogFraction
 open LogFraction (Fits Valid)
 
 private def prepend (index : Bits) (q : LogFraction) : Counted LogFraction :=
-  let top := multiply index q.num
-  let sum := BinaryWord.add false top.value q.den
-  let bot := multiply index q.den
+  let top := multiplyStack index q.num
+  let sum := BinaryWord.addStack false top.value q.den
+  let bot := multiplyStack index q.den
   ⟨⟨sum.value,bot.value⟩,top.visits+sum.visits+bot.visits+3⟩
 
 private theorem prepend_valid (q : LogFraction) (index : Bits)
     (hi : 0 < BinaryNatural.decode index) (hq : q.Valid) :
     (prepend index q).value.Valid := by
-  change 0 < BinaryNatural.decode (multiply index q.den).value
-  rw [multiply_value]
+  change 0 < BinaryNatural.decode (multiplyStack index q.den).value
+  rw [multiplyStack_value]
   exact Nat.mul_pos hi hq
 
 private theorem prepend_fits (q : LogFraction) (index : Bits) {A B : Nat}
     (hi : index.length ≤ A) (hq : q.Fits B) :
     (prepend index q).value.Fits (2*A+B+1) := by
-  have n := multiply_length index q.num
-  have d := multiply_length index q.den
+  have n := multiplyStack_length index q.num
+  have d := multiplyStack_length index q.den
   have hnum := hq.1
   have hden := hq.2
-  refine ⟨?_,by change (multiply index q.den).value.length ≤ _; omega⟩
-  change (BinaryWord.add false (multiply index q.num).value q.den).value.length ≤ _
-  rw [add_length]
+  refine ⟨?_,by change (multiplyStack index q.den).value.length ≤ _; omega⟩
+  change (BinaryWord.addStack false (multiplyStack index q.num).value q.den).value.length ≤ _
+  rw [addStack_length]
   exact Nat.succ_le_succ (Nat.max_le.mpr ⟨by omega,by omega⟩)
 
 private theorem prepend_work (q : LogFraction) (index : Bits) (W : Nat)
     (hi : index.length ≤ W) (hq : q.Fits W) :
-    (prepend index q).visits ≤ 2*LogFraction.mulWork W+32*W+4 := by
+    (prepend index q).visits ≤ 2*LogFraction.mulWork W+64*W+6 := by
   have n := LogFraction.one_mul_work index q.num W hi hq.1
   have d := LogFraction.one_mul_work index q.den W hi hq.2
-  have hlen := multiply_length index q.num
+  have hlen := multiplyStack_length index q.num
   have hnum := hq.1
   have hden := hq.2
-  have joined := add_visits false (multiply index q.num).value q.den
+  have joined := addStack_visits false (multiplyStack index q.num).value q.den
   simp only [prepend]
   omega
 
@@ -117,7 +117,7 @@ private theorem prepend_mass (q : LogFraction) (index : Bits)
     QProb.Equiv ((prepend index q).value.mass (prepend_valid q index hi hq))
       (QProb.add ⟨1,BinaryNatural.decode index,hi⟩ (q.mass hq)) := by
   simp only [QProb.Equiv,QProb.add,LogFraction.mass,prepend,LogFraction.value,
-    BinaryWord.add_value,multiply_value,Bool.toNat_false,Nat.zero_add,Nat.one_mul]
+    BinaryWord.addStack_value,multiplyStack_value,Bool.toNat_false,Nat.zero_add,Nat.one_mul]
   ac_rfl
 
 /-- Evaluate the remaining reciprocal coefficients, starting with
@@ -250,7 +250,7 @@ private theorem logHorner_fits (t : LogFraction) (A L : Nat) (bounded : t.Fits A
 private theorem fits_mono {q : LogFraction} {u v : Nat} (h : q.Fits u) (cap : u ≤ v) :
     q.Fits v := ⟨Nat.le_trans h.1 cap,Nat.le_trans h.2 cap⟩
 
-private def hornerStepWork (W : Nat) : Nat := 4*LogFraction.mulWork W+39*W+13
+private def hornerStepWork (W : Nat) : Nat := 4*LogFraction.mulWork W+71*W+15
 
 private theorem logHorner_work (t : LogFraction) (A L W : Nat) (bounded : t.Fits A)
     (base : A ≤ W) (limit : L ≤ W) (s n : Nat) (indices : s+n ≤ L)

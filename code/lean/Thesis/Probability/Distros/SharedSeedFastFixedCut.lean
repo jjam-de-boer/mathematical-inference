@@ -28,21 +28,21 @@ private def threeBits : Bits := [true,true]
 private def threeHalves : PositiveRatio := ⟨3,2,by decide,by decide⟩
 
 private def difference (a b : LogFraction) : Counted ReplyWords :=
-  let pos := multiply b.den a.num
-  let neg := multiply a.den b.num
-  let den := multiply a.den b.den
+  let pos := multiplyStack b.den a.num
+  let neg := multiplyStack a.den b.num
+  let den := multiplyStack a.den b.den
   ⟨⟨pos.value,neg.value,den.value⟩,pos.visits+neg.visits+den.visits+3⟩
 
 private theorem difference_valid (a b : LogFraction) (ha : a.Valid) (hb : b.Valid) :
     0 < decode (difference a b).value.den := by
-  change 0 < BinaryNatural.decode (multiply a.den b.den).value
-  rw [multiply_value]
+  change 0 < BinaryNatural.decode (multiplyStack a.den b.den).value
+  rw [multiplyStack_value]
   exact Nat.mul_pos ha hb
 
 private theorem difference_value (a b : LogFraction) (ha : a.Valid) (hb : b.Valid) :
     (difference a b).value.ratio (difference_valid a b ha hb) =
       SignedRatio.sub (a.mass ha).toSignedRatio (b.mass hb).toSignedRatio := by
-  simp only [ReplyWords.ratio,difference,LogFraction.mass,LogFraction.value,multiply_value,
+  simp only [ReplyWords.ratio,difference,LogFraction.mass,LogFraction.value,multiplyStack_value,
     SignedRatio.sub,SignedRatio.add,SignedRatio.neg,QProb.toSignedRatio]
   congr 1
   simp only [Int.sub_eq_add_neg,Int.natCast_mul,Int.neg_mul]
@@ -174,14 +174,14 @@ private theorem difference_bounds (a b : LogFraction) (W : Nat) (ha : a.Fits W) 
   have p := LogFraction.one_mul_work b.den a.num W bd an
   have n := LogFraction.one_mul_work a.den b.num W ad bn
   have d := LogFraction.one_mul_work a.den b.den W ad bd
-  have pw := multiply_length b.den a.num
-  have nw := multiply_length a.den b.num
-  have dw := multiply_length a.den b.den
-  exact ⟨by change (multiply b.den a.num).visits+(multiply a.den b.num).visits+
-      (multiply a.den b.den).visits+3 ≤ _; omega,
-    by change (multiply b.den a.num).value.length ≤ _; omega,
-    by change (multiply a.den b.num).value.length ≤ _; omega,
-    by change (multiply a.den b.den).value.length ≤ _; omega⟩
+  have pw := multiplyStack_length b.den a.num
+  have nw := multiplyStack_length a.den b.num
+  have dw := multiplyStack_length a.den b.den
+  exact ⟨by change (multiplyStack b.den a.num).visits+(multiplyStack a.den b.num).visits+
+      (multiplyStack a.den b.den).visits+3 ≤ _; omega,
+    by change (multiplyStack b.den a.num).value.length ≤ _; omega,
+    by change (multiplyStack a.den b.num).value.length ≤ _; omega,
+    by change (multiplyStack a.den b.den).value.length ≤ _; omega⟩
 
 theorem roundCutWords_bounds (arg : Bits) (weight : LogFraction) (p L : Nat)
     (argSize : arg.length ≤ L) (weightSize : weight.Fits L) (precision : p ≤ L) :
