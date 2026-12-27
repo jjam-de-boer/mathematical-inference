@@ -109,6 +109,7 @@ import Thesis.Probability.Distros.SharedSeedFixedRateReference
 import Thesis.Probability.Distros.SharedSeedFixedRateConverse
 import Thesis.Probability.Distros.SharedSeedFixedRateDecision
 import Thesis.Probability.Distros.SharedSeedFixedRateRounding
+import Thesis.Probability.Distros.SharedSeedFastFixedCut
 import Thesis.Probability.Distros.SharedSeedFixedRateCodeRows
 import Thesis.Probability.Distros.SharedSeedFixedRateSmallDecode
 import Thesis.Probability.Distros.SharedSeedFixedRateReduction

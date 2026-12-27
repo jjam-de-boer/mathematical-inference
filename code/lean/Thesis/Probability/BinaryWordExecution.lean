@@ -386,12 +386,22 @@ theorem borrowSubtract_visits (borrow : Bool) (left right : Bits) :
     omega
 termination_by left.length + right.length
 
-private theorem decode_lt_pow_length (word : Bits) : BinaryNatural.decode word < 2 ^ word.length := by
+theorem decode_lt_pow_length (word : Bits) : BinaryNatural.decode word < 2 ^ word.length := by
   induction word with
   | nil => decide
   | cons head rest ih =>
     simp only [BinaryNatural.decode, List.length_cons, Nat.pow_succ]
     cases head <;> simp only [Bool.toNat_false, Bool.toNat_true, Nat.zero_add] <;> omega
+
+/-- The trimmed width gives a strict power-of-two bound, even for
+zero or for words supplied with arbitrary high zero padding. -/
+theorem activeWidth_value_bound (word : Bits) :
+    BinaryNatural.decode word < 2^(activeWidth word).value := by
+  simpa only [activeWidth,Counted.length_value,trim_value] using
+    decode_lt_pow_length (trim word).value
+
+theorem activeWidth_value_le (word : Bits) : (activeWidth word).value ≤ word.length := by
+  simpa only [activeWidth,Counted.length_value] using trim_length_le word
 
 def subtract (left right : Bits) : Counted Bits :=
   let result := borrowSubtract false left right

@@ -122,7 +122,7 @@ def roundAt (arg : PositiveRatio) (w : QProb) (D : Nat) (dp : 0 < D) : Counted S
 
 
 set_option maxHeartbeats 650000 in
-private theorem round_difference (W A B a b r e : ConstructiveReal)
+theorem round_difference (W A B a b r e : ConstructiveReal)
     (wPos : zero ≤ᶜ W) (pay : (W*ᶜr+ᶜr) ≤ᶜ e)
     (aUp : a ≤ᶜ (A+ᶜr)) (aDown : A ≤ᶜ (a+ᶜr))
     (bUp : b ≤ᶜ (B+ᶜr)) (bDown : B ≤ᶜ (b+ᶜr)) :
