@@ -88,6 +88,42 @@ theorem prepareFixed_small (rows : Matrix) (k : Bits) (fits : BinaryNatural.deco
   rfl
 
 set_option maxHeartbeats 850000 in
+private theorem fixedReduction_comparison (rows : Matrix) (kBits : Bits)
+    (many : 2 ≤ BinaryNatural.decode kBits) (kn : BinaryNatural.decode kBits ≤ rows.length) :
+    let k := BinaryNatural.decode kBits
+    let graph := rows.graph
+    let error := fixedTolerance graph (by omega)
+    ∃ payload : Bits, ∃ cut : ReplyWords, ∃ den : Bits, ∃ comparison : SignedRatio,
+      (prepareFixed (cliqueInput.encode (rows,kBits))).value = some (.ask payload cut) ∧
+      queryCodec.decode payload =
+        some ((code graph).grid.cells.map rowOf,[[true,true],[true],den]) ∧
+      BinaryNatural.decode den = error.den ∧
+      MidpointRounded graph k many kn comparison ∧
+      ∀ (answer : ReplyWords) (ap : 0 < BinaryNatural.decode answer.den),
+        (finishFixed cut (replyCodec.encode (answer.pos,answer.neg,answer.den))).value =
+          some [decodeFixedDecision comparison (answer.ratio ap)] := by
+  intro k graph error
+  let fields := (cutFields (BinaryNatural.encode rows.length) (BinaryNatural.encode (anchorCount graph)) kBits).value
+  let j := cutDepth graph (by omega)
+  let c := (roundAt (thresholdArgument graph) (thresholdWeight graph k many) (2^j)
+    (Nat.pow_pos (by decide))).value
+  let payload := queryCodec.encode ((code graph).grid.cells.map rowOf,[[true,true],[true],fields.toleranceDen])
+  refine ⟨payload,(encodeCut c).value,fields.toleranceDen,c,?_,(queryCodec.decode_iff _ _).mpr rfl,?_,
+    roundAt_certified graph k many kn,?_⟩
+  · have within := checkOrder_false kBits (BinaryNatural.encode rows.length)
+      (by simpa only [BinaryNatural.decode_encode] using kn)
+    have long := checkOrder_true kBits [true] (by change 1 < BinaryNatural.decode kBits; omega)
+    simp only [prepareFixed,prepareParsed,Counted.length_value,BinaryNatural.encodeCounted_value,
+      within,long,if_false,Bool.false_eq_true,bne,Bool.not_true]
+    exact prepareQuery_value rows k many kn kBits rfl
+  · exact (cutFields_value graph k many kn kBits rfl).1
+  · intro answer ap
+    let cp : 0 < BinaryNatural.decode (encodeCut c).value.den := (encodeCut_den c) ▸ c.den_pos
+    have result := finishFixed_value (encodeCut c).value answer cp ap
+    rw [encodeCut_value] at result
+    exact result
+
+set_option maxHeartbeats 850000 in
 /-- The nontrivial branch sends precisely the explicit grid, budget
 and tolerance. Every valid serialized reply to that query is answered
 correctly even if its saving is approached only by a sequence of laws. -/
@@ -106,27 +142,33 @@ theorem fixedReduction_correct (rows : Matrix) (kBits : Bits)
         ∃ b : Bool, (finishFixed cut (replyCodec.encode (answer.pos,answer.neg,answer.den))).value = some [b] ∧
           (b = true ↔ HasClique graph k) := by
   intro k graph error
-  let fields := (cutFields (BinaryNatural.encode rows.length) (BinaryNatural.encode (anchorCount graph)) kBits).value
-  let j := cutDepth graph (by omega)
-  let c := (roundAt (thresholdArgument graph) (thresholdWeight graph k many) (2^j)
-    (Nat.pow_pos (by decide))).value
-  let payload := queryCodec.encode ((code graph).grid.cells.map rowOf,[[true,true],[true],fields.toleranceDen])
-  refine ⟨payload,(encodeCut c).value,fields.toleranceDen,?_,(queryCodec.decode_iff _ _).mpr rfl,?_,?_⟩
-  · have within := checkOrder_false kBits (BinaryNatural.encode rows.length)
-      (by simpa only [BinaryNatural.decode_encode] using kn)
-    have long := checkOrder_true kBits [true] (by change 1 < BinaryNatural.decode kBits; omega)
-    simp only [prepareFixed,prepareParsed,Counted.length_value,BinaryNatural.encodeCounted_value,
-      within,long,if_false,Bool.false_eq_true,bne,Bool.not_true]
-    exact prepareQuery_value rows k many kn kBits rfl
-  · exact (cutFields_value graph k many kn kBits rfl).1
-  · intro answer ap valid
-    let cut := (encodeCut c).value
-    let cp : 0 < BinaryNatural.decode cut.den := (encodeCut_den c) ▸ c.den_pos
-    refine ⟨decodeFixedDecision c (answer.ratio ap),?_,?_⟩
-    · have decoded := finishFixed_value (encodeCut c).value answer cp ap
-      rw [encodeCut_value] at decoded
-      exact decoded
-    · exact decodeFixedDecision_correct graph k many kn c (answer.ratio ap)
-        (roundAt_certified graph k many kn) valid
+  obtain ⟨payload,cut,den,comparison,prepared,written,tolerance,rounded,finished⟩ :=
+    fixedReduction_comparison rows kBits many kn
+  refine ⟨payload,cut,den,prepared,written,tolerance,fun answer ap valid => ⟨_,finished answer ap,?_⟩⟩
+  exact decodeFixedDecision_correct graph k many kn comparison (answer.ratio ap) rounded valid
+
+/-- The same encoded query decides CLIQUE given any rational reply
+within the specified additive error of the all-seed supremum. The
+supremum is used only in the proof, and its leastness covers the
+case where no finite seed law attains it. -/
+theorem fixedReduction_correct_allSeeds (rows : Matrix) (kBits : Bits)
+    (many : 2 ≤ BinaryNatural.decode kBits) (kn : BinaryNatural.decode kBits ≤ rows.length) :
+    let k := BinaryNatural.decode kBits
+    let graph := rows.graph
+    let error := fixedTolerance graph (by omega)
+    ∃ payload : Bits, ∃ cut : ReplyWords, ∃ den : Bits,
+      (prepareFixed (cliqueInput.encode (rows,kBits))).value = some (.ask payload cut) ∧
+      queryCodec.decode payload =
+        some ((code graph).grid.cells.map rowOf,[[true,true],[true],den]) ∧
+      BinaryNatural.decode den = error.den ∧
+      ∀ (answer : ReplyWords) (ap : 0 < BinaryNatural.decode answer.den),
+        AllSeedAnswer (code graph) rate error (answer.ratio ap) →
+        ∃ b : Bool, (finishFixed cut (replyCodec.encode (answer.pos,answer.neg,answer.den))).value = some [b] ∧
+          (b = true ↔ HasClique graph k) := by
+  intro k graph error
+  obtain ⟨payload,cut,den,comparison,prepared,written,tolerance,rounded,finished⟩ :=
+    fixedReduction_comparison rows kBits many kn
+  refine ⟨payload,cut,den,prepared,written,tolerance,fun answer ap valid => ⟨_,finished answer ap,?_⟩⟩
+  exact decodeFixedDecision_correct_allSeeds graph k many kn comparison (answer.ratio ap) rounded valid
 
 end Thesis.Probability.Distros.SharedSeedAcceptance.FixedRate
