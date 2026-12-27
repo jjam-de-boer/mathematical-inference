@@ -147,6 +147,8 @@ import Thesis.Probability.ColliderChannel
 import Thesis.Probability.ColliderRealization
 import Thesis.Probability.Construction
 import Thesis.Probability.FiniteProductResponse
+import Thesis.Probability.FiniteConditionalTable
+import Thesis.Probability.FiniteProductPairs
 import Thesis.Probability.FiniteProductAllocation
 import Thesis.Probability.FiniteProductGrouping
 import Thesis.Probability.FiniteProductBalance

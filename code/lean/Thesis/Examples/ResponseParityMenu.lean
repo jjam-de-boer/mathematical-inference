@@ -1,0 +1,132 @@
+import Thesis.CausalTransport.ResponseParityMenuNative
+
+namespace Thesis.Causality.ResponseParityMeasurement.Examples
+
+open Probability FiniteProbRecord
+
+/-!
+Two tests on three arms share one reporter. The first test uses arms 0
+and 1, and the second uses arms 2 and 1. Two different independent
+rate vectors replay the same full native observational law.
+-/
+
+private def triple (first middle last : Bool) : Word 3 :=
+  fun i => if i = 0 then first else if i = 1 then middle else last
+
+private def outside (menu : Fin 2) : Fin 3 := if menu = 0 then 0 else 2
+
+private def tested (menu : Fin 2) : Word 3 :=
+  fun i => decide (i = outside menu ∨ i = 1)
+
+private def reportLaw (menu : Fin 2) : FiniteProbRecord (Route 3) :=
+  ⟨[(none, 2), (some (outside menu), 15), (some 1, 15)], 32, by decide, rfl⟩
+
+private def referenceMenu : MenuLaw 3 2 where
+  selector := ⟨[(0, 1), (1, 1)], 2, by decide, rfl⟩
+  settings := fairSigns 3
+  active := tested
+  demand := fun _ _ => false
+  reports := reportLaw
+
+private def weights (spread : Bool) (i : Fin 3) : Nat :=
+  if spread then (if i = 1 then 4 else 1) else 2
+
+private def factors (spread : Bool) (i : Fin 3) : FiniteProbRecord Bool :=
+  ⟨[(false, weights spread i), (true, 8 - weights spread i)], 8, by decide,
+    by
+      have bounded : weights spread i ≤ 8 := by
+        cases spread <;> by_cases middle : i = 1 <;> simp [weights, middle]
+      change weights spread i + (8 - weights spread i + 0) = 8
+      omega⟩
+
+private def pairedRows (spread : Bool) (menu : Fin 2) : List ((Bool × Bool × Route 3) × Nat) :=
+  [((false, false, none), 2),
+    ((true, false, some (outside menu)), if spread then 14 else 6),
+    ((false, true, some 1), if spread then 2 else 6),
+    ((true, true, some (outside menu)), if spread then 1 else 9),
+    ((true, true, some 1), if spread then 13 else 9)]
+
+private def atoms (spread : Bool) (menu : Fin 2) : List ((Word 3 × Route 3) × Nat) :=
+  (pairedRows spread menu).flatMap fun row =>
+    let coord := fun last =>
+      if menu = 0 then triple row.1.1 row.1.2.1 last else triple last row.1.2.1 row.1.1
+    let pass := weights spread 0
+    [((coord false, row.1.2.2), row.2 * pass), ((coord true, row.1.2.2), row.2 * (8 - pass))]
+
+private def routing (spread : Bool) (menu : Fin 2) : FiniteProbRecord (Word 3 × Route 3) :=
+  ⟨atoms spread menu, 256, by decide, by
+    cases spread <;> simp [atoms, pairedRows, totalMass, weights]⟩
+
+private theorem agrees_of_singletons (witness : FiniteWitness X) [DecidableEq X]
+    (left right : FiniteProbRecord X)
+    (pointwise : ∀ i, (left.probVal (singletonEvent (witness.decode i))).Equiv
+      (right.probVal (singletonEvent (witness.decode i)))) (event : Event X) :
+    (left.probVal event).Equiv (right.probVal event) := by
+  let values := deduplicate witness.enumeration
+  apply left.probVal_extensional_of_singletons right values (deduplicate_nodup _)
+    (fun value => (mem_deduplicate _ _).mpr (witness.enumeration_complete value)) _ event
+  intro value
+  simpa only [witness.decode_encode] using pointwise (witness.encode value)
+
+private def honestTest (menu : Fin 2) (atom : (Word 3 × Route 3) × Nat) : Bool :=
+  match atom.1.2 with
+  | none => (List.finRange 3).all (fun i => !(tested menu i) || !(atom.1.1 i))
+  | some i => tested menu i && atom.1.1 i
+
+private theorem honesty_checked (spread : Bool) (menu : Fin 2) :
+    ((atoms spread menu).all (honestTest menu)) = true := by
+  have checked : ∀ (mode : Bool) (which : Fin 2), ((atoms mode which).all (honestTest which)) = true := by
+    decide +kernel
+  exact checked spread menu
+
+private def allocation (spread : Bool) : MenuAllocation referenceMenu where
+  factors := factors spread
+  routing := routing spread
+  parityMarginal := by
+    letI : DecidableEq (Word 3) := (wordWitness 3).decidableEq
+    intro menu event
+    apply agrees_of_singletons (wordWitness 3) _ _ _ event
+    have exactCells : ∀ (mode : Bool) (which : Fin 2) (i : Fin (wordWitness 3).card),
+        ((FiniteProduct.record 3 (fun _ => Bool) (factors mode)).probVal
+          (singletonEvent ((wordWitness 3).decode i))).Equiv
+          (((routing mode which).map Prod.fst).probVal (singletonEvent ((wordWitness 3).decode i))) := by
+      decide +kernel
+    exact exactCells spread menu
+  reportMarginal := by
+    letI : DecidableEq (Route 3) := (routeWitness 3).decidableEq
+    intro menu event
+    apply agrees_of_singletons (routeWitness 3) _ _ _ event
+    have exactCells : ∀ (mode : Bool) (which : Fin 2) (i : Fin (routeWitness 3).card),
+        (((routing mode which).map Prod.snd).probVal (singletonEvent ((routeWitness 3).decode i))).Equiv
+          ((reportLaw which).probVal (singletonEvent ((routeWitness 3).decode i))) := by
+      decide +kernel
+    exact exactCells spread menu
+  honest := by
+    intro menu atom member _
+    have admitted := List.all_eq_true.mp (honesty_checked spread menu) atom member
+    change atom.1.2.HonestOn (tested menu) (fun _ => false) atom.1.1
+    cases named : atom.1.2 with
+    | none =>
+      intro i measured
+      have valid : (List.finRange 3).all (fun j => !(tested menu j) || !(atom.1.1 j)) = true := by
+        simpa only [honestTest, named] using admitted
+      have row := List.all_eq_true.mp valid i (List.mem_finRange i)
+      rw [measured] at row
+      cases parity : atom.1.1 i <;> simp_all
+    | some i =>
+      exact Bool.and_eq_true_iff.mp (by simpa only [honestTest, named] using admitted)
+
+/-- The two native witnesses use different independent response factors
+and agree on every observed event, including events that mention an
+arm the selected test does not measure. -/
+theorem native_same_observation (event : Event (MenuNative.signature (0 : Fin 2) 3).Assignment) :
+    ((MenuNative.model 0 (allocation false)).observationalValue event).Equiv
+      ((MenuNative.model 0 (allocation true)).observationalValue event) :=
+  QProb.equiv_trans (MenuNative.model_fits 0 (allocation false) event)
+    (QProb.equiv_symm (MenuNative.model_fits 0 (allocation true) event))
+
+theorem first_rates :
+    ((factors false 0).probVal (singletonEvent false)).Equiv ⟨1, 4, by decide⟩ ∧
+    ((factors true 0).probVal (singletonEvent false)).Equiv ⟨1, 8, by decide⟩ := by decide +kernel
+
+end Thesis.Causality.ResponseParityMeasurement.Examples

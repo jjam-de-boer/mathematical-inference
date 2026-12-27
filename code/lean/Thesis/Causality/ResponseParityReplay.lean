@@ -41,7 +41,7 @@ def Route.Honest (route : Route count) (demand parity : Word count) : Prop :=
 def flipWord (mask signs : Word count) : Word count :=
   fun i => Bool.xor (signs i) (mask i)
 
-private def fairBit : FiniteProbRecord Bool where
+def fairBit : FiniteProbRecord Bool where
   atoms := [(false, 1), (true, 1)]
   den := 2
   den_pos := by decide
@@ -188,30 +188,29 @@ private theorem view_after_flip {routing : FiniteProbRecord (Word count × Route
     apply restored
     simpa only [Route.Honest, claimed, if_true] using honest
 
-/-- Replay the full observed law, even when choosing among the allowed
-failure labels depends on the entire hidden parity pattern. -/
-theorem allocatedPanel_replay (routing : FiniteProbRecord (Word count × Route count))
-    (demand : Word count)
-    (honest : ∀ atom ∈ routing.atoms, 0 < atom.2 → atom.1.2.Honest demand atom.1.1)
-    (setting : Word count) (event : Event (Observation count)) :
-    ((allocatedPanel routing).prior.probVal (fun unit => event ((allocatedPanel routing).observe setting unit))).Equiv
-      ((referenceRow (routing.map Prod.snd) demand setting).probVal event) := by
+/-- Execute a finite routing allocation and remove its independent
+sign flip at each positive-mass atom. -/
+private theorem replay_by_signs (routing : FiniteProbRecord (Word count × Route count))
+    (setting : Word count)
+    (observe : (Word count × Route count) × Word count → Observation count)
+    (target : Route count × Word count → Observation count)
+    (same : ∀ atom ∈ routing.atoms, 0 < atom.2 → ∀ signs,
+      observe (atom.1, signs) = target (atom.1.2, flipWord (fun i => setting i && atom.1.1 i) signs))
+    (event : Event (Observation count)) :
+    ((routing.product (fairSigns count)).probVal (fun unit => event (observe unit))).Equiv
+      ((((routing.map Prod.snd).product (fairSigns count)).map target).probVal event) := by
   let signs := fairSigns count
-  let target := referenceView demand setting
   have sameMass (atom : (Word count × Route count) × Nat) (listed : atom ∈ routing.atoms) :
-      atom.2 * eventMass signs.atoms (fun sign => event ((allocatedPanel routing).observe setting (atom.1, sign))) =
+      atom.2 * eventMass signs.atoms (fun sign => event (observe (atom.1, sign))) =
         atom.2 * eventMass signs.atoms (fun reply => event (target (atom.1.2, reply))) := by
     by_cases zero : atom.2 = 0
     · simp [zero]
-    have lawful := honest atom listed (Nat.pos_of_ne_zero zero)
+    have lawful := same atom listed (Nat.pos_of_ne_zero zero)
     have flip := fairSigns_flip (fun i => setting i && atom.1.1 i)
       (fun reply => event (target (atom.1.2, reply)))
-    have view (sign : Word count) : (allocatedPanel routing).observe setting (atom.1, sign) =
-        target (atom.1.2, flipWord (fun i => setting i && atom.1.1 i) sign) :=
-      view_after_flip demand setting atom.1.1 sign atom.1.2 lawful
     apply congrArg (atom.2 * ·)
     apply Nat.eq_of_mul_eq_mul_right signs.den_pos
-    exact (QProb.equiv_trans (signs.probVal_congr _ _ (fun sign => congrArg event (view sign))) flip)
+    exact (QProb.equiv_trans (signs.probVal_congr _ _ (fun sign => congrArg event (lawful sign))) flip)
   refine QProb.equiv_trans ?_ (QProb.equiv_symm
     (((routing.map Prod.snd).product signs).map_probVal target event))
   change QProb.Equiv ((routing.product signs).probVal _)
@@ -221,5 +220,78 @@ theorem allocatedPanel_replay (routing : FiniteProbRecord (Word count × Route c
   apply congrArg (· * (routing.den * signs.den))
   apply congrArg List.sum
   exact List.map_congr_left sameMass
+
+/-- Replay the full observed law, even when choosing among the allowed
+failure labels depends on the entire hidden parity pattern. -/
+theorem allocatedPanel_replay (routing : FiniteProbRecord (Word count × Route count))
+    (demand : Word count)
+    (honest : ∀ atom ∈ routing.atoms, 0 < atom.2 → atom.1.2.Honest demand atom.1.1)
+    (setting : Word count) (event : Event (Observation count)) :
+    ((allocatedPanel routing).prior.probVal (fun unit => event ((allocatedPanel routing).observe setting unit))).Equiv
+      ((referenceRow (routing.map Prod.snd) demand setting).probVal event) :=
+  replay_by_signs routing setting ((allocatedPanel routing).observe setting) (referenceView demand setting)
+    (fun atom listed positive signs =>
+      view_after_flip demand setting atom.1.1 signs atom.1.2 (honest atom listed positive)) event
+
+/-- An arithmetic test can mention just some response coordinates. An
+all-pass report fills every unmeasured sign field with false, so it
+does not reveal a response pattern on those coordinates. -/
+def describeOn (active : Word count) (route : Route count) (signs : Word count) : Report count :=
+  match route with
+  | none => .all (fun i => active i && signs i)
+  | some i => .failure i (signs i)
+
+def Route.HonestOn (route : Route count) (active demand parity : Word count) : Prop :=
+  match route with
+  | none => ∀ i, active i = true → parity i = demand i
+  | some i => active i = true ∧ parity i = !demand i
+
+def referenceViewOn (active demand setting : Word count) (unit : Route count × Word count) : Observation count :=
+  (unit.2, describeOn active unit.1 (flipWord (fun i => setting i && claimed demand unit.1 i) unit.2))
+
+def referenceRowOn (reports : FiniteProbRecord (Route count)) (active demand setting : Word count) :
+    FiniteProbRecord (Observation count) :=
+  (reports.product (fairSigns count)).map (referenceViewOn active demand setting)
+
+def routedView (active setting : Word count) (unit : (Word count × Route count) × Word count) : Observation count :=
+  (flipWord (fun i => setting i && unit.1.1 i) unit.2, describeOn active unit.1.2 unit.2)
+
+/-- The reference row retains all the observed replies, including those
+at unmeasured coordinates. Only the public certificate omits their signs. -/
+theorem routedView_replay (routing : FiniteProbRecord (Word count × Route count))
+    (active demand setting : Word count)
+    (honest : ∀ atom ∈ routing.atoms, 0 < atom.2 → atom.1.2.HonestOn active demand atom.1.1)
+    (event : Event (Observation count)) :
+    ((routing.product (fairSigns count)).probVal (fun unit => event (routedView active setting unit))).Equiv
+      ((referenceRowOn (routing.map Prod.snd) active demand setting).probVal event) := by
+  apply replay_by_signs routing setting _ _ _ event
+  intro atom listed positive signs
+  let route := atom.1.2
+  let parity := atom.1.1
+  have lawful : route.HonestOn active demand parity := honest atom listed positive
+  have restored (i : Fin count) (agrees : parity i = claimed demand route i) :
+      flipWord (fun j => setting j && claimed demand route j)
+        (flipWord (fun j => setting j && parity j) signs) i = signs i := by
+    simp only [flipWord, ← agrees, xor_cancel]
+  apply Prod.ext
+  · rfl
+  change describeOn active route signs = describeOn active route
+    (flipWord (fun j => setting j && claimed demand route j)
+      (flipWord (fun j => setting j && parity j) signs))
+  cases routeEq : route with
+  | none =>
+    rw [routeEq] at lawful restored
+    apply congrArg Report.all
+    funext i
+    cases checked : active i
+    · simp only [Bool.false_and]
+    · have eq := restored i (lawful i checked)
+      simp only [Bool.true_and, eq]
+  | some i =>
+    rw [routeEq] at lawful restored
+    apply congrArg (Report.failure i)
+    apply Eq.symm
+    apply restored
+    simpa only [claimed, if_true] using lawful.2
 
 end Thesis.Causality.ResponseParityMeasurement
