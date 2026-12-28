@@ -803,7 +803,9 @@ consolidate overlaps, and request approval before changing this section.
   For a shared menu, honest finite allocations with one independent
   parity marginal construct native witnesses that replay the full
   observed law. Each test can select its own response coordinates.
-  The converse for shared menus and the arithmetic reduction remain open.
+  With supported menu entries and both input levels at each tested
+  arm, every native fit satisfies all menu product constraints with
+  one family of response rates. The arithmetic reduction remains open.
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
   of that projection fits it (`Thesis.Examples.FourCycleRationalFit`).
