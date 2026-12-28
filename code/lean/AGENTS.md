@@ -110,11 +110,15 @@ The main implemented results are:
   uses shrinking rejection budgets and has vanishing saving. A second
   one-query CLIQUE reduction fixes the rejection budget at `1/3`, admits
   acceptance at least `2/3`, and requires an exactly uniform accepted law
-  on an explicit binary codebook. An all-seed bound and a rational clique
-  witness separate consecutive clique sizes at inverse-polynomial additive
-  error in nats. The encoded reduction has polynomial bit-time bounds for
-  parsing, query construction, certified logarithm rounding, and decision
-  serialization, including the full serialized reply. See
+  on an explicit binary codebook. A rational clique witness and an
+  all-seed bound separate consecutive clique sizes at inverse-polynomial
+  additive error in nats. The encoded decision is correct for every
+  rational reply within tolerance of the supremum over all finite
+  rational seed laws, including an unattained supremum. Binary range
+  reduction and exact rational series give certified logarithm rounding.
+  The reduction has polynomial bit-time bounds for parsing, query
+  construction, rounding, and decision serialization, including the full
+  serialized reply. See
   `Thesis.Probability.Distros.SharedSeedFixedRateReduction` and
   `Thesis.Probability.Distros.SharedSeedFixedRateReductionCost`.
   Fixed additive error remains open.
