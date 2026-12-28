@@ -1,5 +1,5 @@
 import Thesis.CausalTransport.ResponseParityMenuConverse
-import Thesis.Causality.ResponseParityCommonScale
+import Thesis.Causality.ResponseParityMaskedRouting
 
 namespace Thesis.Causality.ResponseParityMeasurement.Examples
 
@@ -226,5 +226,55 @@ theorem mixed_common_scale (profileEvent : Event (Word 3)) (reportEvent : Event 
   refine ⟨by decide +kernel, ?_, ?_⟩
   · exact ThreeArmProduct.allocateReport_parity rebasedFactors _ mixedReports mixedCuts profileEvent
   · exact ThreeArmProduct.allocateReport_report rebasedFactors _ mixedReports mixedCuts reportEvent
+
+private def shiftedArms : TestedArms 3 4 where
+  index := Fin.succ
+  injective := Fin.succ_inj.mp
+
+private def widerFactors : Fin 4 → FiniteProbRecord Bool :=
+  Fin.cases ⟨[(false, 1), (true, 2)], 3, by decide, rfl⟩ rebasedFactors
+
+private def widerDemand : Word 4 := Fin.cases false (triple true false true)
+
+private def widerMenu : MenuLaw 4 1 where
+  selector := ⟨[(0, 1)], 1, by decide, rfl⟩
+  settings := ⟨[((fun _ => false), 1), ((fun _ => true), 1)], 2, by decide, rfl⟩
+  active := fun _ => shiftedArms.active
+  demand := fun _ => widerDemand
+  reports := fun _ => mixedReports.map shiftedArms.reportRoute
+
+private theorem widerCuts :
+    ThreeFailureCuts
+      (ThreeArmProduct.commonFailureCells (fun i => widerFactors (shiftedArms.index i))
+        (shiftedArms.read widerDemand) mixedReports)
+      (ThreeArmProduct.commonFailureLabels (fun i => widerFactors (shiftedArms.index i)) mixedReports) := by
+  have factors : (fun i => widerFactors (shiftedArms.index i)) = rebasedFactors := by
+    funext i
+    exact Fin.cases_succ i
+  have demand : shiftedArms.read widerDemand = triple true false true := by
+    funext i
+    change Fin.cases (motive := fun _ => Bool) false (triple true false true) i.succ = triple true false true i
+    exact Fin.cases_succ i
+  rw [factors, demand]
+  exact mixedCuts
+
+private def widerAllocation : MenuAllocation widerMenu :=
+  MenuAllocation.ofLocalRows widerFactors
+    (fun _ => LocalMenuRouting.ofThreeArmCuts widerFactors shiftedArms widerDemand mixedReports widerCuts)
+
+/-- The three-arm row begins at panel arm 1, so a report naming local
+arm 0 must name panel arm 1. Panel arm 0 stays independently distributed
+with its original biased factor. The lifted allocation gives a native
+fit on every event of the wider observational law. -/
+theorem masked_row_native_fit (event : Event (MenuNative.signature (0 : Fin 1) 4).Assignment) :
+    ((MenuNative.model 0 widerAllocation).observationalValue event).Equiv
+      ((MenuNative.reference 0 widerMenu).probVal event) :=
+  MenuNative.model_fits 0 widerAllocation event
+
+theorem masked_row_untested_rate :
+    (((widerAllocation.routing 0).map Prod.fst).probVal (fun word => word 0)).Equiv
+      (⟨2, 3, by decide⟩ : QProb) := by
+  refine QProb.equiv_trans (QProb.equiv_symm (widerAllocation.parityMarginal 0 (fun word => word 0))) ?_
+  exact FiniteProduct.record_coordinate_probVal 4 Bool widerFactors 0 id
 
 end Thesis.Causality.ResponseParityMeasurement.Examples
