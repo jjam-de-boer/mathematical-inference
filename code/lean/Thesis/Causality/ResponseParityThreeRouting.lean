@@ -205,6 +205,49 @@ theorem honest (allocation : ThreeFailureAllocation cells labels) (demand : Word
 
 end ThreeFailureAllocation
 
+namespace ThreeFailureMasses
+
+/-- Move every failure cell to a common multiple of its count scale. -/
+def scale (cells : ThreeFailureMasses) (factor : Nat) : ThreeFailureMasses where
+  onlyFirst := factor * cells.onlyFirst
+  onlySecond := factor * cells.onlySecond
+  onlyThird := factor * cells.onlyThird
+  firstSecond := factor * cells.firstSecond
+  firstThird := factor * cells.firstThird
+  secondThird := factor * cells.secondThird
+  allThree := factor * cells.allThree
+
+theorem scale_total (cells : ThreeFailureMasses) (factor : Nat) :
+    (cells.scale factor).total = factor * cells.total := by
+  simp only [scale, total, Nat.mul_add]
+
+end ThreeFailureMasses
+
+namespace ThreeFailureAllocation
+
+/-- Scaling the seven failure cells and the all-pass cell together
+preserves the full parity law. Counts are multiplied without expanding
+them into individual tickets. -/
+theorem parityRecord_scale (cells : ThreeFailureMasses) (demand : Word 3) (allPass factor : Nat)
+    (positive : 0 < allPass + cells.total)
+    (scaledPositive : 0 < factor * allPass + (cells.scale factor).total)
+    (event : Event (Word 3)) :
+    ((parityRecord (cells.scale factor) demand (factor * allPass) scaledPositive).probVal event).Equiv
+      ((parityRecord cells demand allPass positive).probVal event) := by
+  have weight (mask : Fin 8) :
+      profileWeight (cells.scale factor) (factor * allPass) mask =
+        factor * profileWeight cells allPass mask := by
+    rcases code_cases mask with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  have atomsScaled :
+      parityAtoms (cells.scale factor) demand (factor * allPass) =
+        (parityAtoms cells demand allPass).map (fun atom => (id atom.1, factor * atom.2)) := by
+    simp only [parityAtoms, List.map_map, Function.comp_def, weight, id]
+  simp only [QProb.Equiv, probVal, parityRecord, atomsScaled, ThreeFailureMasses.scale_total, ← Nat.mul_add]
+  rw [eventMass_map_weight (parityAtoms cells demand allPass) id factor event]
+  ac_rfl
+
+end ThreeFailureAllocation
+
 /-!
 ## Count the cells of a product parity law
 

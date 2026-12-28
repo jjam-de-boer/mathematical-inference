@@ -1,5 +1,5 @@
 import Thesis.CausalTransport.ResponseParityMenuConverse
-import Thesis.Causality.ResponseParityThreeRouting
+import Thesis.Causality.ResponseParityCommonScale
 
 namespace Thesis.Causality.ResponseParityMeasurement.Examples
 
@@ -194,5 +194,37 @@ theorem mixed_product_counts :
       cells.onlyFirst = 3 ∧ cells.onlySecond = 1 ∧ cells.firstSecond = 1 ∧
       cells.onlyThird = 0 ∧ cells.firstThird = 0 ∧ cells.secondThird = 0 ∧ cells.allThree = 0 := by
   decide +kernel
+
+private def rebasedFactors (i : Fin 3) : FiniteProbRecord Bool :=
+  if i.val = 0 then ⟨[(false, 3), (true, 3)], 6, by decide, rfl⟩ else mixedFactors i
+
+private def mixedReports : FiniteProbRecord (Route 3) :=
+  ⟨[(none, 6), (some 0, 3), (some 1, 2), (some 0, 5), (some 2, 0)], 16, by decide, rfl⟩
+
+private theorem mixedCuts :
+    ThreeFailureCuts
+      (ThreeArmProduct.commonFailureCells rebasedFactors (triple true false true) mixedReports)
+      (ThreeArmProduct.commonFailureLabels rebasedFactors mixedReports) where
+  onlyFirst := by decide +kernel
+  onlySecond := by decide +kernel
+  onlyThird := by decide +kernel
+  firstSecond := by decide +kernel
+  firstThird := by decide +kernel
+  secondThird := by decide +kernel
+  total := by decide +kernel
+
+/-- The factor product uses denominator 24 and the advertised law uses
+16. The repeated first failure label is aggregated and the third label
+has zero mass. Both marginals retain their original probabilities. -/
+theorem mixed_common_scale (profileEvent : Event (Word 3)) (reportEvent : Event (Route 3)) :
+    let demand := triple true false true
+    let routed := ThreeArmProduct.allocateReport rebasedFactors demand mixedReports mixedCuts
+    routed.den = 384 ∧
+      (((routed.map Prod.fst).probVal profileEvent).Equiv
+        ((FiniteProduct.record 3 (fun _ => Bool) rebasedFactors).probVal profileEvent)) ∧
+      (((routed.map Prod.snd).probVal reportEvent).Equiv (mixedReports.probVal reportEvent)) := by
+  refine ⟨by decide +kernel, ?_, ?_⟩
+  · exact ThreeArmProduct.allocateReport_parity rebasedFactors _ mixedReports mixedCuts profileEvent
+  · exact ThreeArmProduct.allocateReport_report rebasedFactors _ mixedReports mixedCuts reportEvent
 
 end Thesis.Causality.ResponseParityMeasurement.Examples
