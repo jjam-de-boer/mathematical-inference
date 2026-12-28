@@ -244,27 +244,44 @@ structure LocalMenuRouting {count : Nat} (factors : Fin count → FiniteProbReco
   honest : ∀ atom, atom ∈ routing.atoms → 0 < atom.2 →
     atom.1.2.HonestOn (fun _ => true) (arms.read demand) atom.1.1
 
+/-- Package a local joint law with its two marginal proofs and the
+honesty proof. Both the advertised labels and the witness labels are
+transported by the same arm embedding. -/
+def LocalMenuRouting.ofRoutedLaw {arity count : Nat} (factors : Fin count → FiniteProbRecord Bool)
+    (arms : TestedArms arity count) (demand : Word count) (reports : FiniteProbRecord (Route arity))
+    (routing : FiniteProbRecord (Word arity × Route arity))
+    (parity : ∀ event, ((routing.map Prod.fst).probVal event).Equiv
+      ((FiniteProduct.record arity (fun _ => Bool) (fun i => factors (arms.index i))).probVal event))
+    (report : ∀ event, ((routing.map Prod.snd).probVal event).Equiv (reports.probVal event))
+    (honest : ∀ atom, atom ∈ routing.atoms → 0 < atom.2 →
+      atom.1.2.HonestOn (fun _ => true) (arms.read demand) atom.1.1) :
+    LocalMenuRouting factors arms.active demand (reports.map arms.reportRoute) where
+  arity := arity
+  arms := arms
+  mask_eq := rfl
+  routing := routing
+  parity := parity
+  report := by
+    intro event
+    rw [← map_comp]
+    refine QProb.equiv_trans ((routing.map Prod.snd).map_probVal arms.reportRoute event) ?_
+    refine QProb.equiv_trans (report _) ?_
+    exact QProb.equiv_symm (reports.map_probVal arms.reportRoute event)
+  honest := honest
+
 /-- Use a common-scale three-arm routing as a local row with an
-arbitrary embedding into the panel. The advertised report is specified
-locally, then relabelled to the same panel arms as the witness. -/
+arbitrary embedding into the panel. -/
 def LocalMenuRouting.ofThreeArmCuts {count : Nat} (factors : Fin count → FiniteProbRecord Bool)
     (arms : TestedArms 3 count) (demand : Word count) (reports : FiniteProbRecord (Route 3))
     (cuts : ThreeFailureCuts
       (ThreeArmProduct.commonFailureCells (fun i => factors (arms.index i)) (arms.read demand) reports)
       (ThreeArmProduct.commonFailureLabels (fun i => factors (arms.index i)) reports)) :
-    LocalMenuRouting factors arms.active demand (reports.map arms.reportRoute) where
-  arity := 3
-  arms := arms
-  mask_eq := rfl
-  routing := ThreeArmProduct.allocateReport (fun i => factors (arms.index i)) (arms.read demand) reports cuts
-  parity := ThreeArmProduct.allocateReport_parity _ _ reports cuts
-  report := by
-    intro event
-    rw [← map_comp]
-    refine QProb.equiv_trans ((_ : FiniteProbRecord (Route 3)).map_probVal arms.reportRoute event) ?_
-    refine QProb.equiv_trans (ThreeArmProduct.allocateReport_report _ _ reports cuts _) ?_
-    exact QProb.equiv_symm (reports.map_probVal arms.reportRoute event)
-  honest := fun atom listed _ => ThreeArmProduct.allocateReport_honest _ _ reports cuts atom listed
+    LocalMenuRouting factors arms.active demand (reports.map arms.reportRoute) :=
+  LocalMenuRouting.ofRoutedLaw factors arms demand reports
+    (ThreeArmProduct.allocateReport (fun i => factors (arms.index i)) (arms.read demand) reports cuts)
+    (ThreeArmProduct.allocateReport_parity _ _ reports cuts)
+    (ThreeArmProduct.allocateReport_report _ _ reports cuts)
+    (fun atom listed _ => ThreeArmProduct.allocateReport_honest _ _ reports cuts atom listed)
 
 /-- Independently lift each local row against the same panel factors.
 The row arities and tested subsets can vary across the menu. -/

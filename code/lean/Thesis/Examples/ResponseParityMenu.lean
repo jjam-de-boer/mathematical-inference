@@ -1,5 +1,6 @@
 import Thesis.CausalTransport.ResponseParityMenuConverse
 import Thesis.Causality.ResponseParityMaskedRouting
+import Thesis.Causality.ResponseParityPairQuotas
 
 namespace Thesis.Causality.ResponseParityMeasurement.Examples
 
@@ -276,5 +277,87 @@ theorem masked_row_untested_rate :
       (⟨2, 3, by decide⟩ : QProb) := by
   refine QProb.equiv_trans (QProb.equiv_symm (widerAllocation.parityMarginal 0 (fun word => word 0))) ?_
   exact FiniteProduct.record_coordinate_probVal 4 Bool widerFactors 0 id
+
+private def thirdFactors (_ : Fin 3) : FiniteProbRecord Bool :=
+  ⟨[(false, 2), (true, 1)], 3, by decide, rfl⟩
+
+private def halfPaddedFactors (i : Fin 3) : FiniteProbRecord Bool :=
+  if i.val = 2 then ⟨[(true, 1)], 1, by decide, rfl⟩ else ⟨[(false, 1), (true, 1)], 2, by decide, rfl⟩
+
+private def thirdPass : QualitativeTies.BoundedRate := ⟨⟨1, 27, by decide⟩, by decide⟩
+private def pairPass : QualitativeTies.BoundedRate := ⟨⟨1, 4, by decide⟩, by decide⟩
+
+/-- At the endpoints of both sufficient rate ranges, the computed
+products match their report laws and the fixed quotas are feasible. -/
+theorem equal_quota_boundaries :
+    let demand : Word 3 := fun _ => true
+    let reportThree := EqualQuotas.report true thirdPass
+    let reportTwo := EqualQuotas.report false pairPass
+    ThreeFailureCuts (ThreeArmProduct.commonFailureCells thirdFactors demand reportThree)
+        (ThreeArmProduct.commonFailureLabels thirdFactors reportThree) ∧
+      ThreeFailureCuts (ThreeArmProduct.commonFailureCells halfPaddedFactors demand reportTwo)
+        (ThreeArmProduct.commonFailureLabels halfPaddedFactors reportTwo) := by
+  refine ⟨EqualQuotas.three_cuts thirdFactors _ thirdPass (by decide +kernel) ?_,
+    EqualQuotas.padded_pair_cuts halfPaddedFactors _ pairPass (by decide +kernel)
+      (by decide +kernel) (by decide +kernel) (by decide +kernel)⟩
+  have bounded : ∀ i : Fin 3,
+      (EqualQuotas.passRate thirdFactors (fun _ => true) i).LE (EqualQuotas.passLimit true) := by
+    decide +kernel
+  exact bounded
+
+private def tripleArms : TestedArms 3 4 where
+  index := Fin.castSucc
+  injective := fun equal => Fin.ext (congrArg (fun i : Fin 4 => i.val) equal)
+
+private def pairIndices (i : Fin 2) : Fin 4 := if i.val = 0 then 3 else 2
+
+private def twoArms : TestedArms 2 4 where
+  index := pairIndices
+  injective := by
+    have complete : ∀ i j : Fin 2, pairIndices i = pairIndices j → i = j := by decide
+    intro i j
+    exact complete i j
+
+private def quotaFactors (i : Fin 4) : FiniteProbRecord Bool :=
+  if i.val = 3 then ⟨[(false, 15), (true, 1)], 16, by decide, rfl⟩
+  else ⟨[(false, 3), (true, 1)], 4, by decide, rfl⟩
+
+private def fixedPass : QualitativeTies.BoundedRate := ⟨⟨1, 64, by decide⟩, by decide⟩
+
+private def overlapQuotaMenu : MenuLaw 4 2 where
+  selector := ⟨[(0, 1), (1, 1)], 2, by decide, rfl⟩
+  settings := ⟨[((fun _ => false), 1), ((fun _ => true), 1)], 2, by decide, rfl⟩
+  active := fun menu => if menu.val = 0 then tripleArms.active else twoArms.active
+  demand := fun _ _ => true
+  reports := fun menu =>
+    if menu.val = 0 then (EqualQuotas.report true fixedPass).map tripleArms.reportRoute
+    else (EqualQuotas.pairReport fixedPass).map twoArms.reportRoute
+
+private def overlapQuotaAllocation : MenuAllocation overlapQuotaMenu :=
+  MenuAllocation.ofLocalRows quotaFactors (by
+    intro menu
+    by_cases first : menu.val = 0
+    · simp only [overlapQuotaMenu, if_pos first]
+      apply LocalMenuRouting.ofThreeArmCuts quotaFactors tripleArms (fun _ => true)
+        (EqualQuotas.report true fixedPass)
+      refine EqualQuotas.three_cuts _ _ fixedPass (by decide +kernel) ?_
+      have bounded : ∀ i : Fin 3,
+          (EqualQuotas.passRate (fun j => quotaFactors (tripleArms.index j)) (fun _ => true) i).LE
+            (EqualQuotas.passLimit true) := by decide +kernel
+      exact bounded
+    · simp only [overlapQuotaMenu, if_neg first]
+      apply LocalMenuRouting.ofPairQuotas quotaFactors twoArms (fun _ => true) fixedPass (by decide +kernel)
+      have bounded : ∀ i : Fin 2,
+          ((quotaFactors (twoArms.index i)).probVal (singletonEvent true)).LE
+            (EqualQuotas.passLimit false) := by decide +kernel
+      exact bounded)
+
+/-- A three-arm and a true two-arm row share a physical arm at
+different local indices. Both attain the fixed all-pass probability
+and their prescribed failure frequencies in one native panel. -/
+theorem overlapping_equal_quota_fit (event : Event (MenuNative.signature (0 : Fin 2) 4).Assignment) :
+    ((MenuNative.model 0 overlapQuotaAllocation).observationalValue event).Equiv
+      ((MenuNative.reference 0 overlapQuotaMenu).probVal event) :=
+  MenuNative.model_fits 0 overlapQuotaAllocation event
 
 end Thesis.Causality.ResponseParityMeasurement.Examples

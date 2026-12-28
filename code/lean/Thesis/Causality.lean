@@ -28,8 +28,10 @@ import Thesis.Causality.ResponseParityReplay
 import Thesis.Causality.ResponseParityRouting
 import Thesis.Causality.ResponseParityThreeRouting
 import Thesis.Causality.ResponseParityCommonScale
+import Thesis.Causality.ResponseParityEqualQuotas
 import Thesis.Causality.ResponseParityMenu
 import Thesis.Causality.ResponseParityMaskedRouting
+import Thesis.Causality.ResponseParityPairQuotas
 import Thesis.Causality.CausalUrnExperimentalLaw
 import Thesis.Causality.QualitativeExperimentFactorization
 import Thesis.Causality.QualitativeExperimentRoundTrip

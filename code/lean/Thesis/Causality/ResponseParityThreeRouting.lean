@@ -217,6 +217,19 @@ def scale (cells : ThreeFailureMasses) (factor : Nat) : ThreeFailureMasses where
   secondThird := factor * cells.secondThird
   allThree := factor * cells.allThree
 
+/-- All failing cells in which the named coordinate still passes. -/
+def failuresWhilePassing (cells : ThreeFailureMasses) (arm : Fin 3) : Nat :=
+  match arm.val with
+  | 0 => cells.onlySecond + cells.onlyThird + cells.secondThird
+  | 1 => cells.onlyFirst + cells.onlyThird + cells.firstThird
+  | _ => cells.onlyFirst + cells.onlySecond + cells.firstSecond
+
+theorem failuresWhilePassing_scale (cells : ThreeFailureMasses) (factor : Nat) (arm : Fin 3) :
+    (cells.scale factor).failuresWhilePassing arm = factor * cells.failuresWhilePassing arm := by
+  have armCases : ∀ i : Fin 3, i = 0 ∨ i = 1 ∨ i = 2 := by decide
+  rcases armCases arm with rfl | rfl | rfl <;>
+    simp only [scale, failuresWhilePassing, Nat.mul_add]
+
 theorem scale_total (cells : ThreeFailureMasses) (factor : Nat) :
     (cells.scale factor).total = factor * cells.total := by
   simp only [scale, total, Nat.mul_add]
@@ -357,6 +370,32 @@ private theorem wordPartition (event : Event (Word 3)) :
           simp [fibreEvent, included]
         · simp [fibreEvent, equal]
       rw [empty, eventMass_false, if_neg included, Nat.zero_add]
+
+/-- The all-pass cell and the failing cells that spare a chosen
+coordinate partition the event that the coordinate passes. -/
+theorem passing_count (arm : Fin 3) :
+    allPassCount factors demand + (failureCells factors demand).failuresWhilePassing arm =
+      eventMass (FiniteProduct.record 3 (fun _ => Bool) factors).atoms (fun word => word arm == demand arm) := by
+  have testMask (mask : Fin 8) :
+      (profileOfMask demand mask arm == demand arm) = !mask.val.testBit arm.val := by
+    change (Bool.xor (demand arm) (mask.val.testBit arm.val) == demand arm) = _
+    cases demand arm <;> cases mask.val.testBit arm.val <;> rfl
+  change _ = eventMass (product factors).atoms _
+  rw [wordPartition factors demand (fun word => word arm == demand arm)]
+  simp only [parityAtoms, codes_list, List.map_cons, List.map_nil, eventMass, testMask]
+  have armCases : ∀ i : Fin 3, i = 0 ∨ i = 1 ∨ i = 2 := by decide
+  generalize allPassCount factors demand = allPass
+  generalize failureCells factors demand = cells
+  rcases armCases arm with rfl | rfl | rfl
+  · change allPass + (cells.onlySecond + cells.onlyThird + cells.secondThird) =
+      allPass + (cells.onlySecond + (cells.onlyThird + (cells.secondThird + 0)))
+    omega
+  · change allPass + (cells.onlyFirst + cells.onlyThird + cells.firstThird) =
+      allPass + (cells.onlyFirst + (cells.onlyThird + (cells.firstThird + 0)))
+    omega
+  · change allPass + (cells.onlyFirst + cells.onlySecond + cells.firstSecond) =
+      allPass + (cells.onlyFirst + (cells.onlySecond + (cells.firstSecond + 0)))
+    omega
 
 /-- All eight cells together carry exactly the product denominator. -/
 theorem total_count :
