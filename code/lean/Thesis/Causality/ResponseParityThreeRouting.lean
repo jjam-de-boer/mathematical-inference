@@ -1,5 +1,7 @@
 import Thesis.Causality.ResponseParityRouting
 import Thesis.Causality.ResponseParityMeasurement
+import Thesis.Probability.FiniteProductExtensional
+import Thesis.Probability.FiniteRecordSlicing
 
 namespace Thesis.Causality.ResponseParityMeasurement
 
@@ -26,7 +28,8 @@ private theorem code_cases (mask : Fin 8) :
       mask = 0 ∨ mask = 1 ∨ mask = 2 ∨ mask = 3 ∨ mask = 4 ∨ mask = 5 ∨ mask = 6 ∨ mask = 7 := by decide
   exact exhaustive mask
 
-private def parity (demand : Word 3) (mask : Fin 8) : Word 3 :=
+/-- Recover a parity profile from the demand and the mask of failed arms. -/
+def profileOfMask (demand : Word 3) (mask : Fin 8) : Word 3 :=
   fun i => Bool.xor (demand i) (mask.val.testBit i.val)
 
 private def tags (mask : Fin 8) : List (Route 3) :=
@@ -79,7 +82,7 @@ private def rowAtoms (allocation : ThreeFailureAllocation cells labels) (allPass
 private def atoms (allocation : ThreeFailureAllocation cells labels)
     (demand : Word 3) (allPass : Nat) : List ((Word 3 × Route 3) × Nat) :=
   codes.flatMap (fun mask => (allocation.rowAtoms allPass mask).map
-    (fun entry => ((parity demand mask, entry.1), entry.2)))
+    (fun entry => ((profileOfMask demand mask, entry.1), entry.2)))
 
 private theorem row_total (allocation : ThreeFailureAllocation cells labels) (allPass : Nat) (mask : Fin 8) :
     totalMass (allocation.rowAtoms allPass mask) = profileWeight cells allPass mask := by
@@ -92,7 +95,7 @@ private theorem row_total (allocation : ThreeFailureAllocation cells labels) (al
       tags_six, tags_seven, flow, profileWeight, totalMass] <;> omega
 
 private def parityAtoms (cells : ThreeFailureMasses) (demand : Word 3) (allPass : Nat) :
-    List (Word 3 × Nat) := codes.map (fun mask => (parity demand mask, profileWeight cells allPass mask))
+    List (Word 3 × Nat) := codes.map (fun mask => (profileOfMask demand mask, profileWeight cells allPass mask))
 
 private def labelAtoms (labels : ThreeFailureLabels) (allPass : Nat) : List (Route 3 × Nat) :=
   [(none, allPass), (some 0, labels.first), (some 1, labels.second), (some 2, labels.third)]
@@ -114,7 +117,7 @@ private theorem parity_mass (allocation : ThreeFailureAllocation cells labels)
   | cons mask rest inductionHypothesis =>
     simp only [List.flatMap_cons, eventMass_append, eventMass_map_labels, List.map_cons]
     rw [const_mass, allocation.row_total, inductionHypothesis]
-    cases holds : event (parity demand mask) <;> simp [eventMass, holds]
+    cases holds : event (profileOfMask demand mask) <;> simp [eventMass, holds]
 
 private theorem report_mass (allocation : ThreeFailureAllocation cells labels)
     (demand : Word 3) (allPass : Nat) (event : Event (Route 3)) :
@@ -130,7 +133,7 @@ private theorem report_mass (allocation : ThreeFailureAllocation cells labels)
       tags_six, tags_seven, flow, labelAtoms, eventMass, pass, left, middle, right] <;> omega
 
 private theorem honest_tag (demand : Word 3) (mask : Fin 8) (route : Route 3) (listed : route ∈ tags mask) :
-    route.HonestOn (fun _ => true) demand (parity demand mask) := by
+    route.HonestOn (fun _ => true) demand (profileOfMask demand mask) := by
   by_cases pass : mask.val = 0
   · have all : route = none := by simpa only [tags, if_pos pass, List.mem_singleton] using listed
     subst route
@@ -201,4 +204,150 @@ theorem honest (allocation : ThreeFailureAllocation cells labels) (demand : Word
   exact honest_tag demand mask route (route_eq ▸ admitted)
 
 end ThreeFailureAllocation
+
+/-!
+## Count the cells of a product parity law
+
+The product denominator is a common scale for all eight patterns. The
+demand can vary across coordinates. A code marks precisely the positions
+at which the product outcome disagrees with that demand.
+-/
+
+namespace ThreeArmProduct
+
+open ThreeFailureAllocation
+
+private local instance : DecidableEq (Word 3) :=
+  FiniteProduct.assignmentDecidableEq 3 (fun _ => Bool) (fun _ => inferInstance)
+
+private theorem profile_injective (demand : Word 3) {left right : Fin 8}
+    (equal : profileOfMask demand left = profileOfMask demand right) : left = right := by
+  have distinguishes : ∀ a b : Fin 8,
+      (∀ i : Fin 3, a.val.testBit i.val = b.val.testBit i.val) → a = b := by decide
+  apply distinguishes
+  intro i
+  have point := congrFun equal i
+  change Bool.xor (demand i) (left.val.testBit i.val) =
+    Bool.xor (demand i) (right.val.testBit i.val) at point
+  cases bit : demand i <;> simpa [bit] using point
+
+private theorem profile_complete (demand word : Word 3) : ∃ mask, profileOfMask demand mask = word := by
+  have encode : ∀ a b c : Bool, ∃ mask : Fin 8,
+      mask.val.testBit 0 = a ∧ mask.val.testBit 1 = b ∧ mask.val.testBit 2 = c := by decide
+  obtain ⟨mask, first, second, third⟩ :=
+    encode (Bool.xor (demand 0) (word 0)) (Bool.xor (demand 1) (word 1)) (Bool.xor (demand 2) (word 2))
+  refine ⟨mask, funext (fun i => ?_)⟩
+  have invert (a b : Bool) : Bool.xor a (Bool.xor a b) = b := by cases a <;> cases b <;> rfl
+  have casesIndex : ∀ i : Fin 3, i = 0 ∨ i = 1 ∨ i = 2 := by decide
+  rcases casesIndex i with rfl | rfl | rfl
+  · exact (congrArg (Bool.xor (demand 0)) first).trans (invert _ _)
+  · exact (congrArg (Bool.xor (demand 1)) second).trans (invert _ _)
+  · exact (congrArg (Bool.xor (demand 2)) third).trans (invert _ _)
+
+variable (factors : Fin 3 → FiniteProbRecord Bool) (demand : Word 3)
+
+private def product : FiniteProbRecord (Word 3) := FiniteProduct.record 3 (fun _ => Bool) factors
+
+/-- The count of the indicated profile on the product's own denominator.
+Multiplying local counts avoids enumerating the product's atoms. -/
+def profileCount (mask : Fin 8) : Nat :=
+  FiniteProduct.natProduct 3 (fun i =>
+    ((factors i).probVal (singletonEvent (profileOfMask demand mask i))).num)
+
+/-- The computed count is the actual singleton mass in the full product. -/
+theorem profileCount_eq_mass (mask : Fin 8) :
+    profileCount factors demand mask =
+      eventMass (FiniteProduct.record 3 (fun _ => Bool) factors).atoms
+        (singletonEvent (profileOfMask demand mask)) := by
+  unfold profileCount
+  rw [← FiniteProduct.rectangularEvent_assignment_singleton (fun _ => inferInstance)]
+  exact (FiniteProduct.eventMass_atoms 3 (fun _ => Bool) factors _).symm
+
+/-- The count of the profile in which all three parities meet the demand. -/
+def allPassCount : Nat := profileCount factors demand 0
+
+/-- Each failure cell has the product law's count at its unique profile. -/
+def failureCells : ThreeFailureMasses where
+  onlyFirst := profileCount factors demand 1
+  onlySecond := profileCount factors demand 2
+  firstSecond := profileCount factors demand 3
+  onlyThird := profileCount factors demand 4
+  firstThird := profileCount factors demand 5
+  secondThird := profileCount factors demand 6
+  allThree := profileCount factors demand 7
+
+private theorem profileWeight_eq (mask : Fin 8) :
+    profileWeight (failureCells factors demand) (allPassCount factors demand) mask =
+      profileCount factors demand mask := by
+  rcases code_cases mask with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+private theorem wordPartition (event : Event (Word 3)) :
+    eventMass (product factors).atoms event =
+      eventMass (parityAtoms (failureCells factors demand) demand (allPassCount factors demand)) event := by
+  let words := codes.map (profileOfMask demand)
+  have noRepeat : words.Nodup :=
+    List.Pairwise.map _ (fun _ _ apart same => apart (profile_injective demand same)) (finRange_nodup 8)
+  have complete (word : Word 3) : word ∈ words := by
+    obtain ⟨mask, equal⟩ := profile_complete demand word
+    exact List.mem_map.mpr ⟨mask, List.mem_finRange mask, equal⟩
+  rw [(product factors).eventMass_eq_listSum_fibres id event words noRepeat complete]
+  simp only [words, parityAtoms, List.map_map, Function.comp_def, profileWeight_eq]
+  generalize codes = indices
+  induction indices with
+  | nil => rfl
+  | cons mask rest inductionHypothesis =>
+    simp only [List.map_cons, List.sum_cons, eventMass]
+    rw [inductionHypothesis]
+    by_cases included : event (profileOfMask demand mask) = true
+    · have same : fibreEvent id event (profileOfMask demand mask) = singletonEvent (profileOfMask demand mask) := by
+        funext word
+        by_cases equal : word = profileOfMask demand mask
+        · subst word
+          simp [fibreEvent, singletonEvent, included]
+        · simp [fibreEvent, singletonEvent, equal]
+      rw [same, if_pos included, profileCount_eq_mass]
+      rfl
+    · have empty : fibreEvent id event (profileOfMask demand mask) = fun _ => false := by
+        funext word
+        by_cases equal : word = profileOfMask demand mask
+        · subst word
+          simp [fibreEvent, included]
+        · simp [fibreEvent, equal]
+      rw [empty, eventMass_false, if_neg included, Nat.zero_add]
+
+/-- All eight cells together carry exactly the product denominator. -/
+theorem total_count :
+    allPassCount factors demand + (failureCells factors demand).total =
+      (FiniteProduct.record 3 (fun _ => Bool) factors).den := by
+  have mass := wordPartition factors demand topEvent
+  simp only [eventMass_top, parity_total, (product factors).total_mass] at mass
+  exact mass.symm
+
+theorem positive_count : 0 < allPassCount factors demand + (failureCells factors demand).total := by
+  rw [total_count]
+  exact (product factors).den_pos
+
+/-- The explicit eight-cell record agrees with the independent product on
+every event, even when some factor assigns probability zero to a bit. -/
+theorem parityRecord_eq_product (event : Event (Word 3)) :
+    ((parityRecord (failureCells factors demand) demand (allPassCount factors demand)
+      (positive_count factors demand)).probVal event).Equiv
+        ((FiniteProduct.record 3 (fun _ => Bool) factors).probVal event) := by
+  simp only [QProb.Equiv, probVal, parityRecord]
+  rw [total_count]
+  exact congrArg (· * (product factors).den) (wordPartition factors demand event).symm
+
+/-- If the failure quotas fit this product's cells on its denominator,
+the constructed joint law has exactly the original product marginal. -/
+theorem routed_parity_marginal {labels : ThreeFailureLabels}
+    (cuts : ThreeFailureCuts (failureCells factors demand) labels) (event : Event (Word 3)) :
+    ((((allocateThreeFailures (failureCells factors demand) labels cuts).record demand
+      (allPassCount factors demand) (positive_count factors demand)).map Prod.fst).probVal event).Equiv
+        ((FiniteProduct.record 3 (fun _ => Bool) factors).probVal event) := by
+  exact QProb.equiv_trans
+    ((allocateThreeFailures (failureCells factors demand) labels cuts).parity_marginal
+      demand (allPassCount factors demand) (positive_count factors demand) event)
+    (parityRecord_eq_product factors demand event)
+
+end ThreeArmProduct
 end Thesis.Causality.ResponseParityMeasurement

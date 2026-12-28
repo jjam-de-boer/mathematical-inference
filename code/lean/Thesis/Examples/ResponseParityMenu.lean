@@ -179,4 +179,20 @@ theorem balanced_all_pass_and_singletons_do_not_suffice :
   change 3 ≤ 2 at pair
   omega
 
+private def mixedFactors (i : Fin 3) : FiniteProbRecord Bool :=
+  if i.val = 0 then ⟨[(false, 1), (true, 1)], 2, by decide, rfl⟩
+  else if i.val = 1 then ⟨[(false, 3), (true, 1)], 4, by decide, rfl⟩
+  else ⟨[(false, 0), (true, 1)], 1, by decide, rfl⟩
+
+/-- Unequal factors and a mixed demand check the coordinate and mask
+conventions. The third arm always passes, so all four cells in which
+that arm fails have zero count. -/
+theorem mixed_product_counts :
+    let demand := triple true false true
+    let cells := ThreeArmProduct.failureCells mixedFactors demand
+    ThreeArmProduct.allPassCount mixedFactors demand = 3 ∧
+      cells.onlyFirst = 3 ∧ cells.onlySecond = 1 ∧ cells.firstSecond = 1 ∧
+      cells.onlyThird = 0 ∧ cells.firstThird = 0 ∧ cells.secondThird = 0 ∧ cells.allThree = 0 := by
+  decide +kernel
+
 end Thesis.Causality.ResponseParityMeasurement.Examples
