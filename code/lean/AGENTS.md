@@ -800,12 +800,12 @@ consolidate overlaps, and request approval before changing this section.
   violations force the all-pass mass to equal a product of independent
   response rates in every native fit. Factual input copies with an
   independent setting driver let one hard intervention measure a rate.
-  For a shared menu, honest finite allocations with one independent
-  parity marginal construct native witnesses that replay the full
-  observed law. Each test can select its own response coordinates.
-  With supported menu entries and both input levels at each tested
-  arm, every native fit satisfies all menu product constraints with
-  one family of response rates. The arithmetic reduction remains open.
+  For a shared menu with supported entries, admissible reports and both
+  input levels at each tested arm, native fitting is equivalent to honest
+  finite allocations sharing one independent parity law. Each test can
+  select its own response coordinates. For three tested arms on a common
+  count scale, singleton and pair capacity checks plus the total exactly
+  characterize failure-label routing. The arithmetic reduction remains open.
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
   of that projection fits it (`Thesis.Examples.FourCycleRationalFit`).
