@@ -796,6 +796,14 @@ consolidate overlaps, and request approval before changing this section.
   formula applies to every fit exactly when there is no rational zero.
   Allowing arbitrary mechanisms on the same graph admits risks 0 and 1
   for every input polynomial (Thesis.CausalTransport.FixedMeasurementNative).
+  On declared measurement graphs, supported settings and zero report
+  violations force the all-pass mass to equal a product of independent
+  response rates in every native fit. Factual input copies with an
+  independent setting driver let one hard intervention measure a rate.
+  For a shared menu, honest finite allocations with one independent
+  parity marginal construct native witnesses that replay the full
+  observed law. Each test can select its own response coordinates.
+  The converse for shared menus and the arithmetic reduction remain open.
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
   of that projection fits it (`Thesis.Examples.FourCycleRationalFit`).
