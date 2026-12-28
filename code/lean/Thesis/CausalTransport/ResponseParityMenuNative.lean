@@ -34,16 +34,16 @@ def reporter (count : Nat) : Node count := Fin.last (count + count + 1)
 private def Value (menus : Nat) : Node count → Type :=
   FiniteProduct.snocCases (Report count) (FiniteProduct.snocCases (Fin menus) (fun _ => Bool))
 
-private theorem valueInput (i : Fin count) : Value menus (input i) = Bool := by
+theorem valueInput (i : Fin count) : Value menus (input i) = Bool := by
   simp only [Value, input, FiniteProduct.snocCases_castSucc]
 
-private theorem valueOutput (i : Fin count) : Value menus (output i) = Bool := by
+theorem valueOutput (i : Fin count) : Value menus (output i) = Bool := by
   simp only [Value, output, FiniteProduct.snocCases_castSucc]
 
-private theorem valueSelector (count : Nat) : Value menus (selector count) = Fin menus := by
+theorem valueSelector (count : Nat) : Value menus (selector count) = Fin menus := by
   simp only [Value, selector, FiniteProduct.snocCases_castSucc, FiniteProduct.snocCases_last]
 
-private theorem valueReporter (count : Nat) : Value menus (reporter count) = Report count := by
+theorem valueReporter (count : Nat) : Value menus (reporter count) = Report count := by
   simp only [Value, reporter, FiniteProduct.snocCases_last]
 
 private def boolList := [false, true]
@@ -220,6 +220,138 @@ def encodeObservation (defaultMenu : Fin menus) (view : MenuObservation count me
       (Fin.addCases
         (fun i => cast (valueInput (menus := menus) i).symm (view.1.2 i))
         (fun i => cast (valueOutput (menus := menus) i).symm (view.2.1 i))))
+
+/-- The measured view keeps the menu, all input settings, all responses,
+and the report. The finite type casts only identify the declared alphabets
+at their respective vertices. -/
+def decodeObservation (defaultMenu : Fin menus) (observed : (signature defaultMenu count).Assignment) :
+    MenuObservation count menus :=
+  ((cast (valueSelector count) (observed (selector count)),
+    fun i => cast (valueInput i) (observed (input i))),
+   (fun i => cast (valueOutput i) (observed (output i)),
+    cast (valueReporter count) (observed (reporter count))))
+
+theorem decode_encode (defaultMenu : Fin menus) (view : MenuObservation count menus) :
+    decodeObservation defaultMenu (encodeObservation defaultMenu view) = view := by
+  have undo {X Y : Type} (eq : X = Y) (value : Y) : cast eq (cast eq.symm value) = value := by
+    cases eq
+    rfl
+  rcases view with ⟨⟨menu, settings⟩, replies, report⟩
+  apply Prod.ext
+  · apply Prod.ext
+    · simp only [decodeObservation, encodeObservation, selector, FiniteProduct.snocCases_castSucc,
+        FiniteProduct.snocCases_last, undo]
+    · funext i
+      simp only [decodeObservation, encodeObservation, input, FiniteProduct.snocCases_castSucc,
+        Fin.addCases_left, undo]
+  · apply Prod.ext
+    · funext i
+      simp only [decodeObservation, encodeObservation, output, FiniteProduct.snocCases_castSucc,
+        Fin.addCases_right, undo]
+    · simp only [decodeObservation, encodeObservation, reporter, FiniteProduct.snocCases_last, undo]
+
+/-! Graph facts used by the converse. They are consequences of the
+declared projection and do not depend on a particular allocation. -/
+
+variable (defaultMenu : Fin menus)
+
+theorem input_root (i : Fin count) (parent : Node count) :
+    (signature defaultMenu count).directed parent (input i) = false := by
+  simp only [directed, input, FiniteProduct.snocCases_castSucc, Fin.addCases_left]
+
+theorem selector_root (parent : Node count) :
+    (signature defaultMenu count).directed parent (selector count) = false := by
+  simp only [directed, selector, FiniteProduct.snocCases_castSucc, FiniteProduct.snocCases_last]
+
+theorem parent_of_output (i : Fin count) {parent : Node count}
+    (edge : (signature defaultMenu count).directed parent (output i) = true) : parent = input i := by
+  simpa only [directed, output, FiniteProduct.snocCases_castSucc, Fin.addCases_right, decide_eq_true_eq] using edge
+
+theorem parent_of_reporter {parent : Node count}
+    (edge : (signature defaultMenu count).directed parent (reporter count) = true) : parent = selector count := by
+  simpa only [directed, reporter, FiniteProduct.snocCases_last, decide_eq_true_eq] using edge
+
+/-- Only the selector and the setting vertices read the context source. -/
+def InContext (node : Node count) : Prop := node = selector count ∨ node.val < count
+
+theorem input_inContext (i : Fin count) : InContext (input i) := Or.inr i.isLt
+
+theorem selector_inContext : InContext (selector count) := Or.inl rfl
+
+theorem output_outsideContext (i : Fin count) : ¬ InContext (output i) := by
+  rintro (same | earlier)
+  · have values := congrArg Fin.val same
+    have := i.isLt
+    change count + i.val = count + count at values
+    omega
+  · change count + i.val < count at earlier
+    omega
+
+theorem reporter_outsideContext : ¬ InContext (reporter count) := by
+  rintro (same | earlier)
+  · have values := congrArg Fin.val same
+    change count + count + 1 = count + count at values
+    omega
+  · change count + count + 1 < count at earlier
+    omega
+
+private theorem output_ne_reporter (i : Fin count) : output i ≠ reporter count := by
+  intro same
+  have values := congrArg Fin.val same
+  have := i.isLt
+  change count + i.val = count + count + 1 at values
+  omega
+
+theorem output_injective {i j : Fin count} (same : output i = output j) : i = j := by
+  apply Fin.ext
+  exact Nat.add_left_cancel (congrArg Fin.val same)
+
+private theorem bidirected_false {left right : Node count}
+    (noShare : ∀ source : Root count, incident source left = true → incident source right = true → False) :
+    (graph defaultMenu count).bidirected left right = false := by
+  change (!(Nat.beq left.val right.val) &&
+    finAny (count + 1 + 1) (fun source => incident source left && incident source right)) = false
+  cases shared : finAny (count + 1 + 1) (fun source => incident source left && incident source right)
+  · simp only [Bool.and_false]
+  · obtain ⟨source, common⟩ := (finAny_eq_true_iff _).mp shared
+    have both := Bool.and_eq_true_iff.mp common
+    exact False.elim (noShare source both.1 both.2)
+
+theorem context_separated {left right : Node count} (inside : InContext left) (outside : ¬ InContext right) :
+    (graph defaultMenu count).bidirected left right = false := by
+  apply bidirected_false
+  intro source
+  refine splitLast ?_ (fun prev => splitLast ?_ (fun armIndex => ?_) prev) source
+  · intro _ reaches
+    exact outside (by simpa only [incident, FiniteProduct.snocCases_last, decide_eq_true_eq] using reaches)
+  · intro reaches _
+    have same : left = reporter count := by
+      simpa only [incident, FiniteProduct.snocCases_castSucc, FiniteProduct.snocCases_last, decide_eq_true_eq] using reaches
+    exact reporter_outsideContext (same ▸ inside)
+  · intro reaches _
+    have branch : left = output armIndex ∨ left = reporter count := by
+      simpa only [incident, FiniteProduct.snocCases_castSucc, decide_eq_true_eq] using reaches
+    rcases branch with same | same
+    · exact output_outsideContext armIndex (same ▸ inside)
+    · exact reporter_outsideContext (same ▸ inside)
+
+theorem outputs_separated (i j : Fin count) (different : i ≠ j) :
+    (graph defaultMenu count).bidirected (output i) (output j) = false := by
+  apply bidirected_false
+  intro source
+  refine splitLast ?_ (fun prev => splitLast ?_ (fun armIndex => ?_) prev) source
+  · intro reaches _
+    exact output_outsideContext i (by
+      simpa only [incident, FiniteProduct.snocCases_last, decide_eq_true_eq] using reaches)
+  · intro reaches _
+    apply output_ne_reporter i
+    simpa only [incident, FiniteProduct.snocCases_castSucc, FiniteProduct.snocCases_last, decide_eq_true_eq] using reaches
+  · intro left right
+    have source_left : output i = output armIndex := by
+      simpa only [incident, FiniteProduct.snocCases_castSucc, decide_eq_true_eq, output_ne_reporter i, or_false] using left
+    have source_right : output j = output armIndex := by
+      simpa only [incident, FiniteProduct.snocCases_castSucc, decide_eq_true_eq, output_ne_reporter j, or_false] using right
+    exact different (output_injective (source_left.trans source_right.symm))
 
 private def mechanism (defaultMenu : Fin menus) (active : Fin menus → Word count) :
     (node : Node count) → (signature defaultMenu count).ParentValues node →

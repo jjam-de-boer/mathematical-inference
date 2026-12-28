@@ -44,6 +44,15 @@ def Report.accepts (demand setting replies : Word count) : Report count → Bool
   | .failure i atZero =>
       replies i == Bool.xor atZero (setting i && !demand i)
 
+/-- Test the claims for one menu entry. Only selected coordinates can
+justify a failure report. Unmeasured replies contribute no constraint. -/
+def Report.acceptsOn (active demand setting replies : Word count) : Report count → Bool
+  | .all atZero =>
+      (List.finRange count).all (fun i => !active i ||
+        (replies i == Bool.xor (atZero i) (setting i && demand i)))
+  | .failure i atZero =>
+      active i && (replies i == Bool.xor atZero (setting i && !demand i))
+
 structure Panel (Ω : Type u) (count : Nat) where
   prior : FiniteProbRecord Ω
   response : Ω → Fin count → Bool → Bool
@@ -136,6 +145,69 @@ theorem Panel.reportMass_eq_passMass (panel : Panel Ω count) (demand : Word cou
       have failed := fail_of_rows atZero atOne
       change passes (demand i) (fun x => if x then panel.response unit i true else panel.response unit i false) = false at failed
       rw [failed] at passed
+      cases passed
+
+/-- All reported tests pass precisely when the selected parities hold.
+For each selected response only its two setting values are needed.
+They may be witnessed in different joint setting rows. -/
+theorem Panel.reportMass_eq_passMassOn (panel : Panel Ω count) (active demand : Word count)
+    (checked : Word count → Prop)
+    (someRow : ∃ setting, checked setting)
+    (levels : ∀ i, active i = true → ∀ value, ∃ setting, checked setting ∧ setting i = value)
+    (zero : ∀ setting, checked setting → (panel.prior.probVal (fun unit =>
+      !((panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1))).num = 0) :
+    (panel.prior.probVal (fun unit => (panel.report unit).isAll)).Equiv
+      (panel.prior.probVal (fun unit => (List.finRange count).all
+        (fun i => !active i || passes (demand i) (panel.response unit i)))) := by
+  apply probVal_congr_on_atoms
+  intro unit weight listed positive
+  have valid (setting : Word count) (seen : checked setting) :
+      (panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1 = true := by
+    have result := onPositiveAtom_of_zero panel.prior _ (zero setting seen) listed positive
+    change (!(panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1) = false at result
+    cases value : (panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1 <;> simp_all
+  have rows (i : Fin count) : panel.response unit i =
+      fun x => if x then panel.response unit i true else panel.response unit i false := by
+    funext x
+    cases x <;> rfl
+  cases selected : panel.report unit with
+  | all signs =>
+    change true = _
+    symm
+    apply List.all_eq_true.mpr
+    intro i member
+    cases enabled : active i with
+    | false => simp only [Bool.not_false, Bool.true_or]
+    | true =>
+      simp only [Bool.not_true, Bool.false_or]
+      have promised (value : Bool) :
+          (panel.response unit i value == Bool.xor (signs i) (value && demand i)) = true := by
+        obtain ⟨setting, seen, valueAt⟩ := levels i enabled value
+        have row := valid setting seen
+        rw [selected] at row
+        have entry := List.all_eq_true.mp row i member
+        simpa only [enabled, Bool.not_true, Bool.false_or, Panel.observe, valueAt] using entry
+      rw [rows i]
+      exact pass_of_rows (promised false) (promised true)
+  | failure i sign =>
+    obtain ⟨setting, seen⟩ := someRow
+    have row := valid setting seen
+    rw [selected] at row
+    have enabled : active i = true := (Bool.and_eq_true_iff.mp row).1
+    have promised (value : Bool) :
+        (panel.response unit i value == Bool.xor sign (value && !demand i)) = true := by
+      obtain ⟨setting, seen, valueAt⟩ := levels i enabled value
+      have row := valid setting seen
+      rw [selected] at row
+      have entry := (Bool.and_eq_true_iff.mp row).2
+      simpa only [Panel.observe, valueAt] using entry
+    change false = _
+    cases pass : (List.finRange count).all (fun i => !active i || passes (demand i) (panel.response unit i))
+    · rfl
+    · have passed := List.all_eq_true.mp pass i (List.mem_finRange i)
+      simp only [enabled, Bool.not_true, Bool.false_or] at passed
+      rw [rows i] at passed
+      rw [fail_of_rows (promised false) (promised true)] at passed
       cases passed
 
 /-- The factor form of a panel leaves its reporting function arbitrary.

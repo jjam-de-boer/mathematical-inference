@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.ResponseParityMenuNative
+import Thesis.CausalTransport.ResponseParityMenuConverse
 
 namespace Thesis.Causality.ResponseParityMeasurement.Examples
 
@@ -7,7 +7,8 @@ open Probability FiniteProbRecord
 /-!
 Two tests on three arms share one reporter. The first test uses arms 0
 and 1, and the second uses arms 2 and 1. Two different independent
-rate vectors replay the same full native observational law.
+rate vectors replay the same full native observational law. Only two
+complete setting words are supported, but every arm sees both levels.
 -/
 
 private def triple (first middle last : Bool) : Word 3 :=
@@ -23,7 +24,7 @@ private def reportLaw (menu : Fin 2) : FiniteProbRecord (Route 3) :=
 
 private def referenceMenu : MenuLaw 3 2 where
   selector := ⟨[(0, 1), (1, 1)], 2, by decide, rfl⟩
-  settings := fairSigns 3
+  settings := ⟨[((fun _ => false), 1), ((fun _ => true), 1)], 2, by decide, rfl⟩
   active := tested
   demand := fun _ _ => false
   reports := reportLaw
@@ -128,5 +129,28 @@ theorem native_same_observation (event : Event (MenuNative.signature (0 : Fin 2)
 theorem first_rates :
     ((factors false 0).probVal (singletonEvent false)).Equiv ⟨1, 4, by decide⟩ ∧
     ((factors true 0).probVal (singletonEvent false)).Equiv ⟨1, 8, by decide⟩ := by decide +kernel
+
+private theorem admissible : referenceMenu.Admissible where
+  menuPositive := by decide +kernel
+  levels := by decide +kernel
+  reportsAdmitted := by decide +kernel
+
+/-- The converse uses the two supported settings without imposing
+positivity on mixed setting words. Both overlapping tests constrain
+the same extracted response-parity laws. -/
+theorem native_converse_on_sparse_settings (spread : Bool) (menu : Fin 2) :
+    let fit := MenuNative.model 0 (allocation spread)
+    let agrees : ∀ a b, (MenuNative.latent (0 : Fin 2) 3).rootProjection.observedGraph.bidirected a b =
+        (MenuNative.graph (0 : Fin 2) 3).bidirected a b := fun _ _ => rfl
+    (⟨1, 16, by decide⟩ : QProb).Equiv
+      (FiniteProduct.qProduct 3 (fun i =>
+        if tested menu i then (MenuNative.nativeResponseParities 0 fit agrees i).probVal
+          (singletonEvent false) else QProb.one)) := by
+  refine QProb.equiv_trans ?_
+    (MenuNative.fitted_menu_products 0 (MenuNative.model 0 (allocation spread)) (fun _ _ => rfl)
+      admissible (MenuNative.model_fits 0 (allocation spread)) menu)
+  have frequency : ∀ menu : Fin 2, (⟨1, 16, by decide⟩ : QProb).Equiv
+      ((referenceMenu.reports menu).probVal Option.isNone) := by decide +kernel
+  exact frequency menu
 
 end Thesis.Causality.ResponseParityMeasurement.Examples

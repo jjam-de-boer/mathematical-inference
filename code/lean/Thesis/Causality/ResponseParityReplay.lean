@@ -253,6 +253,61 @@ def referenceRowOn (reports : FiniteProbRecord (Route count)) (active demand set
     FiniteProbRecord (Observation count) :=
   (reports.product (fairSigns count)).map (referenceViewOn active demand setting)
 
+/-- The selected coordinates are authoritative for which failure labels
+the reference law may give positive mass. -/
+def Route.admitted (active : Word count) : Route count → Bool
+  | none => true
+  | some i => active i
+
+theorem referenceViewOn_accepts (active demand setting : Word count) (unit : Route count × Word count) :
+    (referenceViewOn active demand setting unit).2.acceptsOn active demand setting unit.2 =
+      unit.1.admitted active := by
+  obtain ⟨route, replies⟩ := unit
+  cases route with
+  | none =>
+    apply List.all_eq_true.mpr
+    intro i _
+    cases enabled : active i <;>
+      simp only [enabled, Bool.false_and, Bool.true_and, Bool.not_false, Bool.not_true, Bool.true_or, Bool.false_or,
+        flipWord, claimed, xor_cancel, beq_self_eq_true]
+  | some i =>
+    simp only [referenceViewOn, Report.acceptsOn, Route.admitted, describeOn, flipWord, claimed,
+      if_true, xor_cancel, beq_self_eq_true, Bool.and_true]
+
+/-- Every observable test violation has zero mass when the report
+distribution only uses labels allowed by that measurement. -/
+theorem referenceRowOn_zero (reports : FiniteProbRecord (Route count))
+    (active demand setting : Word count)
+    (admitted : (reports.probVal (fun route => !route.admitted active)).num = 0) :
+    ((referenceRowOn reports active demand setting).probVal
+        (fun outcome => !(outcome.2.acceptsOn active demand setting outcome.1))).num = 0 := by
+  let base := reports.product (fairSigns count)
+  refine (QProb.equiv_num_zero_iff (base.map_probVal (referenceViewOn active demand setting) _)).mpr ?_
+  have event_eq (unit : Route count × Word count) :
+      (!((referenceViewOn active demand setting unit).2.acceptsOn active demand setting unit.2)) =
+        (!unit.1.admitted active && topEvent unit.2) := by
+    rw [referenceViewOn_accepts]
+    exact (Bool.and_true _).symm
+  have observed := base.probVal_congr _ _ event_eq
+  have rectangular := reports.product_probVal (fairSigns count) (fun route => !route.admitted active) topEvent
+  have product := QProb.equiv_trans observed rectangular
+  apply (QProb.equiv_num_zero_iff product).mpr
+  change (reports.probVal (fun route => !route.admitted active)).num * _ = 0
+  rw [admitted, Nat.zero_mul]
+
+theorem referenceRowOn_allMass (reports : FiniteProbRecord (Route count)) (active demand setting : Word count) :
+    ((referenceRowOn reports active demand setting).probVal (fun outcome => outcome.2.isAll)).Equiv
+      (reports.probVal Option.isNone) := by
+  let base := reports.product (fairSigns count)
+  refine QProb.equiv_trans (base.map_probVal (referenceViewOn active demand setting) _) ?_
+  have event_eq (unit : Route count × Word count) :
+      (referenceViewOn active demand setting unit).2.isAll = (unit.1.isNone && topEvent unit.2) := by
+    obtain ⟨route, replies⟩ := unit
+    cases route <;> rfl
+  refine QProb.equiv_trans (base.probVal_congr _ _ event_eq) ?_
+  exact QProb.equiv_trans (reports.product_probVal (fairSigns count) Option.isNone topEvent)
+    (QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) (fairSigns count).normalization) (QProb.mul_one _))
+
 def routedView (active setting : Word count) (unit : (Word count × Route count) × Word count) : Observation count :=
   (flipWord (fun i => setting i && unit.1.1 i) unit.2, describeOn active unit.1.2 unit.2)
 

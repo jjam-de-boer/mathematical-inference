@@ -80,29 +80,29 @@ def localResponse
 /-- The simultaneous parity event on the original latent prior is the
 product of the individual response rates. This conclusion needs only the
 observed projection and the specified local parent rows. -/
-theorem parityProduct
+theorem parityProductOn
     (projected : ∀ first second, model.latent.projectedBidirected first second = graph.bidirected first second)
     (parentRows : (i : Fin count) → Bool → S.ParentValues (outputs.node i))
-    (read : (i : Fin count) → S.Value (outputs.node i) → Bool) (demand : Word count) :
+    (read : (i : Fin count) → S.Value (outputs.node i) → Bool) (active demand : Word count) :
     (model.prior.probVal (fun unit => (List.finRange count).all (fun i =>
-      passes (demand i) (fun setting => read i (model.mechanism (outputs.node i) (parentRows i setting)
+      !active i || passes (demand i) (fun setting => read i (model.mechanism (outputs.node i) (parentRows i setting)
         (fun source _ => unit source)))))).Equiv
       (FiniteProduct.qProduct count (fun i => (outputs.factor model i).probVal
-        (fun block => passes (demand i) (outputs.localResponse model projected parentRows read i block)))) := by
+        (fun block => !active i || passes (demand i) (outputs.localResponse model projected parentRows read i block)))) := by
   let owner := outputs.owner model
   let grouped := FiniteProductGrouping.prior owner model.factor
-  let localTests := fun i block => passes (demand i) (outputs.localResponse model projected parentRows read i block)
+  let localTests := fun i block => !active i || passes (demand i) (outputs.localResponse model projected parentRows read i block)
   let tests : (j : Fin (count + 1)) → FiniteProductGrouping.Block model.latent.Value owner j → Bool :=
     FiniteProduct.extend (fun _ => true) localTests
   have preserve := FiniteProductGrouping.decoded_probVal owner model.factor model.prior model.product_law
     model.latent.valueEnumeration model.latent.value_complete model.latent.valueDecidableEq
     (fun unit => (List.finRange count).all (fun i =>
-      passes (demand i) (fun setting => read i (model.mechanism (outputs.node i) (parentRows i setting)
+      !active i || passes (demand i) (fun setting => read i (model.mechanism (outputs.node i) (parentRows i setting)
         (fun source _ => unit source)))))
   refine QProb.equiv_trans (QProb.equiv_symm preserve) ?_
   have event_eq (blocks : FiniteProductGrouping.GroupedAssignment model.latent.Value owner) :
       ((List.finRange count).all (fun i =>
-        passes (demand i) (fun setting => read i (model.mechanism (outputs.node i) (parentRows i setting)
+        !active i || passes (demand i) (fun setting => read i (model.mechanism (outputs.node i) (parentRows i setting)
           (fun source _ => FiniteProductGrouping.decode owner blocks source))))) =
         FiniteProduct.rectangularEvent (count + 1) _ tests blocks := by
     have same (i : Fin count) (setting : Bool) :
@@ -143,6 +143,19 @@ theorem parityProduct
   intro i
   rw [show tests i.castSucc = localTests i from FiniteProduct.extend_castSucc _ _ _]
   exact QProb.equiv_refl _
+
+
+/-- The all-coordinate specialization of the masked product law. -/
+theorem parityProduct
+    (projected : ∀ first second, model.latent.projectedBidirected first second = graph.bidirected first second)
+    (parentRows : (i : Fin count) → Bool → S.ParentValues (outputs.node i))
+    (read : (i : Fin count) → S.Value (outputs.node i) → Bool) (demand : Word count) :
+    (model.prior.probVal (fun unit => (List.finRange count).all (fun i =>
+      passes (demand i) (fun setting => read i (model.mechanism (outputs.node i) (parentRows i setting)
+        (fun source _ => unit source)))))).Equiv
+      (FiniteProduct.qProduct count (fun i => (outputs.factor model i).probVal
+        (fun block => passes (demand i) (outputs.localResponse model projected parentRows read i block)))) :=
+  outputs.parityProductOn model projected parentRows read (fun _ => true) demand
 
 end SeparatedOutputs
 end Thesis.Causality.ResponseParityMeasurement

@@ -61,6 +61,31 @@ abbrev RoutingTable (count : Nat) := FiniteFunctionTable.Table (wordWitness coun
 abbrev MenuNoise (count menus : Nat) := Fin menus → RoutingTable count
 abbrev MenuObservation (count menus : Nat) := (Fin menus × Word count) × Observation count
 
+abbrev MenuContext (count menus : Nat) := Fin menus × Word count
+
+def contextDecidableEq (count menus : Nat) : DecidableEq (MenuContext count menus) := by
+  letI : DecidableEq (Word count) := (wordWitness count).decidableEq
+  infer_instance
+
+/-- An event restricted to a single public context evaluates one fixed
+row against the independent source record. No conditioning or positivity
+is needed for the unnormalized joint identity. -/
+theorem product_probVal_at_context [DecidableEq Context]
+    (contexts : FiniteProbRecord Context) (unit : FiniteProbRecord Ω)
+    (read : Context → Ω → Ω') (selected : Context) (event : Event Ω') :
+    ((contexts.product unit).probVal
+      (fun pair => singletonEvent selected pair.1 && event (read pair.1 pair.2))).Equiv
+      (QProb.mul (contexts.probVal (singletonEvent selected)) (unit.probVal (fun value => event (read selected value)))) := by
+  refine QProb.equiv_trans ((contexts.product unit).probVal_congr _
+    (fun pair => singletonEvent selected pair.1 && event (read selected pair.2)) (fun pair => ?_)) ?_
+  · change (singletonEvent selected pair.1 && event (read pair.1 pair.2)) =
+      (singletonEvent selected pair.1 && event (read selected pair.2))
+    by_cases inside : pair.1 = selected
+    · rw [inside]
+    · have off : singletonEvent selected pair.1 = false := decide_eq_false inside
+      rw [off, Bool.false_and, Bool.false_and]
+  · exact contexts.product_probVal unit (singletonEvent selected) (fun value => event (read selected value))
+
 namespace MenuLaw
 
 def context (law : MenuLaw count menus) : FiniteProbRecord (Fin menus × Word count) :=
@@ -79,6 +104,42 @@ def referenceRead (law : MenuLaw count menus)
 the settings, every response and the reporter's certificate. -/
 def reference (law : MenuLaw count menus) : FiniteProbRecord (MenuObservation count menus) :=
   (law.context.product (law.reportTable.product (fairSigns count))).map law.referenceRead
+
+/-- The conditions on the compiled law used by the converse. Each
+selected coordinate must occur at both input levels, but the settings
+may be correlated and some complete setting words may be null. -/
+structure Admissible (law : MenuLaw count menus) : Prop where
+  menuPositive : ∀ menu, law.selector.EventPositive (singletonEvent menu)
+  levels : ∀ menu i, law.active menu i = true → ∀ value,
+    law.settings.EventPositive (fun setting => setting i == value)
+  reportsAdmitted : ∀ menu,
+    ((law.reports menu).probVal (fun route => !route.admitted (law.active menu))).num = 0
+
+def row (law : MenuLaw count menus) (selected : MenuContext count menus) : FiniteProbRecord (Observation count) :=
+  referenceRowOn (law.reports selected.1) (law.active selected.1) (law.demand selected.1) selected.2
+
+theorem reference_slice (law : MenuLaw count menus) (selected : MenuContext count menus)
+    (event : Event (Observation count)) :
+    letI := contextDecidableEq count menus
+    (law.reference.probVal (fun view => singletonEvent selected view.1 && event view.2)).Equiv
+      (QProb.mul (law.context.probVal (singletonEvent selected)) ((law.row selected).probVal event)) := by
+  letI := contextDecidableEq count menus
+  let inner := law.reportTable.product (fairSigns count)
+  let read := fun (context : MenuContext count menus) (value : (Fin menus → Route count) × Word count) =>
+    (law.referenceRead (context, value)).2
+  refine QProb.equiv_trans ((law.context.product inner).map_probVal law.referenceRead _) ?_
+  refine QProb.equiv_trans (product_probVal_at_context law.context inner read selected event) ?_
+  apply QProb.mul_congr (QProb.equiv_refl _)
+  let view := referenceViewOn (law.active selected.1) (law.demand selected.1) selected.2
+  refine QProb.equiv_trans ?_ (QProb.equiv_symm
+    (((law.reports selected.1).product (fairSigns count)).map_probVal view event))
+  refine QProb.equiv_trans (law.reportTable.product_swap_probVal (fairSigns count) _) ?_
+  refine QProb.equiv_trans ((fairSigns count).product_probVal_equiv_of_slices law.reportTable
+    (law.reports selected.1) (fun pair => event (view (pair.2 selected.1, pair.1)))
+    (fun pair => event (view (pair.2, pair.1))) (fun signs => ?_)) ?_
+  · exact FiniteProduct.record_coordinate_probVal menus (Route count) law.reports selected.1
+      (fun label => event (view (label, signs)))
+  · exact QProb.equiv_symm ((law.reports selected.1).product_swap_probVal (fairSigns count) _)
 
 end MenuLaw
 
