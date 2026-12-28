@@ -252,6 +252,165 @@ def nativeResponseParities {projection : FiniteLatentProjection (signature defau
       (fun i => cast (valueOutput i)) i block
     Bool.xor (read false) (read true))
 
+private theorem native_fit_rows {law : MenuLaw count menus}
+    {projection : FiniteLatentProjection (signature defaultMenu count)}
+    (native : FiniteHiddenDAGSCM (signature defaultMenu count) projection)
+    (projected : ∀ a b, projection.observedGraph.bidirected a b = (graph defaultMenu count).bidirected a b)
+    (admissible : law.Admissible)
+    (fit : ∀ event, (native.observationalValue event).Equiv ((reference defaultMenu law).probVal event))
+    (menu : Fin menus) (setting : Word count)
+    (seen : law.settings.EventPositive (singletonEvent setting)) (event : Event (Observation count)) :
+    let root := native.toLatentRootSCM
+    (root.prior.probVal (fun unit => event (responseRows defaultMenu root unit (menu, setting)))).Equiv
+      ((law.row (menu, setting)).probVal event) := by
+  let root := native.toLatentRootSCM
+  have agrees (a b : Node count) :
+      root.latent.projectedBidirected a b = (graph defaultMenu count).bidirected a b :=
+    (native.toLatentRootSCM_projectedGraph a b).trans (projected a b)
+  have jointFit (event : Event (MenuObservation count menus)) :
+      (((root.prior.map (contextRead defaultMenu root)).product
+        (root.prior.map (responseRows defaultMenu root))).probVal
+          (fun pair => event (pair.1, pair.2 pair.1))).Equiv (law.reference.probVal event) := by
+    refine QProb.equiv_trans (QProb.equiv_symm (observed_product defaultMenu root agrees event)) ?_
+    change (native.toLatentRootSCM.observationalValue _).Equiv _
+    rw [native.toLatentRootSCM_observationalValue]
+    refine QProb.equiv_trans (fit (fun observed => event (decodeObservation defaultMenu observed))) ?_
+    refine QProb.equiv_trans (law.reference.map_probVal (encodeObservation defaultMenu) _) ?_
+    exact law.reference.probVal_congr _ _ (fun view => congrArg event (decode_encode defaultMenu view))
+  exact fit_row defaultMenu root law jointFit (menu, setting)
+    (context_positive law menu setting (admissible.menuPositive menu) seen) event
+
+private theorem some_setting (law : MenuLaw count menus) :
+    ∃ setting, law.settings.EventPositive (singletonEvent setting) := by
+  have positive : law.settings.EventPositive topEvent :=
+    (QProb.equiv_num_pos_iff law.settings.normalization).mpr Nat.zero_lt_one
+  obtain ⟨setting, seen, _⟩ := exists_setting law topEvent positive
+  exact ⟨setting, seen⟩
+
+private theorem supported_levels {law : MenuLaw count menus} (admissible : law.Admissible)
+    (menu : Fin menus) (i : Fin count) (on : law.active menu i = true) (value : Bool) :
+    ∃ setting, law.settings.EventPositive (singletonEvent setting) ∧ setting i = value := by
+  obtain ⟨setting, seen, holds⟩ := exists_setting law _ (admissible.levels menu i on value)
+  exact ⟨setting, seen, beq_iff_eq.mp holds⟩
+
+private theorem zero_at_fitting_row {law : MenuLaw count menus}
+    {projection : FiniteLatentProjection (signature defaultMenu count)}
+    (native : FiniteHiddenDAGSCM (signature defaultMenu count) projection)
+    (projected : ∀ a b, projection.observedGraph.bidirected a b = (graph defaultMenu count).bidirected a b)
+    (admissible : law.Admissible)
+    (fit : ∀ event, (native.observationalValue event).Equiv ((reference defaultMenu law).probVal event))
+    (menu : Fin menus) (setting : Word count)
+    (seen : law.settings.EventPositive (singletonEvent setting)) :
+    let root := native.toLatentRootSCM
+    (root.prior.probVal (fun unit => !((responseRows defaultMenu root unit (menu, setting)).2.acceptsOn
+      (law.active menu) (law.demand menu) setting (responseRows defaultMenu root unit (menu, setting)).1))).num = 0 :=
+  (QProb.equiv_num_zero_iff (native_fit_rows defaultMenu native projected admissible fit menu setting seen
+    (fun obs => !(obs.2.acceptsOn (law.active menu) (law.demand menu) setting obs.1)))).mpr
+    (referenceRowOn_zero (law.reports menu) (law.active menu) (law.demand menu) setting
+      (admissible.reportsAdmitted menu))
+
+private theorem parityProfile_product
+    {projection : FiniteLatentProjection (signature defaultMenu count)}
+    (native : FiniteHiddenDAGSCM (signature defaultMenu count) projection)
+    (projected : ∀ a b, projection.observedGraph.bidirected a b = (graph defaultMenu count).bidirected a b)
+    (menu : Fin menus) (event : Event (Word count)) :
+    let root := native.toLatentRootSCM
+    ((FiniteProduct.record count (fun _ => Bool) (nativeResponseParities defaultMenu native projected)).probVal event).Equiv
+      ((root.prior.map (panel defaultMenu root menu).parityProfile).probVal event) := by
+  let root := native.toLatentRootSCM
+  have agrees (a b : Node count) :
+      root.latent.projectedBidirected a b = (graph defaultMenu count).bidirected a b :=
+    (native.toLatentRootSCM_projectedGraph a b).trans (projected a b)
+  let witness := wordWitness count
+  let words := deduplicate witness.enumeration
+  apply probVal_extensional_of_singletons _ _ words (deduplicate_nodup _)
+    (fun word => (mem_deduplicate _ _).mpr (witness.enumeration_complete word)) _ event
+  intro target
+  have rectangle : FiniteProduct.rectangularEvent count (fun _ => Bool) (fun i => singletonEvent (target i)) =
+      singletonEvent target := by
+    funext sample
+    apply Bool.eq_iff_iff.mpr
+    simp only [FiniteProduct.rectangularEvent_eq_true_iff, singletonEvent, decide_eq_true_eq]
+    exact ⟨funext, congrFun⟩
+  refine QProb.equiv_trans ?_ (QProb.equiv_symm
+    (root.prior.map_probVal (panel defaultMenu root menu).parityProfile _))
+  have rectangular := FiniteProduct.record_rectangular_probVal count (fun _ => Bool)
+    (nativeResponseParities defaultMenu native projected) (fun i => singletonEvent (target i))
+  rw [rectangle] at rectangular
+  refine QProb.equiv_trans rectangular ?_
+  refine QProb.equiv_trans (FiniteProduct.qProduct_congr count (right := fun i =>
+    ((outputs defaultMenu).factor root i).probVal (fun block => passes (target i)
+      ((outputs defaultMenu).localResponse root agrees (responseParents defaultMenu)
+        (fun i => cast (valueOutput i)) i block))) (fun i => ?_)) ?_
+  · let response := (outputs defaultMenu).localResponse root agrees (responseParents defaultMenu)
+      (fun i => cast (valueOutput i)) i
+    refine QProb.equiv_trans (((outputs defaultMenu).factor root i).map_probVal
+      (fun block => Bool.xor (response block false) (response block true)) _) ?_
+    apply ((outputs defaultMenu).factor root i).probVal_congr
+    intro block
+    apply Bool.eq_iff_iff.mpr
+    simp only [singletonEvent, decide_eq_true_eq, passes, beq_iff_eq, response]
+  · refine QProb.equiv_trans (QProb.equiv_symm ((outputs defaultMenu).parityProduct root agrees
+      (responseParents defaultMenu) (fun i => cast (valueOutput i)) target)) ?_
+    apply root.prior.probVal_congr
+    intro unit
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.all_eq_true, singletonEvent, decide_eq_true_eq, passes, beq_iff_eq, panel]
+    exact ⟨fun holds => funext (fun i => holds i (List.mem_finRange i)), fun equal i _ => congrFun equal i⟩
+
+/-- Recover an actual finite allocation from any native fit. The joint
+record uses the model's parity and report label for each unit. Its
+two margins are respectively the product of the inferred per-arm
+parity laws and the compiled report law of that menu entry. -/
+def nativeAllocation {law : MenuLaw count menus}
+    {projection : FiniteLatentProjection (signature defaultMenu count)}
+    (native : FiniteHiddenDAGSCM (signature defaultMenu count) projection)
+    (projected : ∀ a b, projection.observedGraph.bidirected a b = (graph defaultMenu count).bidirected a b)
+    (admissible : law.Admissible)
+    (fit : ∀ event, (native.observationalValue event).Equiv ((reference defaultMenu law).probVal event)) : MenuAllocation law where
+  factors := nativeResponseParities defaultMenu native projected
+  routing := fun menu =>
+    let rows := panel defaultMenu native.toLatentRootSCM menu
+    rows.prior.map (fun unit => (rows.parityProfile unit, (rows.report unit).route))
+  parityMarginal := by
+    intro menu event
+    rw [map_comp]
+    exact parityProfile_product defaultMenu native projected menu event
+  reportMarginal := by
+    intro menu event
+    rw [map_comp]
+    obtain ⟨setting, seen⟩ := some_setting law
+    let rows := panel defaultMenu native.toLatentRootSCM menu
+    refine QProb.equiv_trans (rows.prior.map_probVal (fun unit => (rows.report unit).route) event) ?_
+    refine QProb.equiv_trans (native_fit_rows defaultMenu native projected admissible fit menu setting seen
+      (fun obs => event obs.2.route)) ?_
+    exact referenceRowOn_routeMass (law.reports menu) (law.active menu) (law.demand menu) setting event
+  honest := by
+    intro menu atom listed positive
+    obtain ⟨⟨unit, weight⟩, original, equal⟩ := List.mem_map.mp listed
+    rw [← equal] at positive ⊢
+    let rows := panel defaultMenu native.toLatentRootSCM menu
+    exact rows.honest_routeOn (law.active menu) (law.demand menu)
+      (fun setting => law.settings.EventPositive (singletonEvent setting))
+      (some_setting law) (supported_levels admissible menu)
+      (zero_at_fitting_row defaultMenu native projected admissible fit menu) unit weight original positive
+
+/-- Exact compatibility with a declared, admissible menu is equivalent
+to existence of a finite honest allocation. Both directions give data:
+one extracts the allocation from any fitting hidden DAG, and the other
+constructs a fitting native DAG from an allocation. -/
+theorem native_fit_iff_allocation {law : MenuLaw count menus} (admissible : law.Admissible) :
+    (∃ (projection : FiniteLatentProjection (signature defaultMenu count))
+      (native : FiniteHiddenDAGSCM (signature defaultMenu count) projection),
+      (∀ a b, projection.observedGraph.bidirected a b = (graph defaultMenu count).bidirected a b) ∧
+      ∀ event, (native.observationalValue event).Equiv ((reference defaultMenu law).probVal event)) ↔
+      Nonempty (MenuAllocation law) := by
+  constructor
+  · rintro ⟨projection, native, projected, fit⟩
+    exact ⟨nativeAllocation defaultMenu native projected admissible fit⟩
+  · rintro ⟨allocation⟩
+    exact ⟨_, model defaultMenu allocation, fun _ _ => rfl, model_fits defaultMenu allocation⟩
+
 /-- The shared-menu converse on the declared projection. Every exact
 native fit satisfies all advertised products with one family of parity
 laws. The input requirements are support for each menu and for both
@@ -270,41 +429,15 @@ theorem fitted_menu_products {law : MenuLaw count menus}
   have agrees (a b : Node count) :
       root.latent.projectedBidirected a b = (graph defaultMenu count).bidirected a b :=
     (native.toLatentRootSCM_projectedGraph a b).trans (projected a b)
-  have jointFit (event : Event (MenuObservation count menus)) :
-      (((root.prior.map (contextRead defaultMenu root)).product
-        (root.prior.map (responseRows defaultMenu root))).probVal
-          (fun pair => event (pair.1, pair.2 pair.1))).Equiv (law.reference.probVal event) := by
-    refine QProb.equiv_trans (QProb.equiv_symm (observed_product defaultMenu root agrees event)) ?_
-    change (native.toLatentRootSCM.observationalValue _).Equiv _
-    rw [native.toLatentRootSCM_observationalValue]
-    refine QProb.equiv_trans (fit (fun observed => event (decodeObservation defaultMenu observed))) ?_
-    refine QProb.equiv_trans (law.reference.map_probVal (encodeObservation defaultMenu) _) ?_
-    exact law.reference.probVal_congr _ _ (fun view => congrArg event (decode_encode defaultMenu view))
   intro menu
   let checked : Word count → Prop := fun setting => law.settings.EventPositive (singletonEvent setting)
-  have row (setting : Word count) (seen : checked setting) (event : Event (Observation count)) :
-      (root.prior.probVal (fun unit => event (responseRows defaultMenu root unit (menu, setting)))).Equiv
-        ((law.row (menu, setting)).probVal event) :=
-    fit_row defaultMenu root law jointFit (menu, setting)
-      (context_positive law menu setting (admissible.menuPositive menu) seen) event
-  have anySetting : law.settings.EventPositive topEvent :=
-    (QProb.equiv_num_pos_iff law.settings.normalization).mpr Nat.zero_lt_one
-  obtain ⟨setting, seen, _⟩ := exists_setting law topEvent anySetting
-  have levels (i : Fin count) (on : law.active menu i = true) (value : Bool) :
-      ∃ setting, checked setting ∧ setting i = value := by
-    obtain ⟨word, live, holds⟩ := exists_setting law _ (admissible.levels menu i on value)
-    exact ⟨word, live, beq_iff_eq.mp holds⟩
-  have zero (setting : Word count) (seen : checked setting) :
-      (root.prior.probVal (fun unit => !((responseRows defaultMenu root unit (menu, setting)).2.acceptsOn
-        (law.active menu) (law.demand menu) setting (responseRows defaultMenu root unit (menu, setting)).1))).num = 0 :=
-    (QProb.equiv_num_zero_iff (row setting seen (fun obs => !(obs.2.acceptsOn
-      (law.active menu) (law.demand menu) setting obs.1)))).mpr
-      (referenceRowOn_zero (law.reports menu) (law.active menu) (law.demand menu) setting
-        (admissible.reportsAdmitted menu))
+  obtain ⟨setting, seen⟩ := some_setting law
+  have row := native_fit_rows defaultMenu native projected admissible fit menu
   have advertised := QProb.equiv_trans (row setting seen (fun observed => observed.2.isAll))
     (referenceRowOn_allMass (law.reports menu) (law.active menu) (law.demand menu) setting)
   have correct := (panel defaultMenu root menu).reportMass_eq_passMassOn (law.active menu) (law.demand menu)
-    checked ⟨setting, seen⟩ levels zero
+    checked (some_setting law) (supported_levels admissible menu)
+      (zero_at_fitting_row defaultMenu native projected admissible fit menu)
   refine QProb.equiv_trans (QProb.equiv_symm advertised) (QProb.equiv_trans correct ?_)
   refine QProb.equiv_trans ((outputs defaultMenu).parityProductOn root agrees (responseParents defaultMenu)
     (fun i => cast (valueOutput i)) (law.active menu) (law.demand menu)) ?_

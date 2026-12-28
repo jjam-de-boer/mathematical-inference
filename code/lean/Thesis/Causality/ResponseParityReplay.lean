@@ -19,8 +19,6 @@ the specified report marginal. The statement covers arbitrary events,
 including events involving coordinates the reporter did not name.
 -/
 
-abbrev Route (count : Nat) := Option (Fin count)
-
 def describe (route : Route count) (signs : Word count) : Report count :=
   match route with
   | none => .all signs
@@ -241,11 +239,6 @@ def describeOn (active : Word count) (route : Route count) (signs : Word count) 
   | none => .all (fun i => active i && signs i)
   | some i => .failure i (signs i)
 
-def Route.HonestOn (route : Route count) (active demand parity : Word count) : Prop :=
-  match route with
-  | none => ∀ i, active i = true → parity i = demand i
-  | some i => active i = true ∧ parity i = !demand i
-
 def referenceViewOn (active demand setting : Word count) (unit : Route count × Word count) : Observation count :=
   (unit.2, describeOn active unit.1 (flipWord (fun i => setting i && claimed demand unit.1 i) unit.2))
 
@@ -295,18 +288,30 @@ theorem referenceRowOn_zero (reports : FiniteProbRecord (Route count))
   change (reports.probVal (fun route => !route.admitted active)).num * _ = 0
   rw [admitted, Nat.zero_mul]
 
-theorem referenceRowOn_allMass (reports : FiniteProbRecord (Route count)) (active demand setting : Word count) :
-    ((referenceRowOn reports active demand setting).probVal (fun outcome => outcome.2.isAll)).Equiv
-      (reports.probVal Option.isNone) := by
+/-- Erasing the signs recovers the whole advertised distribution of
+report labels, even for an event that combines several labels. -/
+theorem referenceRowOn_routeMass (reports : FiniteProbRecord (Route count))
+    (active demand setting : Word count) (event : Event (Route count)) :
+    ((referenceRowOn reports active demand setting).probVal (fun outcome => event outcome.2.route)).Equiv
+      (reports.probVal event) := by
   let base := reports.product (fairSigns count)
   refine QProb.equiv_trans (base.map_probVal (referenceViewOn active demand setting) _) ?_
   have event_eq (unit : Route count × Word count) :
-      (referenceViewOn active demand setting unit).2.isAll = (unit.1.isNone && topEvent unit.2) := by
+      event (referenceViewOn active demand setting unit).2.route = (event unit.1 && topEvent unit.2) := by
     obtain ⟨route, replies⟩ := unit
-    cases route <;> rfl
+    cases route <;> exact (Bool.and_true _).symm
   refine QProb.equiv_trans (base.probVal_congr _ _ event_eq) ?_
-  exact QProb.equiv_trans (reports.product_probVal (fairSigns count) Option.isNone topEvent)
+  exact QProb.equiv_trans (reports.product_probVal (fairSigns count) event topEvent)
     (QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) (fairSigns count).normalization) (QProb.mul_one _))
+
+theorem referenceRowOn_allMass (reports : FiniteProbRecord (Route count)) (active demand setting : Word count) :
+    ((referenceRowOn reports active demand setting).probVal (fun outcome => outcome.2.isAll)).Equiv
+      (reports.probVal Option.isNone) := by
+  refine QProb.equiv_trans ((referenceRowOn reports active demand setting).probVal_congr _
+    (fun outcome => outcome.2.route.isNone) (fun outcome => ?_)) ?_
+  · obtain ⟨replies, report⟩ := outcome
+    cases report <;> rfl
+  · exact referenceRowOn_routeMass reports active demand setting Option.isNone
 
 def routedView (active setting : Word count) (unit : (Word count × Route count) × Word count) : Observation count :=
   (flipWord (fun i => setting i && unit.1.1 i) unit.2, describeOn active unit.1.2 unit.2)

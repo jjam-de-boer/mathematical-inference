@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.ResponseParityMenuConverse
+import Thesis.Causality.ResponseParityThreeRouting
 
 namespace Thesis.Causality.ResponseParityMeasurement.Examples
 
@@ -152,5 +153,30 @@ theorem native_converse_on_sparse_settings (spread : Bool) (menu : Fin 2) :
   have frequency : ∀ menu : Fin 2, (⟨1, 16, by decide⟩ : QProb).Equiv
       ((referenceMenu.reports menu).probVal Option.isNone) := by decide +kernel
   exact frequency menu
+
+private def fairFailureCells : ThreeFailureMasses where
+  onlyFirst := 1
+  onlySecond := 1
+  onlyThird := 1
+  firstSecond := 1
+  firstThird := 1
+  secondThird := 1
+  allThree := 1
+
+/-- At three fair independent parity factors, all eight profiles have
+count one. Reserving one count for all-pass and using failure quotas
+`(1, 1, 5)` meets the singleton cuts and the total. The first pair
+alone has three forced counts, which makes honest routing impossible. -/
+theorem balanced_all_pass_and_singletons_do_not_suffice :
+    let quotas : ThreeFailureLabels := ⟨1, 1, 5⟩
+    fairFailureCells.total = quotas.first + quotas.second + quotas.third ∧
+    fairFailureCells.onlyFirst ≤ quotas.first ∧ fairFailureCells.onlySecond ≤ quotas.second ∧
+    fairFailureCells.onlyThird ≤ quotas.third ∧ ¬ Nonempty (ThreeFailureAllocation fairFailureCells quotas) := by
+  dsimp only
+  refine ⟨rfl, by decide, by decide, by decide, ?_⟩
+  rintro ⟨allocation⟩
+  have pair := allocation.cuts.firstSecond
+  change 3 ≤ 2 at pair
+  omega
 
 end Thesis.Causality.ResponseParityMeasurement.Examples

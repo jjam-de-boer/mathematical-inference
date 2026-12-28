@@ -28,6 +28,19 @@ inductive Report (count : Nat) where
   | all (atZero : Word count)
   | failure (index : Fin count) (atZero : Bool)
 
+abbrev Route (count : Nat) := Option (Fin count)
+
+variable {count : Nat}
+
+def Report.route : Report count → Route count
+  | .all _ => none
+  | .failure index _ => some index
+
+def Route.HonestOn (route : Route count) (active demand parity : Word count) : Prop :=
+  match route with
+  | none => ∀ i, active i = true → parity i = demand i
+  | some i => active i = true ∧ parity i = !demand i
+
 abbrev Observation (count : Nat) := Word count × Report count
 
 variable {count : Nat}
@@ -147,6 +160,57 @@ theorem Panel.reportMass_eq_passMass (panel : Panel Ω count) (demand : Word cou
       rw [failed] at passed
       cases passed
 
+/-- The two setting rows of a response determine its parity. -/
+def Panel.parityProfile (panel : Panel Ω count) (unit : Ω) : Word count :=
+  fun i => Bool.xor (panel.response unit i false) (panel.response unit i true)
+
+/-- An admitted report names an honest route for every unit of positive mass.
+The two levels of each tested arm may occur in different public setting rows. -/
+theorem Panel.honest_routeOn (panel : Panel Ω count) (active demand : Word count)
+    (checked : Word count → Prop)
+    (someRow : ∃ setting, checked setting)
+    (levels : ∀ i, active i = true → ∀ value, ∃ setting, checked setting ∧ setting i = value)
+    (zero : ∀ setting, checked setting → (panel.prior.probVal (fun unit =>
+      !((panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1))).num = 0)
+    (unit : Ω) (weight : Nat) (listed : (unit, weight) ∈ panel.prior.atoms) (positive : 0 < weight) :
+    (panel.report unit).route.HonestOn active demand (panel.parityProfile unit) := by
+  have valid (setting : Word count) (seen : checked setting) :
+      (panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1 = true := by
+    have result := onPositiveAtom_of_zero panel.prior _ (zero setting seen) listed positive
+    change (!(panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1) = false at result
+    cases value : (panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1 <;> simp_all
+  cases selected : panel.report unit with
+  | all signs =>
+    intro i enabled
+    have promised (value : Bool) :
+        (panel.response unit i value == Bool.xor (signs i) (value && demand i)) = true := by
+      obtain ⟨setting, seen, valueAt⟩ := levels i enabled value
+      have row := valid setting seen
+      rw [selected] at row
+      have entry := List.all_eq_true.mp row i (List.mem_finRange i)
+      simpa only [enabled, Bool.not_true, Bool.false_or, Panel.observe, valueAt] using entry
+    change Bool.xor (panel.response unit i false) (panel.response unit i true) = demand i
+    exact beq_iff_eq.mp (pass_of_rows (promised false) (promised true))
+  | failure i sign =>
+    obtain ⟨setting, seen⟩ := someRow
+    have row := valid setting seen
+    rw [selected] at row
+    have enabled : active i = true := (Bool.and_eq_true_iff.mp row).1
+    have promised (value : Bool) :
+        (panel.response unit i value == Bool.xor sign (value && !demand i)) = true := by
+      obtain ⟨setting, seen, valueAt⟩ := levels i enabled value
+      have row := valid setting seen
+      rw [selected] at row
+      have entry := (Bool.and_eq_true_iff.mp row).2
+      simpa only [Panel.observe, valueAt] using entry
+    refine ⟨enabled, ?_⟩
+    change Bool.xor (panel.response unit i false) (panel.response unit i true) = !demand i
+    have different := fail_of_rows (promised false) (promised true)
+    change (Bool.xor (panel.response unit i false) (panel.response unit i true) == demand i) = false at different
+    have complement (a b : Bool) (diff : (a == b) = false) : a = !b := by
+      cases a <;> cases b <;> simp_all
+    exact complement _ _ different
+
 /-- All reported tests pass precisely when the selected parities hold.
 For each selected response only its two setting values are needed.
 They may be witnessed in different joint setting rows. -/
@@ -161,53 +225,32 @@ theorem Panel.reportMass_eq_passMassOn (panel : Panel Ω count) (active demand :
         (fun i => !active i || passes (demand i) (panel.response unit i)))) := by
   apply probVal_congr_on_atoms
   intro unit weight listed positive
-  have valid (setting : Word count) (seen : checked setting) :
-      (panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1 = true := by
-    have result := onPositiveAtom_of_zero panel.prior _ (zero setting seen) listed positive
-    change (!(panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1) = false at result
-    cases value : (panel.report unit).acceptsOn active demand setting (panel.observe setting unit).1 <;> simp_all
-  have rows (i : Fin count) : panel.response unit i =
-      fun x => if x then panel.response unit i true else panel.response unit i false := by
-    funext x
-    cases x <;> rfl
+  have honest := panel.honest_routeOn active demand checked someRow levels zero unit weight listed positive
   cases selected : panel.report unit with
   | all signs =>
+    rw [selected] at honest
     change true = _
     symm
     apply List.all_eq_true.mpr
-    intro i member
+    intro i _
     cases enabled : active i with
-    | false => simp only [Bool.not_false, Bool.true_or]
+    | false => rfl
     | true =>
-      simp only [Bool.not_true, Bool.false_or]
-      have promised (value : Bool) :
-          (panel.response unit i value == Bool.xor (signs i) (value && demand i)) = true := by
-        obtain ⟨setting, seen, valueAt⟩ := levels i enabled value
-        have row := valid setting seen
-        rw [selected] at row
-        have entry := List.all_eq_true.mp row i member
-        simpa only [enabled, Bool.not_true, Bool.false_or, Panel.observe, valueAt] using entry
-      rw [rows i]
-      exact pass_of_rows (promised false) (promised true)
+      change passes (demand i) (panel.response unit i) = true
+      exact beq_iff_eq.mpr (honest i enabled)
   | failure i sign =>
-    obtain ⟨setting, seen⟩ := someRow
-    have row := valid setting seen
-    rw [selected] at row
-    have enabled : active i = true := (Bool.and_eq_true_iff.mp row).1
-    have promised (value : Bool) :
-        (panel.response unit i value == Bool.xor sign (value && !demand i)) = true := by
-      obtain ⟨setting, seen, valueAt⟩ := levels i enabled value
-      have row := valid setting seen
-      rw [selected] at row
-      have entry := (Bool.and_eq_true_iff.mp row).2
-      simpa only [Panel.observe, valueAt] using entry
+    rw [selected] at honest
+    have failed : passes (demand i) (panel.response unit i) = false := by
+      have differs : panel.parityProfile unit i = !demand i := honest.2
+      change (panel.parityProfile unit i == demand i) = false
+      rw [differs]
+      cases demand i <;> rfl
     change false = _
     cases pass : (List.finRange count).all (fun i => !active i || passes (demand i) (panel.response unit i))
     · rfl
     · have passed := List.all_eq_true.mp pass i (List.mem_finRange i)
-      simp only [enabled, Bool.not_true, Bool.false_or] at passed
-      rw [rows i] at passed
-      rw [fail_of_rows (promised false) (promised true)] at passed
+      have enabled : active i = true := honest.1
+      rw [enabled, failed] at passed
       cases passed
 
 /-- The factor form of a panel leaves its reporting function arbitrary.

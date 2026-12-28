@@ -1,0 +1,204 @@
+import Thesis.Causality.ResponseParityRouting
+import Thesis.Causality.ResponseParityMeasurement
+
+namespace Thesis.Causality.ResponseParityMeasurement
+
+open Probability FiniteProbRecord
+
+/-!
+# Realize three-coordinate routing counts as a finite record
+
+Each pattern uses the bits of a code between zero and seven to mark
+its failed coordinates. Only the all-pass code may use the all-pass
+label. The other rows list precisely the failed coordinates. The
+resulting probability record preserves both complete marginals.
+-/
+
+namespace ThreeFailureAllocation
+
+private def codes : List (Fin 8) := List.finRange 8
+private def arms : List (Fin 3) := List.finRange 3
+
+private theorem codes_list : codes = [0, 1, 2, 3, 4, 5, 6, 7] := by decide
+private theorem code_cases (mask : Fin 8) :
+    mask = 0 ∨ mask = 1 ∨ mask = 2 ∨ mask = 3 ∨ mask = 4 ∨ mask = 5 ∨ mask = 6 ∨ mask = 7 := by
+  have exhaustive : ∀ mask : Fin 8,
+      mask = 0 ∨ mask = 1 ∨ mask = 2 ∨ mask = 3 ∨ mask = 4 ∨ mask = 5 ∨ mask = 6 ∨ mask = 7 := by decide
+  exact exhaustive mask
+
+private def parity (demand : Word 3) (mask : Fin 8) : Word 3 :=
+  fun i => Bool.xor (demand i) (mask.val.testBit i.val)
+
+private def tags (mask : Fin 8) : List (Route 3) :=
+  if mask.val = 0 then [none] else
+    (arms.filter (fun i => mask.val.testBit i.val)).map some
+
+-- Computing these closed rows once keeps the subsequent mass proofs arithmetic.
+private theorem tags_zero : tags 0 = [none] := by decide
+private theorem tags_one : tags 1 = [some 0] := by decide
+private theorem tags_two : tags 2 = [some 1] := by decide
+private theorem tags_three : tags 3 = [some 0, some 1] := by decide
+private theorem tags_four : tags 4 = [some 2] := by decide
+private theorem tags_five : tags 5 = [some 0, some 2] := by decide
+private theorem tags_six : tags 6 = [some 1, some 2] := by decide
+private theorem tags_seven : tags 7 = [some 0, some 1, some 2] := by decide
+
+private def profileWeight (cells : ThreeFailureMasses) (allPass : Nat) (mask : Fin 8) : Nat :=
+  match mask.val with
+  | 0 => allPass
+  | 1 => cells.onlyFirst
+  | 2 => cells.onlySecond
+  | 3 => cells.firstSecond
+  | 4 => cells.onlyThird
+  | 5 => cells.firstThird
+  | 6 => cells.secondThird
+  | _ => cells.allThree
+
+variable {cells : ThreeFailureMasses} {labels : ThreeFailureLabels}
+
+private def flow (allocation : ThreeFailureAllocation cells labels) (allPass : Nat)
+    (mask : Fin 8) (route : Route 3) : Nat :=
+  match mask.val, route with
+  | 0, none => allPass
+  | 1, some _ => cells.onlyFirst
+  | 2, some _ => cells.onlySecond
+  | 3, some i => if i.val = 0 then allocation.firstFromFirstSecond
+      else cells.firstSecond - allocation.firstFromFirstSecond
+  | 4, some _ => cells.onlyThird
+  | 5, some i => if i.val = 0 then allocation.firstFromFirstThird else cells.firstThird - allocation.firstFromFirstThird
+  | 6, some i => if i.val = 1 then allocation.secondFromSecondThird
+      else cells.secondThird - allocation.secondFromSecondThird
+  | 7, some i => if i.val = 0 then allocation.firstFromAll
+      else if i.val = 1 then allocation.secondFromAll else allocation.thirdFromAll
+  | _, _ => 0
+
+private def rowAtoms (allocation : ThreeFailureAllocation cells labels) (allPass : Nat)
+    (mask : Fin 8) : List (Route 3 × Nat) :=
+  (tags mask).map (fun route => (route, flow allocation allPass mask route))
+
+private def atoms (allocation : ThreeFailureAllocation cells labels)
+    (demand : Word 3) (allPass : Nat) : List ((Word 3 × Route 3) × Nat) :=
+  codes.flatMap (fun mask => (allocation.rowAtoms allPass mask).map
+    (fun entry => ((parity demand mask, entry.1), entry.2)))
+
+private theorem row_total (allocation : ThreeFailureAllocation cells labels) (allPass : Nat) (mask : Fin 8) :
+    totalMass (allocation.rowAtoms allPass mask) = profileWeight cells allPass mask := by
+  have first := allocation.firstPairBound
+  have second := allocation.secondPairBound
+  have third := allocation.thirdPairBound
+  have all := allocation.allSplit
+  rcases code_cases mask with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [rowAtoms, tags_zero, tags_one, tags_two, tags_three, tags_four, tags_five,
+      tags_six, tags_seven, flow, profileWeight, totalMass] <;> omega
+
+private def parityAtoms (cells : ThreeFailureMasses) (demand : Word 3) (allPass : Nat) :
+    List (Word 3 × Nat) := codes.map (fun mask => (parity demand mask, profileWeight cells allPass mask))
+
+private def labelAtoms (labels : ThreeFailureLabels) (allPass : Nat) : List (Route 3 × Nat) :=
+  [(none, allPass), (some 0, labels.first), (some 1, labels.second), (some 2, labels.third)]
+
+private theorem const_mass (row : List (Route 3 × Nat)) (value : Bool) :
+    eventMass row (fun _ => value) = if value then totalMass row else 0 := by
+  cases value
+  · exact eventMass_false _
+  · exact eventMass_top _
+
+private theorem parity_mass (allocation : ThreeFailureAllocation cells labels)
+    (demand : Word 3) (allPass : Nat) (event : Event (Word 3)) :
+    eventMass (allocation.atoms demand allPass) (fun pair => event pair.1) =
+      eventMass (parityAtoms cells demand allPass) event := by
+  unfold atoms parityAtoms
+  generalize codes = indices
+  induction indices with
+  | nil => rfl
+  | cons mask rest inductionHypothesis =>
+    simp only [List.flatMap_cons, eventMass_append, eventMass_map_labels, List.map_cons]
+    rw [const_mass, allocation.row_total, inductionHypothesis]
+    cases holds : event (parity demand mask) <;> simp [eventMass, holds]
+
+private theorem report_mass (allocation : ThreeFailureAllocation cells labels)
+    (demand : Word 3) (allPass : Nat) (event : Event (Route 3)) :
+    eventMass (allocation.atoms demand allPass) (fun pair => event pair.2) =
+      eventMass (labelAtoms labels allPass) event := by
+  have first := allocation.firstTotal
+  have second := allocation.secondTotal
+  have third := allocation.thirdTotal
+  simp only [atoms, codes_list, List.flatMap_cons, List.flatMap_nil, eventMass_append, eventMass_map_labels]
+  cases pass : event none <;> cases left : event (some 0) <;> cases middle : event (some 1) <;>
+    cases right : event (some 2) <;>
+    simp [rowAtoms, tags_zero, tags_one, tags_two, tags_three, tags_four, tags_five,
+      tags_six, tags_seven, flow, labelAtoms, eventMass, pass, left, middle, right] <;> omega
+
+private theorem honest_tag (demand : Word 3) (mask : Fin 8) (route : Route 3) (listed : route ∈ tags mask) :
+    route.HonestOn (fun _ => true) demand (parity demand mask) := by
+  by_cases pass : mask.val = 0
+  · have all : route = none := by simpa only [tags, if_pos pass, List.mem_singleton] using listed
+    subst route
+    intro i _
+    change Bool.xor (demand i) (mask.val.testBit i.val) = demand i
+    rw [pass]
+    simp
+  · rw [tags, if_neg pass] at listed
+    obtain ⟨i, hit, rfl⟩ := List.mem_map.mp listed
+    have failed := (List.mem_filter.mp hit).2
+    refine ⟨rfl, ?_⟩
+    change Bool.xor (demand i) (mask.val.testBit i.val) = !demand i
+    rw [failed]
+    cases demand i <;> rfl
+
+private theorem parity_total (cells : ThreeFailureMasses) (demand : Word 3) (allPass : Nat) :
+    totalMass (parityAtoms cells demand allPass) = allPass + cells.total := by
+  simp [parityAtoms, codes_list, totalMass, profileWeight, ThreeFailureMasses.total]
+  omega
+
+/-- The expected distribution of parity profiles on the supplied scale. -/
+def parityRecord (cells : ThreeFailureMasses) (demand : Word 3) (allPass : Nat)
+    (positive : 0 < allPass + cells.total) : FiniteProbRecord (Word 3) :=
+  ⟨parityAtoms cells demand allPass, allPass + cells.total, positive, parity_total cells demand allPass⟩
+
+/-- The advertised report frequencies on that same scale. -/
+def reportRecord (labels : ThreeFailureLabels) (allPass : Nat)
+    (positive : 0 < allPass + (labels.first + labels.second + labels.third)) : FiniteProbRecord (Route 3) :=
+  ⟨labelAtoms labels allPass, allPass + (labels.first + labels.second + labels.third), positive, by
+    simp [labelAtoms, totalMass, Nat.add_assoc]⟩
+
+/-- The normalized rational allocation that can be used as a menu row. -/
+def record (allocation : ThreeFailureAllocation cells labels) (demand : Word 3) (allPass : Nat)
+    (positive : 0 < allPass + cells.total) : FiniteProbRecord (Word 3 × Route 3) where
+  atoms := allocation.atoms demand allPass
+  den := allPass + cells.total
+  den_pos := positive
+  total_mass := by
+    have mass := allocation.parity_mass demand allPass topEvent
+    simpa only [topEvent, eventMass_top, parity_total] using mass
+
+theorem parity_marginal (allocation : ThreeFailureAllocation cells labels) (demand : Word 3) (allPass : Nat)
+    (positive : 0 < allPass + cells.total) (event : Event (Word 3)) :
+    (((allocation.record demand allPass positive).map Prod.fst).probVal event).Equiv
+      ((parityRecord cells demand allPass positive).probVal event) := by
+  refine QProb.equiv_trans ((allocation.record demand allPass positive).map_probVal Prod.fst event) ?_
+  simp only [QProb.Equiv, probVal, record, parityRecord]
+  rw [allocation.parity_mass demand allPass event]
+
+theorem report_marginal (allocation : ThreeFailureAllocation cells labels) (demand : Word 3) (allPass : Nat)
+    (positive : 0 < allPass + cells.total) (labelPositive : 0 < allPass + (labels.first + labels.second + labels.third))
+    (event : Event (Route 3)) :
+    (((allocation.record demand allPass positive).map Prod.snd).probVal event).Equiv
+      ((reportRecord labels allPass labelPositive).probVal event) := by
+  refine QProb.equiv_trans ((allocation.record demand allPass positive).map_probVal Prod.snd event) ?_
+  simp only [QProb.Equiv, probVal, record, reportRecord]
+  rw [allocation.report_mass demand allPass event, allocation.cuts.total]
+
+theorem honest (allocation : ThreeFailureAllocation cells labels) (demand : Word 3) (allPass : Nat)
+    (positive : 0 < allPass + cells.total) (atom : (Word 3 × Route 3) × Nat)
+    (listed : atom ∈ (allocation.record demand allPass positive).atoms) :
+    atom.1.2.HonestOn (fun _ => true) demand atom.1.1 := by
+  change atom ∈ allocation.atoms demand allPass at listed
+  obtain ⟨mask, _, outgoing⟩ := List.mem_flatMap.mp listed
+  obtain ⟨⟨route, count⟩, row, rfl⟩ := List.mem_map.mp outgoing
+  obtain ⟨tag, admitted, same⟩ := List.mem_map.mp row
+  have route_eq : tag = route := congrArg Prod.fst same
+  exact honest_tag demand mask route (route_eq ▸ admitted)
+
+end ThreeFailureAllocation
+end Thesis.Causality.ResponseParityMeasurement
