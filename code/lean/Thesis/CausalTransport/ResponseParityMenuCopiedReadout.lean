@@ -238,6 +238,28 @@ def driver (main proxy : Fin count) (different : main ≠ proxy)
   leftSeparate := leftSeparate
   rightSeparate := rightSeparate
 
+/-- The input vector in the complete menu reference has the declared
+setting law. This marginal does not depend on the report quotas. -/
+theorem reference_settings (law : MenuLaw count menus) (event : Event (Word count)) :
+    ((MenuNative.reference defaultMenu law).probVal
+      (fun observed => event (decodeObservation defaultMenu observed).1.2)).Equiv
+      (law.settings.probVal event) := by
+  refine QProb.equiv_trans (law.reference.map_probVal (encodeObservation defaultMenu) _) ?_
+  refine QProb.equiv_trans (law.reference.probVal_congr _ (fun view => event view.1.2)
+    (fun view => by rw [decode_encode])) ?_
+  refine QProb.equiv_trans ((law.context.product (law.reportTable.product (fairSigns count))).map_probVal
+    law.referenceRead (fun view => event view.1.2)) ?_
+  refine QProb.equiv_trans ((law.context.product _).probVal_congr _
+    (fun unit => event unit.1.2 && topEvent unit.2) (fun unit => (Bool.and_true _).symm)) ?_
+  refine QProb.equiv_trans (law.context.product_probVal _ (fun context => event context.2) topEvent) ?_
+  have settings : (law.context.probVal (fun context => event context.2)).Equiv (law.settings.probVal event) := by
+    refine QProb.equiv_trans (law.context.probVal_congr _
+      (fun context => topEvent context.1 && event context.2) (fun unit => (Bool.true_and _).symm)) ?_
+    refine QProb.equiv_trans (law.selector.product_probVal law.settings topEvent event) ?_
+    exact QProb.equiv_trans (QProb.mul_congr law.selector.normalization (QProb.equiv_refl _)) (QProb.one_mul _)
+  exact QProb.equiv_trans (QProb.mul_congr settings ((law.reportTable.product (fairSigns count)).normalization))
+    (QProb.mul_one _)
+
 private theorem setting_probVal (law : MenuLaw count menus) (main proxy : Fin count)
     (event : Event (Word count)) :
     ((reference defaultMenu law main proxy).probVal
@@ -255,21 +277,7 @@ private theorem setting_probVal (law : MenuLaw count menus) (main proxy : Fin co
     change event (decodeObservation defaultMenu ((spec defaultMenu proxy).restrictAssignment
       (attach defaultMenu main proxy observed))).1.2 = _
     rw [same]
-  · refine QProb.equiv_trans (law.reference.map_probVal (encodeObservation defaultMenu) _) ?_
-    refine QProb.equiv_trans (law.reference.probVal_congr _ (fun view => event view.1.2)
-      (fun view => by rw [decode_encode])) ?_
-    refine QProb.equiv_trans ((law.context.product (law.reportTable.product (fairSigns count))).map_probVal
-      law.referenceRead (fun view => event view.1.2)) ?_
-    refine QProb.equiv_trans ((law.context.product _).probVal_congr _
-      (fun unit => event unit.1.2 && topEvent unit.2) (fun unit => (Bool.and_true _).symm)) ?_
-    refine QProb.equiv_trans (law.context.product_probVal _ (fun context => event context.2) topEvent) ?_
-    have settings : (law.context.probVal (fun context => event context.2)).Equiv (law.settings.probVal event) := by
-      refine QProb.equiv_trans (law.context.probVal_congr _
-        (fun context => topEvent context.1 && event context.2) (fun unit => (Bool.true_and _).symm)) ?_
-      refine QProb.equiv_trans (law.selector.product_probVal law.settings topEvent event) ?_
-      exact QProb.equiv_trans (QProb.mul_congr law.selector.normalization (QProb.equiv_refl _)) (QProb.one_mul _)
-    exact QProb.equiv_trans (QProb.mul_congr settings ((law.reportTable.product (fairSigns count)).normalization))
-      (QProb.mul_one _)
+  · exact reference_settings defaultMenu law event
 
 private theorem violation_eq_readings (main proxy : Fin count) (different : main ≠ proxy)
     (graph : ObservedGraph (spec defaultMenu proxy).extendSignature)

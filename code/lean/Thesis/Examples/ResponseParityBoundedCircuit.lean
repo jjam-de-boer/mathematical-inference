@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.ResponseParityPolynomialContrast
+import Thesis.CausalTransport.ResponseParityPolynomialIntervention
 
 namespace Thesis.Causality.ResponseParityMeasurement.BoundedCircuit.Examples
 
@@ -80,5 +80,27 @@ theorem soluble_polynomial_gives_disagreement :
         (PolynomialContrast.disagreement coordinate second) :=
   (PolynomialContrast.fits_disagree_iff_rational_zero coordinate).mpr
     ⟨fun _ => SignedRatio.zero, SignedRatio.equiv_refl _⟩
+
+/-- Even for an insoluble polynomial, the copied observation has
+an actual fit and the split intervention always has risk `1/16`. -/
+theorem insoluble_polynomial_identifies_split_risk :
+    Nonempty (PolynomialIntervention.NativeFit constantOne) ∧
+      ∀ fit : PolynomialIntervention.NativeFit constantOne,
+        (PolynomialIntervention.risk fit).Equiv PolynomialIntervention.lower := by
+  refine ⟨⟨PolynomialIntervention.baseline _⟩,
+    (PolynomialIntervention.constant_lower_correct_iff_no_rational_zero constantOne).mpr ?_⟩
+  rintro ⟨_, zero⟩
+  exact (by decide : ¬ SignedRatio.one.Equiv SignedRatio.zero) zero
+
+/-- The same copied observation for the coordinate polynomial
+has models realizing both risks under the same split intervention. -/
+theorem soluble_polynomial_attains_both_split_risks :
+    (∃ fit : PolynomialIntervention.NativeFit coordinate,
+      (PolynomialIntervention.risk fit).Equiv PolynomialIntervention.lower) ∧
+    (∃ fit : PolynomialIntervention.NativeFit coordinate,
+      (PolynomialIntervention.risk fit).Equiv PolynomialIntervention.upper) :=
+  ⟨⟨PolynomialIntervention.baseline _, PolynomialIntervention.baseline_value _⟩,
+    (PolynomialIntervention.attainable_risks coordinate _).mpr
+      (Or.inr ⟨QProb.equiv_refl _, fun _ => SignedRatio.zero, SignedRatio.equiv_refl _⟩)⟩
 
 end Thesis.Causality.ResponseParityMeasurement.BoundedCircuit.Examples

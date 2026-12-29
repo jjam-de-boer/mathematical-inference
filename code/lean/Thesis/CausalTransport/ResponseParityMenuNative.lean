@@ -348,6 +348,17 @@ private theorem output_ne_reporter (i : Fin count) : output i ≠ reporter count
   change count + i.val = count + count + 1 at values
   omega
 
+/-- The measured response and the reporter share the arm source. -/
+theorem output_reporter_connected (i : Fin count) :
+    (graph defaultMenu count).bidirected (output i) (reporter count) = true := by
+  change (latent defaultMenu count).projectedBidirected (output i) (reporter count) = true
+  apply Bool.and_eq_true_iff.mpr
+  refine ⟨?_, ?_⟩
+  · cases h : Nat.beq (output i).val (reporter count).val
+    · rfl
+    · exact False.elim (output_ne_reporter i (Fin.ext (Nat.eq_of_beq_eq_true h)))
+  · exact (finAny_eq_true_iff _).mpr ⟨arm i, Bool.and_eq_true_iff.mpr ⟨arm_at_output i, arm_at_report i⟩⟩
+
 theorem output_injective {i j : Fin count} (same : output i = output j) : i = j := by
   apply Fin.ext
   exact Nat.add_left_cancel (congrArg Fin.val same)
