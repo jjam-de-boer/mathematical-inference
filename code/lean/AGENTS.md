@@ -809,6 +809,14 @@ consolidate overlaps, and request approval before changing this section.
   same positive all-pass frequency force multiplication of the native
   response rates. A fixed observed law with all-pass probability 1/4096
   realizes every rational operand pair in [1/16, 1/8] and its product.
+  Addition, calibrated scaling, fixed rates, and closed intervals
+  with rational endpoints 0 ≤ L ≤ U < 1 can share one observed menu.
+  Every native fit on the declared projection obeys the gate equations
+  and interval inequalities on the same response rates. A common factor
+  bank with valid routing constructs a full fit. The standalone interval
+  gate attains every rational rate in its interval, including zero and
+  singleton cases. A fixed affine conversion maps the full multiplication
+  output interval onto the input interval.
   General arithmetic compilation remains open.
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
