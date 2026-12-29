@@ -181,6 +181,22 @@ theorem relabel_all_pass
   refine QProb.equiv_trans (reports.map_probVal arms.reportRoute Option.isNone) ?_
   exact reports.probVal_congr _ _ (fun route => by cases route <;> rfl)
 
+/-- Relabelling preserves the event that the report avoids a designated
+local failure label. Distinct local arms map to distinct panel arms. -/
+theorem relabel_avoids (reports : FiniteProbRecord (Route arity)) (i : Fin arity) :
+    (((reports.map arms.reportRoute).probVal (fun route => !(singletonEvent (some (arms.index i)) route)))).Equiv
+      (reports.probVal (fun route => !(singletonEvent (some i) route))) := by
+  refine QProb.equiv_trans (reports.map_probVal arms.reportRoute _) ?_
+  apply reports.probVal_congr
+  intro route
+  congr 1
+  cases route with
+  | none => rfl
+  | some j =>
+    apply Bool.eq_iff_iff.mpr
+    simp only [TestedArms.reportRoute, Option.map_some, singletonEvent, decide_eq_true_eq, Option.some.injEq]
+    exact ⟨arms.injective, congrArg arms.index⟩
+
 private def liftRead (pair : Word count × (Word arity × Route arity)) : Word count × Route count :=
   (arms.write pair.1 pair.2.1, arms.reportRoute pair.2.2)
 
@@ -334,5 +350,46 @@ def MenuAllocation.ofLocalRows {count menus : Nat} {law : MenuLaw count menus}
   honest := fun menu atom listed positive =>
     (rows menu).mask_eq ▸ (rows menu).arms.lift_honest factors (law.demand menu)
       (rows menu).routing (rows menu).honest atom listed positive
+
+/-- An active passing arm cannot be named by an honest failure report.
+Thus the advertised probability of avoiding its failure label bounds
+that arm's pass rate. Zero-weight atoms impose no restriction. -/
+theorem MenuAllocation.pass_le_avoids {menus count : Nat} {law : MenuLaw count menus}
+    (allocation : MenuAllocation law) (menu : Fin menus) (arm : Fin count) :
+    ((allocation.factors arm).probVal (singletonEvent (law.demand menu arm))).LE
+      ((law.reports menu).probVal (fun route => !(singletonEvent (some arm) route))) := by
+  let row := allocation.routing menu
+  let passing : Event (Word count) := fun word => singletonEvent (law.demand menu arm) (word arm)
+  let avoids : Event (Route count) := fun route => !(singletonEvent (some arm) route)
+  have both : (row.probVal (fun pair => passing pair.1)).Equiv
+      (row.probVal (fun pair => passing pair.1 && avoids pair.2)) := by
+    apply probVal_congr_on_atoms
+    intro pair weight listed positive
+    cases checked : passing pair.1
+    · simp only [Bool.false_and]
+    · have kept : avoids pair.2 = true := by
+        cases selected : singletonEvent (some arm) pair.2 with
+        | false => simp only [avoids, selected, Bool.not_false]
+        | true =>
+          have named : pair.2 = some arm := of_decide_eq_true selected
+          have valid := allocation.honest menu (pair, weight) listed positive
+          change pair.2.HonestOn _ _ pair.1 at valid
+          rw [named] at valid
+          have pass : pair.1 arm = law.demand menu arm := of_decide_eq_true checked
+          have fail : pair.1 arm = !(law.demand menu arm) := valid.2
+          have incompatible := pass.symm.trans fail
+          have different (bit : Bool) : bit ≠ !bit := by cases bit <;> decide
+          exact False.elim (different _ incompatible)
+      simp only [kept, Bool.true_and]
+  have bounded : (row.probVal (fun pair => passing pair.1 && avoids pair.2)).LE
+      (row.probVal (fun pair => avoids pair.2)) := by
+    apply Nat.mul_le_mul_right
+    exact eventMass_mono _ _ _ (fun pair selected => (Bool.and_eq_true_iff.mp selected).2)
+  have product := QProb.equiv_trans
+    (QProb.equiv_symm (FiniteProduct.record_coordinate_probVal count Bool allocation.factors arm _))
+    (QProb.equiv_trans (allocation.parityMarginal menu passing) (row.map_probVal Prod.fst passing))
+  have report := QProb.equiv_trans (QProb.equiv_symm (row.map_probVal Prod.snd avoids))
+    (allocation.reportMarginal menu avoids)
+  exact QProb.le_congr (QProb.equiv_symm (QProb.equiv_trans product both)) report bounded
 
 end Thesis.Causality.ResponseParityMeasurement

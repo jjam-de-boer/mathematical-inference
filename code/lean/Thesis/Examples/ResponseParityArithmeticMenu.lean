@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.ResponseParityAffine
+import Thesis.CausalTransport.ResponseParityInterval
 
 namespace Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples
 
@@ -124,5 +125,29 @@ theorem affine_chart_ends :
   intro fit
   have reject : ¬ MultiplicationGate.lowerBound.Equiv (AffineGate.evaluate upperProduct.val) := by decide
   exact reject ((AffineGate.fit_iff affineLayout upperProduct _).mp fit)
+
+private def intervalLayout : TestedArms 3 3 := ⟨id, fun same => same⟩
+
+private def positiveInterval : IntervalGate.Bounds := ⟨1, 2, 16, by decide, by decide⟩
+
+/-- One observed law attains both interval endpoints. Smaller and
+larger risks are excluded even when the hidden topology varies. -/
+theorem interval_endpoints :
+    IntervalGate.Attainable intervalLayout positiveInterval ⟨1, 16, by decide⟩ ∧
+    IntervalGate.Attainable intervalLayout positiveInterval ⟨1, 8, by decide⟩ ∧
+    ¬ IntervalGate.Attainable intervalLayout positiveInterval ⟨1, 32, by decide⟩ ∧
+    ¬ IntervalGate.Attainable intervalLayout positiveInterval ⟨1, 4, by decide⟩ := by
+  have tooSmall : ¬ positiveInterval.low.LE ⟨1, 32, by decide⟩ := by decide
+  have tooLarge : ¬ (show QProb from ⟨1, 4, by decide⟩).LE positiveInterval.high := by decide
+  exact ⟨(IntervalGate.attainable_iff _ _ _).mpr ⟨by decide, by decide⟩,
+    (IntervalGate.attainable_iff _ _ _).mpr ⟨by decide, by decide⟩,
+    fun fit => tooSmall ((IntervalGate.attainable_iff _ _ _).mp fit).1,
+    fun fit => tooLarge ((IntervalGate.attainable_iff _ _ _).mp fit).2⟩
+
+/-- A zero target remains attainable even though the same row must
+realize an exact report distribution with zero all-pass mass. -/
+theorem interval_zero_attained :
+    IntervalGate.Attainable intervalLayout ⟨0, 1, 4, by decide, by decide⟩ QProb.zero :=
+  (IntervalGate.attainable_iff _ _ _).mpr ⟨by decide, by decide⟩
 
 end Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples

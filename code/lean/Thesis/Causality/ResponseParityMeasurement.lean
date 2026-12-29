@@ -91,7 +91,8 @@ private theorem onPositiveAtom_of_zero (record : FiniteProbRecord Ω) (event : E
     rw [zero] at mass
     exact False.elim (Nat.lt_irrefl 0 mass)
 
-private theorem probVal_congr_on_atoms (record : FiniteProbRecord Ω) (left right : Event Ω)
+/-- Events that agree at each positive-weight atom have equal mass. -/
+theorem probVal_congr_on_atoms (record : FiniteProbRecord Ω) (left right : Event Ω)
     (same : ∀ unit weight, (unit, weight) ∈ record.atoms → 0 < weight → left unit = right unit) :
     (record.probVal left).Equiv (record.probVal right) := by
   let difference : Event Ω := fun unit => !(left unit == right unit)

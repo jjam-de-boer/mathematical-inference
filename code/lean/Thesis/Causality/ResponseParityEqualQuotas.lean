@@ -53,25 +53,6 @@ private def panel := FiniteProduct.record 3 (fun _ => Bool) factors
 /-- The probability that the named arm meets its demand. -/
 def passRate (arm : Fin 3) : QProb := (factors arm).probVal (singletonEvent (demand arm))
 
-private def commonPassing (reports : FiniteProbRecord (Route 3)) (arm : Fin 3) : QProb :=
-  ⟨commonAllPass factors demand reports + (commonFailureCells factors demand reports).failuresWhilePassing arm,
-    reports.den * (panel factors).den, Nat.mul_pos reports.den_pos (panel factors).den_pos⟩
-
-private theorem common_passing_eq (reports : FiniteProbRecord (Route 3)) (arm : Fin 3) :
-    (commonPassing factors demand reports arm).Equiv (passRate factors demand arm) := by
-  let event : Event (Word 3) := fun word => word arm == demand arm
-  have asProduct : (commonPassing factors demand reports arm).Equiv ((panel factors).probVal event) := by
-    simp only [QProb.Equiv, commonPassing, commonAllPass, commonFailureCells,
-      ThreeFailureMasses.failuresWhilePassing_scale, ← Nat.mul_add, passing_count, probVal, panel, event]
-    ac_rfl
-  refine QProb.equiv_trans asProduct ?_
-  have event_eq : event = fun word => singletonEvent (demand arm) (word arm) := by
-    funext word
-    dsimp [event, singletonEvent]
-    cases word arm <;> cases demand arm <;> rfl
-  rw [event_eq]
-  exact FiniteProduct.record_coordinate_probVal 3 Bool factors arm (singletonEvent (demand arm))
-
 private theorem common_passing_bound (reports : FiniteProbRecord (Route 3))
     (thirdActive : Bool) (arm : Fin 3) (small : (passRate factors demand arm).LE (passLimit thirdActive)) :
     slots thirdActive * (commonAllPass factors demand reports + (commonFailureCells factors demand reports).failuresWhilePassing arm) ≤
