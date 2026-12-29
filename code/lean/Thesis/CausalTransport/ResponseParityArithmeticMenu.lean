@@ -1,5 +1,6 @@
 import Thesis.CausalTransport.ResponseParityAddition
 import Thesis.CausalTransport.ResponseParityRateScaling
+import Thesis.CausalTransport.ResponseParityRateConstant
 
 namespace Thesis.Causality.ResponseParityMeasurement
 
@@ -97,6 +98,7 @@ inductive ArithmeticGate (count : Nat)
   | multiply (layout : MultiplicationGate.Layout count) (pass : BoundedRate) (positive : 0 < pass.val.num)
   | add (layout : AdditionGate.Layout count)
   | scale (layout : RateScaling.Layout count) (calibration : RateScaling.Calibration)
+  | constant (arm : Fin count) (pass : BoundedRate)
 
 namespace ArithmeticGate
 
@@ -105,6 +107,7 @@ variable {count : Nat}
 def width : ArithmeticGate count → Nat
   | .multiply .. | .scale .. => 2
   | .add .. => 4
+  | .constant .. => 1
 
 theorem width_positive (gate : ArithmeticGate count) : 0 < gate.width := by
   cases gate <;> simp only [width] <;> decide
@@ -114,12 +117,14 @@ def law (gate : ArithmeticGate count) : MenuLaw count gate.width :=
   | .multiply layout pass _ => MultiplicationGate.law layout pass
   | .add layout => AdditionGate.law layout
   | .scale layout calibration => (RateScaling.menu layout calibration).law
+  | .constant arm pass => RateConstant.law arm pass
 
 theorem admissible (gate : ArithmeticGate count) : gate.law.Admissible := by
   cases gate with
   | multiply layout pass _ => exact MultiplicationGate.admissible layout pass
   | add layout => exact AdditionGate.admissible layout
   | scale layout calibration => exact (RateScaling.menu layout calibration).admissible
+  | constant arm pass => exact RateConstant.admissible arm pass
 
 /-- The arithmetic equation enforced at the gates' shared arm rates. -/
 def Constraint (gate : ArithmeticGate count) (factors : Fin count → FiniteProbRecord Bool) : Prop :=
@@ -134,6 +139,7 @@ def Constraint (gate : ArithmeticGate count) (factors : Fin count → FiniteProb
   | .scale layout calibration =>
     (calibration.left.val.mul (rates (RateScaling.right layout))).Equiv
       (calibration.right.val.mul (rates (RateScaling.left layout)))
+  | .constant arm pass => (rates arm).Equiv pass.val
 
 theorem constraint_of_products (gate : ArithmeticGate count) (factors : Fin count → FiniteProbRecord Bool)
     (products : gate.law.ProductEquations factors) : gate.Constraint factors := by
@@ -141,6 +147,7 @@ theorem constraint_of_products (gate : ArithmeticGate count) (factors : Fin coun
   | multiply layout pass positive => exact MultiplicationGate.multiplication_of_products layout pass positive factors products
   | add layout => exact AdditionGate.addition_of_products layout factors products
   | scale layout calibration => exact RateScaling.cross_of_products layout calibration factors products
+  | constant arm pass => exact RateConstant.eq_of_products arm pass factors products
 
 /-- Sufficient local conditions for constructing witnesses. They
 include the bounds needed by the fixed report quotas. -/
@@ -152,6 +159,7 @@ def Routable (gate : ArithmeticGate count) (factors : Fin count → FiniteProbRe
     let rows := RateScaling.menu layout calibration
     rows.Equations factors ∧
       ∀ row slot, (rows.rate factors row slot).LE (EqualQuotas.passLimit false)
+  | .constant arm pass => (MultiplicationGate.armRate factors arm).Equiv pass.val
 
 def localRow (gate : ArithmeticGate count) (factors : Fin count → FiniteProbRecord Bool)
     (routed : gate.Routable factors) (row : Fin gate.width) :
@@ -164,6 +172,7 @@ def localRow (gate : ArithmeticGate count) (factors : Fin count → FiniteProbRe
     have certificates : rows.Equations factors ∧
         ∀ row slot, (rows.rate factors row slot).LE (EqualQuotas.passLimit false) := routed
     exact rows.localRow factors row (certificates.1 row) (certificates.2 row)
+  | constant arm pass => exact RateConstant.localRow arm pass factors routed row
 
 end ArithmeticGate
 

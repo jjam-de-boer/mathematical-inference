@@ -15,156 +15,223 @@ divided by its positive operand.
 
 abbrev InputRate := MultiplicationGate.InputRate
 
-private def sumRate (a b : InputRate) : QProb := a.val.add b.val
+/-- The arithmetic conditions sufficient for the asymmetric report
+quotas. The operands may have different bounds as long as their sum,
+complementary ratios, and auxiliary rates remain in the quota range. -/
+structure QuotaOperands where
+  left : QProb
+  right : QProb
+  leftSmall : left.LE EqualQuotas.quarter
+  rightSmall : right.LE EqualQuotas.quarter
+  sumSmall : (left.add right).LE EqualQuotas.quarter
+  leftRoom : fixedPass.val.LE (left.mul EqualQuotas.quarter)
+  rightRoom : fixedPass.val.LE (right.mul EqualQuotas.quarter)
+  leftCompare : left.LE (QProb.scale 3 right)
+  rightCompare : right.LE (QProb.scale 3 left)
 
-private theorem input_positive (a : InputRate) : 0 < a.val.num := by
-  have lower := a.lower
-  change 1 * a.val.den ≤ a.val.num * 16 at lower
-  exact Nat.pos_of_mul_pos_right (Nat.lt_of_lt_of_le (Nat.mul_pos Nat.zero_lt_one a.val.den_pos) lower)
+namespace QuotaOperands
 
-private theorem sum_bound (a b : InputRate) : (sumRate a b).LE EqualQuotas.quarter :=
-  QProb.le_trans (QProb.add_le_add a.upper b.upper) (by decide)
+def value (inputs : QuotaOperands) (side : Bool) : QProb := if side then inputs.right else inputs.left
 
-private def sideInput (a b : InputRate) (side : Bool) : InputRate := if side then b else a
+private theorem operand_small (inputs : QuotaOperands) (side : Bool) : (inputs.value side).LE EqualQuotas.quarter := by
+  cases side
+  · exact inputs.leftSmall
+  · exact inputs.rightSmall
 
-private def slackRate (a : InputRate) : QProb := fixedPass.val.div a.val (input_positive a)
+private theorem room (inputs : QuotaOperands) (side : Bool) :
+    fixedPass.val.LE ((inputs.value side).mul EqualQuotas.quarter) := by
+  cases side
+  · exact inputs.leftRoom
+  · exact inputs.rightRoom
 
-private theorem slack_bound (a : InputRate) : (slackRate a).LE EqualQuotas.quarter := by
-  have lower := a.lower
-  change 1 * a.val.den ≤ a.val.num * 16 at lower
-  change (1 * a.val.den) * 4 ≤ 1 * (4096 * a.val.num)
-  omega
+private theorem operand_positive (inputs : QuotaOperands) (side : Bool) :
+    0 < (inputs.value side).num := by
+  have bound := inputs.room side
+  change 1 * ((inputs.value side).den * 4) ≤ ((inputs.value side).num * 1) * 4096 at bound
+  exact Nat.pos_of_mul_pos_right (Nat.pos_of_mul_pos_right
+    (Nat.lt_of_lt_of_le (Nat.mul_pos Nat.zero_lt_one (Nat.mul_pos (inputs.value side).den_pos (by decide))) bound))
 
-private theorem slack_product (a : InputRate) : ((slackRate a).mul a.val).Equiv fixedPass.val :=
-  QProb.equiv_trans (QProb.mul_comm _ _) (QProb.mul_div_cancel fixedPass.val a.val (input_positive a))
+private def slackRate (inputs : QuotaOperands) (side : Bool) : QProb :=
+  fixedPass.val.div (inputs.value side) (inputs.operand_positive side)
 
-private def leftMass (a b : InputRate) : Nat := a.val.num * b.val.den
-private def rightMass (a b : InputRate) : Nat := b.val.num * a.val.den
-private def ratioTotal (a b : InputRate) : Nat := leftMass a b + rightMass a b
+private theorem slack_bound (inputs : QuotaOperands) (side : Bool) :
+    (inputs.slackRate side).LE EqualQuotas.quarter := by
+  have bound := inputs.room side
+  change 1 * ((inputs.value side).den * 4) ≤ ((inputs.value side).num * 1) * 4096 at bound
+  change (1 * (inputs.value side).den) * 4 ≤ 1 * (4096 * (inputs.value side).num)
+  simpa only [Nat.one_mul, Nat.mul_one, Nat.mul_comm 4096] using bound
 
-private def ratioFactor (a b : InputRate) : FiniteProbRecord Bool where
-  atoms := [(false, rightMass a b), (true, leftMass a b)]
-  den := ratioTotal a b
-  den_pos := Nat.lt_of_lt_of_le (Nat.mul_pos (input_positive a) b.val.den_pos) (Nat.le_add_right _ _)
+private theorem slack_product (inputs : QuotaOperands) (side : Bool) :
+    ((inputs.slackRate side).mul (inputs.value side)).Equiv fixedPass.val :=
+  QProb.equiv_trans (QProb.mul_comm _ _)
+    (QProb.mul_div_cancel fixedPass.val _ (inputs.operand_positive side))
+
+private def leftMass (inputs : QuotaOperands) : Nat := inputs.left.num * inputs.right.den
+private def rightMass (inputs : QuotaOperands) : Nat := inputs.right.num * inputs.left.den
+private def ratioTotal (inputs : QuotaOperands) : Nat := inputs.leftMass + inputs.rightMass
+
+private def ratioFactor (inputs : QuotaOperands) : FiniteProbRecord Bool where
+  atoms := [(false, inputs.rightMass), (true, inputs.leftMass)]
+  den := inputs.ratioTotal
+  den_pos := Nat.lt_of_lt_of_le (Nat.mul_pos (inputs.operand_positive false) inputs.right.den_pos) (Nat.le_add_right _ _)
   total_mass := by
     simp only [totalMass, Nat.add_zero, ratioTotal]
     exact Nat.add_comm _ _
 
-private theorem dominates (a b : InputRate) : leftMass a b ≤ 2 * rightMass a b := by
-  have bound : a.val.LE (QProb.scale 2 b.val) :=
-    QProb.le_trans a.upper (QProb.le_trans (by decide) (QProb.scale_le_scale 2 b.lower))
-  change leftMass a b ≤ (2 * b.val.num) * a.val.den at bound
-  rw [Nat.mul_assoc] at bound
-  exact bound
-
-private theorem ratio_bound (a b : InputRate) (side : Bool) :
-    ((ratioFactor a b).probVal (singletonEvent (!side))).LE EqualQuotas.threeQuarters := by
-  have left := dominates a b
-  have right := dominates b a
-  change rightMass a b ≤ 2 * leftMass a b at right
+private theorem ratio_bound (inputs : QuotaOperands) (side : Bool) :
+    ((inputs.ratioFactor).probVal (singletonEvent (!side))).LE EqualQuotas.threeQuarters := by
+  have left := inputs.leftCompare
+  have right := inputs.rightCompare
+  change inputs.leftMass ≤ (3 * inputs.right.num) * inputs.left.den at left
+  change inputs.rightMass ≤ (3 * inputs.left.num) * inputs.right.den at right
+  rw [Nat.mul_assoc] at left right
+  change inputs.leftMass ≤ 3 * inputs.rightMass at left
+  change inputs.rightMass ≤ 3 * inputs.leftMass at right
   cases side
-  · change (leftMass a b + 0) * 4 ≤ 3 * ratioTotal a b
+  · change (inputs.leftMass + 0) * 4 ≤ 3 * inputs.ratioTotal
     unfold ratioTotal
     omega
-  · change (rightMass a b + 0) * 4 ≤ 3 * ratioTotal a b
+  · change (inputs.rightMass + 0) * 4 ≤ 3 * inputs.ratioTotal
     unfold ratioTotal
     omega
 
-private theorem sum_ratio (a b : InputRate) (side : Bool) :
-    ((sumRate a b).mul ((ratioFactor a b).probVal (singletonEvent (!side)))).Equiv (sideInput a b side).val := by
+private theorem sum_ratio (inputs : QuotaOperands) (side : Bool) :
+    ((inputs.left.add inputs.right).mul (inputs.ratioFactor.probVal (singletonEvent (!side)))).Equiv
+      (inputs.value side) := by
   cases side
-  · change (ratioTotal a b * (leftMass a b + 0)) * a.val.den =
-      a.val.num * ((a.val.den * b.val.den) * ratioTotal a b)
+  · change (inputs.ratioTotal * (inputs.leftMass + 0)) * inputs.left.den =
+      inputs.left.num * ((inputs.left.den * inputs.right.den) * inputs.ratioTotal)
     simp only [Nat.add_zero, leftMass]
     ac_rfl
-  · change (ratioTotal a b * (rightMass a b + 0)) * b.val.den =
-      b.val.num * ((a.val.den * b.val.den) * ratioTotal a b)
+  · change (inputs.ratioTotal * (inputs.rightMass + 0)) * inputs.right.den =
+      inputs.right.num * ((inputs.left.den * inputs.right.den) * inputs.ratioTotal)
     simp only [Nat.add_zero, rightMass]
     ac_rfl
 
-private def inputFactor (a : InputRate) : FiniteProbRecord Bool :=
-  FixedMeasurementArithmetic.bernoulli ⟨a.val, QProb.le_trans a.upper (by decide)⟩
+private def inputFactor (inputs : QuotaOperands) (side : Bool) : FiniteProbRecord Bool :=
+  FixedMeasurementArithmetic.bernoulli ⟨inputs.value side, QProb.le_trans (inputs.operand_small side) (by decide)⟩
 
-private def resultFactor (a b : InputRate) : FiniteProbRecord Bool :=
-  FixedMeasurementArithmetic.bernoulli ⟨sumRate a b, QProb.le_trans (sum_bound a b) (by decide)⟩
+private def resultFactor (inputs : QuotaOperands) : FiniteProbRecord Bool :=
+  FixedMeasurementArithmetic.bernoulli ⟨inputs.left.add inputs.right, QProb.le_trans inputs.sumSmall (by decide)⟩
 
-private def slackFactor (a : InputRate) : FiniteProbRecord Bool :=
-  FixedMeasurementArithmetic.bernoulli ⟨slackRate a, QProb.le_trans (slack_bound a) (by decide)⟩
+private def slackFactor (inputs : QuotaOperands) (side : Bool) : FiniteProbRecord Bool :=
+  FixedMeasurementArithmetic.bernoulli ⟨inputs.slackRate side, QProb.le_trans (inputs.slack_bound side) (by decide)⟩
 
-private def slotFactor (a b : InputRate) (slot : Fin 6) : FiniteProbRecord Bool :=
-  if slot.val = 0 then inputFactor a
-  else if slot.val = 1 then inputFactor b
-  else if slot.val = 2 then resultFactor a b
-  else if slot.val = 3 then ratioFactor a b
-  else if slot.val = 4 then slackFactor a
-  else slackFactor b
+private def slotFactor (inputs : QuotaOperands) (slot : Fin 6) : FiniteProbRecord Bool :=
+  if slot.val = 0 then inputs.inputFactor false
+  else if slot.val = 1 then inputs.inputFactor true
+  else if slot.val = 2 then inputs.resultFactor
+  else if slot.val = 3 then inputs.ratioFactor
+  else if slot.val = 4 then inputs.slackFactor false
+  else inputs.slackFactor true
+
+end QuotaOperands
 
 variable {count : Nat} (layout : Layout count)
 
 /-- Assign the gate factors, retaining any background factors at the
 other observed arms. -/
-def boxFactors (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) (arm : Fin count) :
+def quotaFactors (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (arm : Fin count) :
     FiniteProbRecord Bool :=
   match layout.lookup arm with
   | none => background arm
-  | some slot => slotFactor a b slot
+  | some slot => inputs.slotFactor slot
 
-theorem boxFactors_outside (a b : InputRate) (background : Fin count → FiniteProbRecord Bool)
+theorem quotaFactors_outside (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool)
     {arm : Fin count} (untested : layout.lookup arm = none) :
-    boxFactors layout a b background arm = background arm := by
-  simp only [boxFactors, untested]
+    quotaFactors layout inputs background arm = background arm := by
+  simp only [quotaFactors, untested]
 
-private theorem slot_factor (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) (slot : Fin 6) :
-    boxFactors layout a b background (layout.index slot) = slotFactor a b slot := by
-  simp only [boxFactors, layout.lookup_index]
+private theorem slot_factor (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (slot : Fin 6) :
+    quotaFactors layout inputs background (layout.index slot) = inputs.slotFactor slot := by
+  simp only [quotaFactors, layout.lookup_index]
 
-theorem box_operand_rate (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
-    MultiplicationGate.armRate (boxFactors layout a b background) (operand layout side) = (sideInput a b side).val := by
+theorem quota_operand_rate (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
+    MultiplicationGate.armRate (quotaFactors layout inputs background) (operand layout side) = inputs.value side := by
   unfold MultiplicationGate.armRate operand
   rw [slot_factor]
   cases side <;> exact FixedMeasurementArithmetic.bernoulli_true _
 
-theorem box_result_rate (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
-    MultiplicationGate.armRate (boxFactors layout a b background) (result layout) = a.val.add b.val := by
+theorem quota_result_rate (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) :
+    MultiplicationGate.armRate (quotaFactors layout inputs background) (result layout) = inputs.left.add inputs.right := by
   unfold MultiplicationGate.armRate result
   rw [slot_factor]
   exact FixedMeasurementArithmetic.bernoulli_true _
 
-private theorem box_auxiliary_rate (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
-    MultiplicationGate.armRate (boxFactors layout a b background) (auxiliary layout side) =
-      slackRate (sideInput a b side) := by
+private theorem quota_auxiliary_rate (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
+    MultiplicationGate.armRate (quotaFactors layout inputs background) (auxiliary layout side) =
+      inputs.slackRate side := by
   unfold MultiplicationGate.armRate auxiliary
   rw [slot_factor]
   cases side <;> exact FixedMeasurementArithmetic.bernoulli_true _
 
-private theorem box_ratio_rate (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
-    ratioRate layout (boxFactors layout a b background) side =
-      (ratioFactor a b).probVal (singletonEvent (!side)) := by
+private theorem quota_ratio_rate (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
+    ratioRate layout (quotaFactors layout inputs background) side =
+      inputs.ratioFactor.probVal (singletonEvent (!side)) := by
   unfold ratioRate ratio
   rw [slot_factor]
   rfl
 
-theorem box_routing (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
-    RoutingConditions layout (boxFactors layout a b background) where
+theorem quota_routing (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) :
+    RoutingConditions layout (quotaFactors layout inputs background) where
   operandSmall := fun side => by
-    rw [box_operand_rate]
-    exact QProb.le_trans (sideInput a b side).upper (by decide)
+    rw [quota_operand_rate]
+    exact inputs.operand_small side
   resultSmall := by
-    rw [box_result_rate]
-    exact sum_bound a b
+    rw [quota_result_rate]
+    exact inputs.sumSmall
   ratioBound := fun side => by
-    rw [box_ratio_rate]
-    exact ratio_bound a b side
+    rw [quota_ratio_rate]
+    exact inputs.ratio_bound side
   auxiliarySmall := fun side => by
-    rw [box_auxiliary_rate]
-    exact slack_bound (sideInput a b side)
+    rw [quota_auxiliary_rate]
+    exact inputs.slack_bound side
   triplePass := fun side => by
-    rw [box_result_rate, box_ratio_rate, box_auxiliary_rate]
-    exact QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) (sum_ratio a b side))
-      (slack_product (sideInput a b side))
+    rw [quota_result_rate, quota_ratio_rate, quota_auxiliary_rate]
+    exact QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) (inputs.sum_ratio side)) (inputs.slack_product side)
   pairPass := fun side => by
-    rw [box_operand_rate, box_auxiliary_rate]
-    exact slack_product (sideInput a b side)
+    rw [quota_operand_rate, quota_auxiliary_rate]
+    exact inputs.slack_product side
+
+private theorem box_room (a : InputRate) : fixedPass.val.LE (a.val.mul EqualQuotas.quarter) := by
+  have lower := a.lower
+  change 1 * a.val.den ≤ a.val.num * 16 at lower
+  change 1 * (a.val.den * 4) ≤ (a.val.num * 1) * 4096
+  omega
+
+private def ofBox (a b : InputRate) : QuotaOperands where
+  left := a.val
+  right := b.val
+  leftSmall := QProb.le_trans a.upper (by decide)
+  rightSmall := QProb.le_trans b.upper (by decide)
+  sumSmall := QProb.le_trans (QProb.add_le_add a.upper b.upper) (by decide)
+  leftRoom := box_room a
+  rightRoom := box_room b
+  leftCompare := QProb.le_trans a.upper (QProb.le_trans (by decide) (QProb.scale_le_scale 3 b.lower))
+  rightCompare := QProb.le_trans b.upper (QProb.le_trans (by decide) (QProb.scale_le_scale 3 a.lower))
+
+private def sideInput (a b : InputRate) (side : Bool) : InputRate := if side then b else a
+
+def boxFactors (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
+    Fin count → FiniteProbRecord Bool :=
+  quotaFactors layout (ofBox a b) background
+
+theorem boxFactors_outside (a b : InputRate) (background : Fin count → FiniteProbRecord Bool)
+    {arm : Fin count} (untested : layout.lookup arm = none) :
+    boxFactors layout a b background arm = background arm :=
+  quotaFactors_outside layout (ofBox a b) background untested
+
+theorem box_operand_rate (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
+    MultiplicationGate.armRate (boxFactors layout a b background) (operand layout side) = (sideInput a b side).val := by
+  cases side <;> exact quota_operand_rate layout (ofBox a b) background _
+
+theorem box_result_rate (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
+    MultiplicationGate.armRate (boxFactors layout a b background) (result layout) = a.val.add b.val :=
+  quota_result_rate layout (ofBox a b) background
+
+theorem box_routing (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
+    RoutingConditions layout (boxFactors layout a b background) :=
+  quota_routing layout (ofBox a b) background
 
 def boxAllocation (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
     MenuAllocation (law layout) :=

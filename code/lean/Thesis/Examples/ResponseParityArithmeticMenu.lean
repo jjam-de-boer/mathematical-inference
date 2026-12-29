@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.ResponseParityArithmeticMenu
+import Thesis.CausalTransport.ResponseParityAffine
 
 namespace Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples
 
@@ -103,5 +103,26 @@ theorem scaled_product_witnesses (event : Event (MenuNative.signature program.de
     (QProb.equiv_symm (program.allocation_fits _ (routable true) event)), ?_, ?_⟩
   · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities _ _ 4 (singletonEvent true)) (by decide +kernel)
   · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities _ _ 4 (singletonEvent true)) (by decide +kernel)
+
+private def affineLayout : AffineGate.Layout 8 := ⟨id, fun same => same⟩
+
+private def lowerProduct : AffineGate.SourceRate :=
+  ⟨AffineGate.sourceLower, by decide, by decide⟩
+
+private def upperProduct : AffineGate.SourceRate :=
+  ⟨AffineGate.sourceUpper, by decide, by decide⟩
+
+/-- Both extremes of the multiplication output range fit the same
+affine menu and map to the respective endpoints of the input range.
+The larger product cannot map to the lower endpoint. -/
+theorem affine_chart_ends :
+    AffineGate.NativePair affineLayout lowerProduct.val MultiplicationGate.lowerBound ∧
+      AffineGate.NativePair affineLayout upperProduct.val MultiplicationGate.upperBound ∧
+      ¬ AffineGate.NativePair affineLayout upperProduct.val MultiplicationGate.lowerBound := by
+  refine ⟨(AffineGate.fit_iff affineLayout lowerProduct _).mpr (by decide),
+    (AffineGate.fit_iff affineLayout upperProduct _).mpr (by decide), ?_⟩
+  intro fit
+  have reject : ¬ MultiplicationGate.lowerBound.Equiv (AffineGate.evaluate upperProduct.val) := by decide
+  exact reject ((AffineGate.fit_iff affineLayout upperProduct _).mp fit)
 
 end Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples

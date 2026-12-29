@@ -161,21 +161,21 @@ theorem selected_rates (calibration : Calibration) (x y : Rate)
       rw [arm_factor]
       exact FixedMeasurementArithmetic.bernoulli_true _
 
-/-- Fit both rows using the same auxiliary rate whenever the desired
-rates satisfy the scaling equation and the quota condition. -/
-def allocation (calibration : Calibration) (x y : Rate)
+/-- The selected rate equalities suffice to route both rows in any
+shared factor bank. Other primitives can supply some of these factors. -/
+theorem routable_of_rates (calibration : Calibration) (x y : Rate)
     (room : calibration.left.val.LE (x.val.mul (EqualQuotas.passLimit false)))
     (scale : (calibration.left.val.mul y.val).Equiv (calibration.right.val.mul x.val))
-    (background : Fin count → FiniteProbRecord Bool) :
-    MenuAllocation (menu layout calibration).law := by
-  let bank := factors layout calibration x y room background
+    (bank : Fin count → FiniteProbRecord Bool)
+    (xRate : MultiplicationGate.armRate bank (left layout) = x.val)
+    (yRate : MultiplicationGate.armRate bank (right layout) = y.val)
+    (wRate : MultiplicationGate.armRate bank (auxiliary layout) = slackRate calibration x) :
+    (menu layout calibration).Equations bank ∧
+      ∀ row slot, ((menu layout calibration).rate bank row slot).LE (EqualQuotas.passLimit false) := by
   let values := MultiplicationGate.armRate bank
-  have assigned : values (left layout) = x.val ∧ values (right layout) = y.val ∧
-      values (auxiliary layout) = slackRate calibration x :=
-    selected_rates layout calibration x y room background
-  have xRate := assigned.1
-  have yRate := assigned.2.1
-  have wRate := assigned.2.2
+  change values (left layout) = _ at xRate
+  change values (right layout) = _ at yRate
+  change values (auxiliary layout) = _ at wRate
   have first : (x.val.mul (slackRate calibration x)).Equiv calibration.left.val :=
     QProb.mul_div_cancel calibration.left.val x.val x.positive
   have divide : (slackRate calibration x).Equiv (calibration.right.val.div y.val y.positive) :=
@@ -183,7 +183,7 @@ def allocation (calibration : Calibration) (x y : Rate)
   have second : (y.val.mul (slackRate calibration x)).Equiv calibration.right.val :=
     QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl y.val) divide)
       (QProb.mul_div_cancel calibration.right.val y.val y.positive)
-  refine (menu layout calibration).allocation bank ?_ ?_
+  constructor
   · intro row
     have rows : ∀ i : Fin 2, i = 0 ∨ i = 1 := by decide
     rcases rows row with rfl | rfl
@@ -206,6 +206,18 @@ def allocation (calibration : Calibration) (x y : Rate)
     · change (values (auxiliary layout)).LE _
       rw [wRate]
       exact slack_small calibration x room
+
+/-- Fit both rows using the same auxiliary rate whenever the desired
+rates satisfy the scaling equation and the quota condition. -/
+def allocation (calibration : Calibration) (x y : Rate)
+    (room : calibration.left.val.LE (x.val.mul (EqualQuotas.passLimit false)))
+    (scale : (calibration.left.val.mul y.val).Equiv (calibration.right.val.mul x.val))
+    (background : Fin count → FiniteProbRecord Bool) :
+    MenuAllocation (menu layout calibration).law :=
+  let bank := factors layout calibration x y room background
+  let assigned := selected_rates layout calibration x y room background
+  let routed := routable_of_rates layout calibration x y room scale bank assigned.1 assigned.2.1 assigned.2.2
+  (menu layout calibration).allocation bank routed.1 routed.2
 
 /-- The selected native rate pair is attained at the calibrated
 observed law on the declared projection. -/
