@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.ResponseParityAdditionWitness
+import Thesis.CausalTransport.ResponseParityRateScaling
 import Thesis.Causality.ResponseParityMaskedRouting
 import Thesis.Causality.ResponseParityPairQuotas
 
@@ -414,5 +415,29 @@ theorem addition_box_endpoints (event : Event (MenuNative.signature (0 : Fin 4) 
   · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
   · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
   · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
+
+private def scaleLayout : RateScaling.Layout 3 := ⟨id, fun same => same⟩
+
+private def scaleBySixteen : RateScaling.Calibration :=
+  ⟨⟨⟨1, 4096, by decide⟩, by decide⟩, ⟨⟨1, 256, by decide⟩, by decide⟩, by decide, by decide⟩
+
+private def smallSource : RateScaling.Rate := ⟨⟨1, 256, by decide⟩, by decide, by decide⟩
+private def largeSource : RateScaling.Rate := ⟨⟨1, 128, by decide⟩, by decide, by decide⟩
+private def smallTarget : RateScaling.Rate := ⟨⟨1, 16, by decide⟩, by decide, by decide⟩
+private def largeTarget : RateScaling.Rate := ⟨⟨1, 8, by decide⟩, by decide, by decide⟩
+
+/-- One observed law scales both source rates by sixteen. Swapping the
+second target into the first pair is impossible on the same projection. -/
+theorem rescaling_distinguishes_rate_pairs :
+    RateScaling.NativePair scaleLayout scaleBySixteen smallSource.val smallTarget.val ∧
+      RateScaling.NativePair scaleLayout scaleBySixteen largeSource.val largeTarget.val ∧
+      ¬ RateScaling.NativePair scaleLayout scaleBySixteen smallSource.val largeTarget.val := by
+  refine ⟨(RateScaling.fit_iff scaleLayout scaleBySixteen smallSource smallTarget (by decide)).mpr (by decide),
+    (RateScaling.fit_iff scaleLayout scaleBySixteen largeSource largeTarget (by decide)).mpr (by decide), ?_⟩
+  intro fit
+  have wrong := (RateScaling.fit_iff scaleLayout scaleBySixteen smallSource largeTarget (by decide)).mp fit
+  have rejected : ¬ (scaleBySixteen.left.val.mul largeTarget.val).Equiv
+      (scaleBySixteen.right.val.mul smallSource.val) := by decide
+  exact rejected wrong
 
 end Thesis.Causality.ResponseParityMeasurement.Examples
