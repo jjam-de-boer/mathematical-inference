@@ -293,51 +293,59 @@ theorem fitted_bounds
   have products := MenuNative.fitted_menu_products assembled.defaultMenu native projected assembled.law_admissible fit
   exact bounds_of_routable arms b witness.factors (routable_of_rows arms b witness.factors products witness.pass_le_avoids)
 
+private theorem high_bounded : b.high.LE QProb.one := by
+  change b.upper * 1 ≤ 1 * b.den
+  simpa only [Nat.mul_one, Nat.one_mul] using Nat.le_of_lt b.proper
+
+/-- Assign the selected rate, the computed auxiliary rate, and the
+unit-rate padding factor, preserving the surrounding panel. -/
+def factors (x : QProb) (lower : b.low.LE x) (upper : x.LE b.high)
+    (background : Fin count → FiniteProbRecord Bool) (arm : Fin count) : FiniteProbRecord Bool :=
+  let values (i : Fin 3) : BoundedRate :=
+    if i.val = 0 then ⟨x, QProb.le_trans upper (high_bounded b)⟩
+    else if i.val = 1 then ⟨b.auxiliary x,
+      QProb.le_trans (b.auxiliary_spec x lower).2 b.auxiliary_bounded⟩
+    else certain
+  match arms.lookup arm with
+  | none => background arm
+  | some i => FixedMeasurementArithmetic.bernoulli (values i)
+
+theorem factors_rate (x : QProb) (lower : b.low.LE x) (upper : x.LE b.high)
+    (background : Fin count → FiniteProbRecord Bool) :
+    MultiplicationGate.armRate (factors arms b x lower upper background) (selected arms) = x := by
+  simp only [factors, selected, arms.lookup_index, MultiplicationGate.armRate]
+  exact FixedMeasurementArithmetic.bernoulli_true _
+
+/-- A supplied rate anywhere in the interval gives the local routing
+certificate, including the zero endpoint. -/
+theorem factors_routable (x : QProb) (lower : b.low.LE x) (upper : x.LE b.high)
+    (background : Fin count → FiniteProbRecord Bool) :
+    Routable arms b (factors arms b x lower upper background) := by
+  let bank := factors arms b x lower upper background
+  have aux := b.auxiliary_spec x lower
+  have first : MultiplicationGate.armRate bank (selected arms) = x := factors_rate arms b x lower upper background
+  have second : MultiplicationGate.armRate bank (arms.index 1) = b.auxiliary x := by
+    change MultiplicationGate.armRate (factors arms b x lower upper background) (arms.index 1) = _
+    simp only [factors, arms.lookup_index, MultiplicationGate.armRate]
+    exact FixedMeasurementArithmetic.bernoulli_true _
+  have last : MultiplicationGate.armRate bank (arms.index 2) = QProb.one := by
+    change MultiplicationGate.armRate (factors arms b x lower upper background) (arms.index 2) = _
+    simp only [factors, arms.lookup_index, MultiplicationGate.armRate]
+    exact FixedMeasurementArithmetic.bernoulli_true _
+  exact ⟨by rw [last]; exact QProb.equiv_refl _, by rw [first, second]; exact aux.1,
+    by rw [first]; exact upper, by rw [second]; exact aux.2⟩
+
 /-- Realize a chosen target rate with the exact two advertised rows.
 Other panel factors can be supplied independently. -/
 def allocation (x : QProb) (lower : b.low.LE x) (upper : x.LE b.high)
     (background : Fin count → FiniteProbRecord Bool) :
-    MenuAllocation (program arms b).law := by
-  have aux := b.auxiliary_spec x lower
-  have highBounded : b.high.LE QProb.one := by
-    change b.upper * 1 ≤ 1 * b.den
-    simpa only [Nat.mul_one, Nat.one_mul] using Nat.le_of_lt b.proper
-  let values (i : Fin 3) : BoundedRate :=
-    if i.val = 0 then ⟨x, QProb.le_trans upper highBounded⟩
-    else if i.val = 1 then ⟨b.auxiliary x, QProb.le_trans aux.2 b.auxiliary_bounded⟩
-    else certain
-  let factors (arm : Fin count) :=
-    match arms.lookup arm with
-    | none => background arm
-    | some i => FixedMeasurementArithmetic.bernoulli (values i)
-  have chosen (i : Fin 3) : MultiplicationGate.armRate factors (arms.index i) = (values i).val := by
-    change ((factors (arms.index i)).probVal (singletonEvent true)) = _
-    simp only [factors, arms.lookup_index]
-    exact FixedMeasurementArithmetic.bernoulli_true _
-  have last : (MultiplicationGate.armRate factors (arms.index 2)).Equiv QProb.one := by
-    rw [chosen]
-    exact QProb.equiv_refl _
-  have product : ((MultiplicationGate.armRate factors (selected arms)).mul
-      (MultiplicationGate.armRate factors (arms.index 1))).Equiv b.allPass := by
-    change ((MultiplicationGate.armRate factors (arms.index 0)).mul
-      (MultiplicationGate.armRate factors (arms.index 1))).Equiv _
-    rw [chosen, chosen]
-    exact aux.1
-  have firstCap : (MultiplicationGate.armRate factors (selected arms)).LE b.high := by
-    change (MultiplicationGate.armRate factors (arms.index 0)).LE b.high
-    rw [chosen]
-    exact upper
-  have secondCap : (MultiplicationGate.armRate factors (arms.index 1)).LE b.auxiliaryCap := by
-    rw [chosen]
-    exact aux.2
-  exact MenuAllocation.ofLocalRows factors (localRow arms b factors ⟨last, product, firstCap, secondCap⟩)
+    MenuAllocation (program arms b).law :=
+  MenuAllocation.ofLocalRows _ (localRow arms b _ (factors_routable arms b x lower upper background))
 
 theorem allocation_rate (x : QProb) (lower : b.low.LE x) (upper : x.LE b.high)
     (background : Fin count → FiniteProbRecord Bool) :
-    MultiplicationGate.armRate (allocation arms b x lower upper background).factors (selected arms) = x := by
-  simp only [allocation, MenuAllocation.ofLocalRows, selected,
-    arms.lookup_index, MultiplicationGate.armRate]
-  exact FixedMeasurementArithmetic.bernoulli_true _
+    MultiplicationGate.armRate (allocation arms b x lower upper background).factors (selected arms) = x :=
+  factors_rate arms b x lower upper background
 
 /-- A rate is attainable when some finite full hidden DAG with the
 advertised projection fits the compiled observational law and realizes it. -/

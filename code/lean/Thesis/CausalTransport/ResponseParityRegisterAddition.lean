@@ -62,6 +62,16 @@ def gates (i : Fin 4) : ArithmeticGate count :=
   else if i.val = 2 then .constant (AdditionGate.operand (rightSide layout) true) offset
   else .scale (comparison layout) calibration
 
+/-- The arithmetic rows use only arms of their containing layout. -/
+theorem gates_within (scope : Fin count → Prop) (included : ∀ i, scope (layout.index i)) (j : Fin 4) :
+    (gates layout j).Within scope := by
+  have each : ∀ i : Fin 4, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by decide
+  rcases each j with rfl | rfl | rfl | rfl
+  · exact fun i => included (i.castAdd 7)
+  · exact fun i => included (rightSlot i)
+  · exact included (rightSlot 1)
+  · exact fun i => included (checkSlot i)
+
 def program := ArithmeticMenu.compile (gates layout) 0
 
 /-- All four arithmetic relations refer to the same factors. Cancel

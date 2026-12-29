@@ -76,6 +76,28 @@ def gates (block : Fin 12) : ArithmeticGate count :=
       Fin.addCases (fun j : Fin 5 => .scale (scaleLayout layout j) (ProductRates.calibration j))
         (fun rest => Fin.addCases (fun j : Fin 4 => .add (addLayout layout j)) (offsetGate layout) rest) other) block
 
+/-- Every arithmetic row reads only arms in the containing layout. -/
+theorem gates_within (scope : Fin count → Prop) (included : ∀ i, scope (layout.index i)) (j : Fin 12) :
+    (gates layout j).Within scope := by
+  refine Fin.addCases (m := 1) (n := 11) ?_ ?_ j
+  · intro j
+    simpa only [gates, Fin.addCases_left, ArithmeticGate.Within] using fun i => included (productSlots.get i)
+  · intro other
+    refine Fin.addCases (m := 5) (n := 6) ?_ ?_ other
+    · intro j
+      simpa only [gates, Fin.addCases_right, Fin.addCases_left, ArithmeticGate.Within] using
+        fun i => included ((scaleSlots j).get i)
+    · intro rest
+      refine Fin.addCases (m := 4) (n := 2) ?_ ?_ rest
+      · intro j
+        simpa only [gates, Fin.addCases_right, Fin.addCases_left, ArithmeticGate.Within] using
+          fun i => included ((addSlots j).get i)
+      · intro j
+        have each : ∀ j : Fin 2, j = 0 ∨ j = 1 := by decide
+        rcases each j with rfl | rfl
+        · exact included 8
+        · exact included 9
+
 def program := ArithmeticMenu.compile (gates layout) 0
 
 private theorem scale_relation {calibration : RateScaling.Calibration} {x y : QProb}

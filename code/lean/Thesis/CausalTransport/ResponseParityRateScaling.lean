@@ -209,6 +209,28 @@ theorem routable_of_rates (calibration : Calibration) (x y : Rate)
       rw [wRate]
       exact slack_small calibration x room
 
+/-- The two rows depend only on the two endpoint factors and the
+private auxiliary factor. The rest of the panel can be supplied by
+a different menu. -/
+theorem routing_of_agree (calibration : Calibration) (source target : Fin count → FiniteProbRecord Bool)
+    (agree : ∀ i, source (layout.index i) = target (layout.index i))
+    (equations : (menu layout calibration).Equations source)
+    (small : ∀ row slot, ((menu layout calibration).rate source row slot).LE (EqualQuotas.passLimit false)) :
+    (menu layout calibration).Equations target ∧
+      ∀ row slot, ((menu layout calibration).rate target row slot).LE (EqualQuotas.passLimit false) := by
+  let tests := menu layout calibration
+  have rates (row : Fin 2) (slot : Fin 2) :
+      tests.rate source row slot = tests.rate target row slot :=
+    congrArg (fun factor => factor.probVal (singletonEvent true)) (agree (rowSlot row slot))
+  refine ⟨?_, ?_⟩
+  · intro row
+    change ((tests.rate target row 0).mul (tests.rate target row 1)).Equiv (tests.pass row).val
+    rw [← rates row 0, ← rates row 1]
+    exact equations row
+  · intro row slot
+    rw [← rates row slot]
+    exact small row slot
+
 /-- Fit both rows using the same auxiliary rate whenever the desired
 rates satisfy the scaling equation and the quota condition. -/
 def allocation (calibration : Calibration) (x y : Rate)

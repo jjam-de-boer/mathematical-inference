@@ -96,6 +96,64 @@ def Routable (gate : ArithmeticGate count) (factors : Fin count → FiniteProbRe
   | .constant arm pass => (MultiplicationGate.armRate factors arm).Equiv pass.val
   | .interval arms bounds => IntervalGate.Routable arms bounds factors
 
+/-- Every arm used by the gate lies in the supplied part of the panel.
+For the structured gates this includes their private auxiliary arms. -/
+def Within (scope : Fin count → Prop) : ArithmeticGate count → Prop
+  | .multiply layout .. => ∀ i, scope (layout.index i)
+  | .add layout => ∀ i, scope (layout.index i)
+  | .scale layout _ => ∀ i, scope (layout.index i)
+  | .constant arm _ => scope arm
+  | .interval layout _ => ∀ i, scope (layout.index i)
+
+/-- Reuse an existing routing certificate when the larger factor bank
+agrees on the gate's arms. The rows can be lifted against the new
+background without changing any local routing probabilities. -/
+theorem routable_of_agree (gate : ArithmeticGate count) (scope : Fin count → Prop)
+    (inside : gate.Within scope) (source target : Fin count → FiniteProbRecord Bool)
+    (same : ∀ arm, scope arm → source arm = target arm) (routed : gate.Routable source) :
+    gate.Routable target := by
+  have rate (arm : Fin count) (hin : scope arm) : MultiplicationGate.armRate source arm = MultiplicationGate.armRate target arm :=
+    congrArg (fun factor => factor.probVal (singletonEvent true)) (same arm hin)
+  cases gate with
+  | multiply layout p positive =>
+    have r : MultiplicationGate.RoutingConditions layout p source := routed
+    have left := rate (MultiplicationGate.left layout) (inside 0)
+    have right := rate (MultiplicationGate.right layout) (inside 1)
+    have aux := rate (MultiplicationGate.auxiliary layout) (inside 2)
+    have result := rate (MultiplicationGate.result layout) (inside 3)
+    exact ⟨left ▸ r.leftSmall, right ▸ r.rightSmall, aux ▸ r.auxiliarySmall, result ▸ r.resultSmall,
+      by rw [← left, ← right, ← aux]; exact r.operandsPass,
+      by rw [← result, ← aux]; exact r.resultPass⟩
+  | add layout =>
+    have r : AdditionGate.RoutingConditions layout source := routed
+    have operand (side : Bool) : MultiplicationGate.armRate source (AdditionGate.operand layout side) =
+        MultiplicationGate.armRate target (AdditionGate.operand layout side) := rate _ (inside (AdditionGate.operandSlot side))
+    have aux (side : Bool) : MultiplicationGate.armRate source (AdditionGate.auxiliary layout side) =
+        MultiplicationGate.armRate target (AdditionGate.auxiliary layout side) := rate _ (inside (AdditionGate.auxiliarySlot side))
+    have result : MultiplicationGate.armRate source (AdditionGate.result layout) = MultiplicationGate.armRate target (AdditionGate.result layout) :=
+      rate _ (inside 2)
+    have ratio (side : Bool) : AdditionGate.ratioRate layout source side = AdditionGate.ratioRate layout target side :=
+      congrArg (fun factor => factor.probVal (singletonEvent (!side))) (same _ (inside 3))
+    exact ⟨fun side => operand side ▸ r.operandSmall side, result ▸ r.resultSmall,
+      fun side => ratio side ▸ r.ratioBound side, fun side => aux side ▸ r.auxiliarySmall side,
+      fun side => by rw [← aux side, ← result, ← ratio side]; exact r.triplePass side,
+      fun side => by rw [← aux side, ← operand side]; exact r.pairPass side⟩
+  | scale layout calibration =>
+    exact RateScaling.routing_of_agree layout calibration source target (fun i => same _ (inside i))
+      routed.1 routed.2
+  | constant arm p =>
+    change (MultiplicationGate.armRate target arm).Equiv p.val
+    rw [← rate arm inside]
+    exact routed
+  | interval layout bounds =>
+    have r : IntervalGate.Routable layout bounds source := routed
+    have left : MultiplicationGate.armRate source (IntervalGate.selected layout) = MultiplicationGate.armRate target (IntervalGate.selected layout) :=
+      rate _ (inside 0)
+    have aux := rate _ (inside 1)
+    have pin := rate _ (inside 2)
+    exact ⟨pin ▸ r.pin, by rw [← left, ← aux]; exact r.product,
+      left ▸ r.targetCap, aux ▸ r.auxiliaryCap⟩
+
 def localRow (gate : ArithmeticGate count) (factors : Fin count → FiniteProbRecord Bool)
     (routed : gate.Routable factors) (row : Fin gate.width) :
     LocalMenuRouting factors (gate.law.active row) (gate.law.demand row) (gate.law.reports row) := by
