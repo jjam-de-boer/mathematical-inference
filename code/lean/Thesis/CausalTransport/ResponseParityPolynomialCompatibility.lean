@@ -30,13 +30,18 @@ def commands (problem : RationalZeroProblem) :=
 allow arbitrary finite rational model parameters. -/
 def NativeFit (problem : RationalZeroProblem) := BoundedCircuit.NativeFit (commands problem)
 
+/-- The arithmetic compiler preserves and reflects rational
+solvability before the register instructions are placed on a graph. -/
+theorem solution_iff_rational_zero (problem : RationalZeroProblem) :
+    (∃ values, BoundedCircuit.Solution (commands problem) values) ↔ problem.Solvable :=
+  (BoundedMonomialEquations.compile_correct (monomials problem)).trans
+    ((RationalEquationClearing.compile_correct (ElementaryRationalEquations.compile problem)).trans
+      (ElementaryRationalEquations.compile_correct problem))
+
 /-- One exact observed law has a rational native fit precisely when
 the input integer polynomial has a rational zero. -/
 theorem native_fit_iff_rational_zero (problem : RationalZeroProblem) :
     Nonempty (NativeFit problem) ↔ problem.Solvable :=
-  (BoundedCircuit.native_fit_iff (commands problem)).trans
-    ((BoundedMonomialEquations.compile_correct (monomials problem)).trans
-      ((RationalEquationClearing.compile_correct (ElementaryRationalEquations.compile problem)).trans
-        (ElementaryRationalEquations.compile_correct problem)))
+  (BoundedCircuit.native_fit_iff (commands problem)).trans (solution_iff_rational_zero problem)
 
 end Thesis.Causality.ResponseParityMeasurement.PolynomialCompatibility

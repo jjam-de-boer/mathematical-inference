@@ -304,6 +304,8 @@ import Thesis.CausalTransport.ResponseParityRegister
 import Thesis.CausalTransport.ResponseParityRegisterAddition
 import Thesis.CausalTransport.ResponseParityRegisterMultiplication
 import Thesis.CausalTransport.ResponseParityPolynomialCompatibility
+import Thesis.CausalTransport.ResponseParityPolynomialContrast
+import Thesis.CausalTransport.ResponseParityMenuCopiedReadout
 import Thesis.CausalTransport.HiddenDAG
 import Thesis.CausalTransport.HiddenDAGFullFamily
 import Thesis.CausalTransport.HiddenDAGCollapse

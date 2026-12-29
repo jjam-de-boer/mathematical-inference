@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.ResponseParityPolynomialCompatibility
+import Thesis.CausalTransport.ResponseParityPolynomialContrast
 
 namespace Thesis.Causality.ResponseParityMeasurement.BoundedCircuit.Examples
 
@@ -56,5 +56,29 @@ theorem inconsistent_circuit_has_no_native_fit : ¬ Nonempty (NativeFit impossib
     QProb.equiv_trans (QProb.equiv_symm added)
       (QProb.equiv_trans (QProb.add_congr product product) (by decide))
   exact (by decide : ¬ half.val.Equiv QProb.zero) (QProb.equiv_trans (QProb.equiv_symm sum) pinned)
+
+private def constantOne : RationalZeroProblem := ⟨0, .constant 1⟩
+private def coordinate : RationalZeroProblem := ⟨1, .variable 0⟩
+
+/-- The guarded law stays compatible when the constant-one
+polynomial has no root, and all its fits agree on the contrast. -/
+theorem insoluble_polynomial_still_fits :
+    Nonempty (PolynomialContrast.NativeFit constantOne) ∧
+      ¬ (∃ first second : PolynomialContrast.NativeFit constantOne,
+          ¬ (PolynomialContrast.disagreement constantOne first).Equiv
+            (PolynomialContrast.disagreement constantOne second)) := by
+  refine ⟨⟨PolynomialContrast.baseline _⟩, ?_⟩
+  intro disagree
+  obtain ⟨_, zero⟩ := (PolynomialContrast.fits_disagree_iff_rational_zero constantOne).mp disagree
+  exact (by decide : ¬ SignedRatio.one.Equiv SignedRatio.zero) zero
+
+/-- A zero of the coordinate polynomial yields a second fitting
+model with a different same-unit response contrast. -/
+theorem soluble_polynomial_gives_disagreement :
+    ∃ first second : PolynomialContrast.NativeFit coordinate,
+      ¬ (PolynomialContrast.disagreement coordinate first).Equiv
+        (PolynomialContrast.disagreement coordinate second) :=
+  (PolynomialContrast.fits_disagree_iff_rational_zero coordinate).mpr
+    ⟨fun _ => SignedRatio.zero, SignedRatio.equiv_refl _⟩
 
 end Thesis.Causality.ResponseParityMeasurement.BoundedCircuit.Examples
