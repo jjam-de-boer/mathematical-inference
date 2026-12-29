@@ -805,7 +805,11 @@ consolidate overlaps, and request approval before changing this section.
   finite allocations sharing one independent parity law. Each test can
   select its own response coordinates. For three tested arms on a common
   count scale, singleton and pair capacity checks plus the total exactly
-  characterize failure-label routing. The arithmetic reduction remains open.
+  characterize failure-label routing. Two overlapping tests with the
+  same positive all-pass frequency force multiplication of the native
+  response rates. A fixed observed law with all-pass probability 1/4096
+  realizes every rational operand pair in [1/16, 1/8] and its product.
+  General arithmetic compilation remains open.
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
   of that projection fits it (`Thesis.Examples.FourCycleRationalFit`).
