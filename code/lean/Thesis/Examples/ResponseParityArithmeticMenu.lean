@@ -150,4 +150,97 @@ theorem interval_zero_attained :
     IntervalGate.Attainable intervalLayout ⟨0, 1, 4, by decide, by decide⟩ QProb.zero :=
   (IntervalGate.attainable_iff _ _ _).mpr ⟨by decide, by decide⟩
 
+/-!
+## A product clipped by an interval observation
+
+The first gate writes its product at arm 3. The next gate measures
+that arm with two new routing arms. The product 1/256 fits the
+compiled observation, whereas 1/128 satisfies the all-pass counts
+but exceeds the interval's upper failure capacity.
+-/
+
+private def clipLayout : TestedArms 3 6 where
+  index := Fin.natAdd 3
+  injective := by
+    intro i j equal
+    have vals := congrArg (fun arm : Fin 6 => arm.val) equal
+    change 3 + i.val = 3 + j.val at vals
+    exact Fin.ext (Nat.add_left_cancel vals)
+
+private def clipBounds : IntervalGate.Bounds := ⟨1, 2, 512, by decide, by decide⟩
+
+private def clippedGates (i : Fin 2) : ArithmeticGate 6 :=
+  if i.val = 0 then .multiply mulLayout MultiplicationGate.fixedPass (by decide)
+  else .interval clipLayout clipBounds
+
+private def clippedProgram := ArithmeticMenu.compile clippedGates 0
+
+private def clippedRate (wide : Bool) (arm : Fin 6) : BoundedRate :=
+  if arm.val = 0 then ⟨⟨1, 16, by decide⟩, by decide⟩
+  else if arm.val = 1 then
+    if wide then ⟨⟨1, 8, by decide⟩, by decide⟩ else ⟨⟨1, 16, by decide⟩, by decide⟩
+  else if arm.val = 2 then
+    if wide then ⟨⟨1, 32, by decide⟩, by decide⟩ else ⟨⟨1, 16, by decide⟩, by decide⟩
+  else if arm.val = 3 then
+    if wide then ⟨⟨1, 128, by decide⟩, by decide⟩ else ⟨⟨1, 256, by decide⟩, by decide⟩
+  else if arm.val = 4 then
+    if wide then ⟨⟨255, 1022, by decide⟩, by decide⟩ else ⟨⟨255, 511, by decide⟩, by decide⟩
+  else ⟨QProb.one, by decide⟩
+
+private def clippedFactors (wide : Bool) (arm : Fin 6) : FiniteProbRecord Bool :=
+  FixedMeasurementArithmetic.bernoulli (clippedRate wide arm)
+
+private theorem clippedRoutable (block : Fin 2) :
+    (clippedProgram.gates block).Routable (clippedFactors false) := by
+  have blocks : ∀ i : Fin 2, i = 0 ∨ i = 1 := by decide
+  rcases blocks block with rfl | rfl
+  · change MultiplicationGate.RoutingConditions mulLayout MultiplicationGate.fixedPass (clippedFactors false)
+    exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
+  · change IntervalGate.Routable clipLayout clipBounds (clippedFactors false)
+    exact ⟨by decide, by decide, by decide, by decide⟩
+
+private def clippedWitness := clippedProgram.allocation (clippedFactors false) clippedRoutable
+
+/-- The selected product at the interval endpoint has a native fit
+of the full observation, including the selector and both settings. -/
+theorem clipped_product_attained (event : Event (MenuNative.signature clippedProgram.defaultMenu 6).Assignment) :
+    ((MenuNative.model clippedProgram.defaultMenu clippedWitness).observationalValue event).Equiv
+      ((MenuNative.reference clippedProgram.defaultMenu clippedProgram.law).probVal event) ∧
+    (MultiplicationGate.armRate
+      (MenuNative.nativeResponseParities clippedProgram.defaultMenu
+        (MenuNative.model clippedProgram.defaultMenu clippedWitness) (fun _ _ => rfl)) 3).Equiv
+      ⟨1, 256, by decide⟩ := by
+  refine ⟨clippedProgram.allocation_fits _ clippedRoutable event, ?_⟩
+  exact QProb.equiv_trans (MenuNative.model_nativeResponseParities _ _ 3 (singletonEvent true)) (by decide)
+
+/-- The wider operand pair obeys every advertised all-pass product
+in the compiled menu. Its exclusion requires the report capacities. -/
+theorem wide_product_obeys_all_pass : clippedProgram.law.ProductEquations (clippedFactors true) := by
+  have finite : ∀ row, ((clippedProgram.law.reports row).probVal Option.isNone).Equiv
+      (FiniteProduct.qProduct 6 (fun arm =>
+        if clippedProgram.law.active row arm then
+          ((clippedFactors true) arm).probVal (singletonEvent (clippedProgram.law.demand row arm))
+        else QProb.one)) := by decide +kernel
+  exact finite
+
+/-- Any finite hidden DAG fitting this same observation must reject
+the wider operand pair, even though its all-pass equations hold. -/
+theorem clipped_product_rejects_wide
+    {projection : FiniteLatentProjection (MenuNative.signature clippedProgram.defaultMenu 6)}
+    (native : FiniteHiddenDAGSCM (MenuNative.signature clippedProgram.defaultMenu 6) projection)
+    (projected : ∀ i j, projection.observedGraph.bidirected i j =
+      (MenuNative.graph clippedProgram.defaultMenu 6).bidirected i j)
+    (fit : ∀ event, (native.observationalValue event).Equiv
+      ((MenuNative.reference clippedProgram.defaultMenu clippedProgram.law).probVal event)) :
+    let rates := MultiplicationGate.armRate (MenuNative.nativeResponseParities clippedProgram.defaultMenu native projected)
+    (rates 0).Equiv ⟨1, 16, by decide⟩ → (rates 1).Equiv ⟨1, 8, by decide⟩ → False := by
+  intro rates left right
+  have constraints := clippedProgram.fitted_constraints native projected fit
+  have product : (rates 3).Equiv ((rates 0).mul (rates 1)) := constraints 0
+  have interval : clipBounds.low.LE (rates 3) ∧ (rates 3).LE clipBounds.high := constraints 1
+  have wide : (rates 3).Equiv ⟨1, 128, by decide⟩ :=
+    QProb.equiv_trans product (QProb.equiv_trans (QProb.mul_congr left right) (by decide))
+  have exceeds : ¬ (show QProb from ⟨1, 128, by decide⟩).LE clipBounds.high := by decide
+  exact exceeds (QProb.le_congr wide (QProb.equiv_refl _) interval.2)
+
 end Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples

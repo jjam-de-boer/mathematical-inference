@@ -1,4 +1,5 @@
-import Thesis.CausalTransport.ResponseParityArithmeticMenu
+import Thesis.CausalTransport.ResponseParityMenuAssembly
+import Thesis.CausalTransport.ResponseParityRateConstant
 import Thesis.Probability.RationalNorm
 
 namespace Thesis.Causality.ResponseParityMeasurement.IntervalGate
@@ -218,6 +219,62 @@ private theorem tested_product (factors : Fin count → FiniteProbRecord Bool)
   exact QProb.equiv_trans unfoldProduct
     (QProb.equiv_trans (QProb.mul_congr pin (QProb.mul_comm _ _)) (QProb.one_mul _))
 
+/-- Necessary and sufficient row conditions for an interval gate on
+an already supplied factor bank. In a larger menu the target factor
+may come from another gate. This condition keeps that factor intact. -/
+structure Routable (factors : Fin count → FiniteProbRecord Bool) : Prop where
+  pin : (MultiplicationGate.armRate factors (arms.index 2)).Equiv QProb.one
+  product : ((MultiplicationGate.armRate factors (selected arms)).mul
+    (MultiplicationGate.armRate factors (arms.index 1))).Equiv b.allPass
+  targetCap : (MultiplicationGate.armRate factors (selected arms)).LE b.high
+  auxiliaryCap : (MultiplicationGate.armRate factors (arms.index 1)).LE b.auxiliaryCap
+
+/-- Recover exactly the interval row conditions from the advertised
+products and the failure capacities of the two placed rows. -/
+theorem routable_of_rows (factors : Fin count → FiniteProbRecord Bool)
+    (products : (program arms b).law.ProductEquations factors)
+    (caps : (program arms b).law.PassCaps factors) :
+    Routable arms b factors := by
+  let rate := MultiplicationGate.armRate factors
+  have equations := ((program arms b).products_iff factors).mp products
+  have pin : (rate (arms.index 2)).Equiv QProb.one :=
+    RateConstant.eq_of_products (arms.index 2) certain factors (equations 1)
+  have row : (test arms b).ProductEquations factors := equations 0
+  have calibrated := QProb.equiv_trans (row 0)
+    (QProb.equiv_trans (arms.qProduct_tested rate) (tested_product arms factors pin))
+  have advertised : (((test arms b).reports 0).probVal Option.isNone).Equiv b.allPass :=
+    QProb.equiv_trans (arms.relabel_all_pass b.report) b.report_pass
+  have cap (i : Fin 3) : (rate (arms.index i)).LE
+      (b.report.probVal (fun route => !(singletonEvent (some i) route))) :=
+    QProb.le_congr (QProb.equiv_refl _) (arms.relabel_avoids b.report i) (caps 0 (arms.index i))
+  refine ⟨pin, QProb.equiv_trans (QProb.equiv_symm calibrated) advertised, ?_, ?_⟩
+  · exact QProb.le_congr (QProb.equiv_refl _) b.report_first_cap (cap 0)
+  · exact QProb.le_congr (QProb.equiv_refl _) b.report_second_cap (cap 1)
+
+theorem bounds_of_routable (factors : Fin count → FiniteProbRecord Bool)
+    (route : Routable arms b factors) :
+    let rate := MultiplicationGate.armRate factors (selected arms)
+    b.low.LE rate ∧ rate.LE b.high :=
+  ⟨b.lower_of_product route.product route.auxiliaryCap, route.targetCap⟩
+
+/-- Route either row against the common factor bank. The first row
+uses the padded two-arm capacity theorem. The second realizes the
+unit-rate calibration in the very same bank. -/
+def localRow (factors : Fin count → FiniteProbRecord Bool)
+    (route : Routable arms b factors) (row : Fin 2) :
+    LocalMenuRouting factors ((program arms b).law.active row)
+      ((program arms b).law.demand row) ((program arms b).law.reports row) := by
+  by_cases first : row.val = 0
+  · simp only [MenuAssembly.law, program, if_pos first]
+    apply LocalMenuRouting.ofThreeArmCuts factors arms (fun _ => true) b.report
+    have product := QProb.equiv_trans (tested_product arms factors route.pin)
+      (QProb.equiv_trans route.product (QProb.equiv_symm b.report_pass))
+    have firstCap := QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm b.report_first_cap) route.targetCap
+    have secondCap := QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm b.report_second_cap) route.auxiliaryCap
+    exact ThreeArmProduct.padded_cuts_of_avoids _ _ _ product b.report_third_zero route.pin firstCap secondCap
+  · simp only [MenuAssembly.law, program, if_neg first]
+    exact RateConstant.localRow (arms.index 2) certain factors route.pin 0
+
 /-- Both interval inequalities hold in every native fit. The lower
 bound uses the capacity bound on the auxiliary arm, not an assumed
 positive rate on the target arm. -/
@@ -233,22 +290,8 @@ theorem fitted_bounds
     b.low.LE rate ∧ rate.LE b.high := by
   let assembled := program arms b
   let witness := MenuNative.nativeAllocation assembled.defaultMenu native projected assembled.law_admissible fit
-  let rate := MultiplicationGate.armRate witness.factors
-  have equations := assembled.fitted_products native projected fit
-  have pin : (rate (arms.index 2)).Equiv QProb.one :=
-    RateConstant.eq_of_products (arms.index 2) certain witness.factors (equations 1)
-  have row : (test arms b).ProductEquations witness.factors := equations 0
-  have calibrated := QProb.equiv_trans (row 0)
-    (QProb.equiv_trans (arms.qProduct_tested rate) (tested_product arms witness.factors pin))
-  have advertised : ((((test arms b).reports 0).probVal Option.isNone)).Equiv b.allPass :=
-    QProb.equiv_trans (arms.relabel_all_pass b.report) b.report_pass
-  have product := QProb.equiv_trans (QProb.equiv_symm calibrated) advertised
-  have cap (i : Fin 3) : (rate (arms.index i)).LE
-      (b.report.probVal (fun route => !(singletonEvent (some i) route))) :=
-    QProb.le_congr (QProb.equiv_refl _) (arms.relabel_avoids b.report i) (witness.pass_le_avoids 0 (arms.index i))
-  refine ⟨b.lower_of_product product ?_, ?_⟩
-  · exact QProb.le_congr (QProb.equiv_refl _) b.report_second_cap (cap 1)
-  · exact QProb.le_congr (QProb.equiv_refl _) b.report_first_cap (cap 0)
+  have products := MenuNative.fitted_menu_products assembled.defaultMenu native projected assembled.law_admissible fit
+  exact bounds_of_routable arms b witness.factors (routable_of_rows arms b witness.factors products witness.pass_le_avoids)
 
 /-- Realize a chosen target rate with the exact two advertised rows.
 Other panel factors can be supplied independently. -/
@@ -274,34 +317,25 @@ def allocation (x : QProb) (lower : b.low.LE x) (upper : x.LE b.high)
   have last : (MultiplicationGate.armRate factors (arms.index 2)).Equiv QProb.one := by
     rw [chosen]
     exact QProb.equiv_refl _
-  have product : (FiniteProduct.qProduct 3 (fun i => MultiplicationGate.armRate factors (arms.index i))).Equiv
-      (b.report.probVal Option.isNone) := by
-    refine QProb.equiv_trans (tested_product arms factors last) ?_
+  have product : ((MultiplicationGate.armRate factors (selected arms)).mul
+      (MultiplicationGate.armRate factors (arms.index 1))).Equiv b.allPass := by
     change ((MultiplicationGate.armRate factors (arms.index 0)).mul
       (MultiplicationGate.armRate factors (arms.index 1))).Equiv _
     rw [chosen, chosen]
-    exact QProb.equiv_trans aux.1 (QProb.equiv_symm b.report_pass)
-  have firstCap : (MultiplicationGate.armRate factors (arms.index 0)).LE
-      (b.report.probVal (fun route => !(singletonEvent (some 0) route))) := by
+    exact aux.1
+  have firstCap : (MultiplicationGate.armRate factors (selected arms)).LE b.high := by
+    change (MultiplicationGate.armRate factors (arms.index 0)).LE b.high
     rw [chosen]
-    exact QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm b.report_first_cap) upper
-  have secondCap : (MultiplicationGate.armRate factors (arms.index 1)).LE
-      (b.report.probVal (fun route => !(singletonEvent (some 1) route))) := by
+    exact upper
+  have secondCap : (MultiplicationGate.armRate factors (arms.index 1)).LE b.auxiliaryCap := by
     rw [chosen]
-    exact QProb.le_congr (QProb.equiv_refl _) (QProb.equiv_symm b.report_second_cap) aux.2
-  refine (program arms b).allocate factors ?_
-  intro i row
-  by_cases first : i.val = 0
-  · simp only [program, if_pos first]
-    exact LocalMenuRouting.ofThreeArmCuts factors arms (fun _ => true) b.report
-      (ThreeArmProduct.padded_cuts_of_avoids _ _ _ product b.report_third_zero last firstCap secondCap)
-  · simp only [program, if_neg first]
-    exact RateConstant.localRow (arms.index 2) certain factors last row
+    exact aux.2
+  exact MenuAllocation.ofLocalRows factors (localRow arms b factors ⟨last, product, firstCap, secondCap⟩)
 
 theorem allocation_rate (x : QProb) (lower : b.low.LE x) (upper : x.LE b.high)
     (background : Fin count → FiniteProbRecord Bool) :
     MultiplicationGate.armRate (allocation arms b x lower upper background).factors (selected arms) = x := by
-  simp only [allocation, MenuAssembly.allocate, MenuAllocation.ofLocalRows, selected,
+  simp only [allocation, MenuAllocation.ofLocalRows, selected,
     arms.lookup_index, MultiplicationGate.armRate]
   exact FixedMeasurementArithmetic.bernoulli_true _
 
