@@ -297,6 +297,7 @@ import Thesis.CausalTransport.ResponseParityMenuConverse
 import Thesis.CausalTransport.ResponseParityMultiplication
 import Thesis.CausalTransport.ResponseParityAdditionWitness
 import Thesis.CausalTransport.ResponseParityRateScaling
+import Thesis.CausalTransport.ResponseParityArithmeticMenu
 import Thesis.CausalTransport.HiddenDAG
 import Thesis.CausalTransport.HiddenDAGFullFamily
 import Thesis.CausalTransport.HiddenDAGCollapse

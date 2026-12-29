@@ -177,29 +177,24 @@ private theorem complementary (factor : FiniteProbRecord Bool) :
   simp only [QProb.add, QProb.Equiv, QProb.one, probVal, Nat.mul_one, Nat.one_mul, ← Nat.add_mul]
   rw [partition]
 
-/-- Every finite hidden DAG fitting this fixed menu on the declared
-projection must satisfy addition at the three extracted rates. -/
-theorem fitted_addition
-    {projection : FiniteLatentProjection (MenuNative.signature (0 : Fin 4) count)}
-    (native : FiniteHiddenDAGSCM (MenuNative.signature (0 : Fin 4) count) projection)
-    (projected : ∀ i j, projection.observedGraph.bidirected i j = (MenuNative.graph (0 : Fin 4) count).bidirected i j)
-    (fit : ∀ event, (native.observationalValue event).Equiv ((MenuNative.reference 0 (law layout)).probVal event)) :
-    let rates := MultiplicationGate.armRate (MenuNative.nativeResponseParities 0 native projected)
+/-- The four local products force addition, including when the rows
+are embedded in a larger shared menu. -/
+theorem addition_of_products
+    (factors : Fin count → FiniteProbRecord Bool) (products : (law layout).ProductEquations factors) :
+    let rates := MultiplicationGate.armRate factors
     (rates (result layout)).Equiv ((rates (operand layout false)).add (rates (operand layout true))) := by
-  let factors := MenuNative.nativeResponseParities 0 native projected
   let rates := MultiplicationGate.armRate factors
-  have products := MenuNative.fitted_menu_products 0 native projected (admissible layout) fit
   have operand_matches (side : Bool) :
       (rates (operand layout side)).Equiv ((rates (result layout)).mul (ratioRate layout factors side)) := by
     have large : fixedPass.val.Equiv
         (FiniteProduct.qProduct count (fun arm =>
           if (tripleArms layout side).active arm then rowRate layout factors side arm else QProb.one)) := by
-      simpa only [law, triple_selected, triple_side, if_true, rowRate, factors] using
+      simpa only [law, triple_selected, triple_side, if_true, rowRate] using
         QProb.equiv_trans (QProb.equiv_symm (advertised_all_pass layout (tripleMenu side))) (products (tripleMenu side))
     have small : fixedPass.val.Equiv
         (FiniteProduct.qProduct count (fun arm =>
           if (pairArms layout side).active arm then rowRate layout factors side arm else QProb.one)) := by
-      simpa only [law, pair_selected, pair_side, Bool.false_eq_true, if_false, rowRate, factors] using
+      simpa only [law, pair_selected, pair_side, Bool.false_eq_true, if_false, rowRate] using
         QProb.equiv_trans (QProb.equiv_symm (advertised_all_pass layout (pairMenu side))) (products (pairMenu side))
     have withRatio := QProb.equiv_trans large
       (QProb.equiv_trans ((tripleArms layout side).qProduct_tested _) (triple_product layout factors side))
@@ -214,6 +209,16 @@ theorem fitted_addition
   refine QProb.equiv_trans (QProb.equiv_symm (QProb.mul_add_distrib _ _ _)) ?_
   exact QProb.equiv_trans
     (QProb.mul_congr (QProb.equiv_refl _) (complementary (factors (ratio layout)))) (QProb.mul_one _)
+
+/-- Every native fit of the declared menu projection forces addition. -/
+theorem fitted_addition
+    {projection : FiniteLatentProjection (MenuNative.signature (0 : Fin 4) count)}
+    (native : FiniteHiddenDAGSCM (MenuNative.signature (0 : Fin 4) count) projection)
+    (projected : ∀ i j, projection.observedGraph.bidirected i j = (MenuNative.graph (0 : Fin 4) count).bidirected i j)
+    (fit : ∀ event, (native.observationalValue event).Equiv ((MenuNative.reference 0 (law layout)).probVal event)) :
+    let rates := MultiplicationGate.armRate (MenuNative.nativeResponseParities 0 native projected)
+    (rates (result layout)).Equiv ((rates (operand layout false)).add (rates (operand layout true))) :=
+  addition_of_products layout _ (MenuNative.fitted_menu_products 0 native projected (admissible layout) fit)
 
 /-- Fixed quota obligations for the four local rows against one shared
 factor bank. Extra panel arms can have arbitrary independent factors. -/

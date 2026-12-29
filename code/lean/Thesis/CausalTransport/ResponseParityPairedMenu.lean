@@ -26,36 +26,18 @@ namespace PairedMenu
 
 variable {count menus : Nat} (tests : PairedMenu count menus)
 
-private theorem unit_total {A : Type} (values : List A) :
-    totalMass (values.map (fun v => (v, 1))) = values.length := by
-  induction values with
-  | nil => rfl
-  | cons _ rest ih => simp only [List.map_cons, List.length_cons, totalMass, ih, Nat.add_comm]
-
-private def selector : FiniteProbRecord (Fin menus) where
-  atoms := (List.finRange menus).map (fun menu => (menu, 1))
-  den := menus
-  den_pos := Nat.zero_lt_of_lt tests.defaultMenu.isLt
-  total_mass := (unit_total (List.finRange menus)).trans List.length_finRange
-
 /-- All menu rows and both levels of every tested input are supported.
 Only two joint settings are needed, all false and all true. -/
 def law : MenuLaw count menus where
-  selector := tests.selector
-  settings := ⟨[((fun _ => false), 1), ((fun _ => true), 1)], 2, by decide, rfl⟩
+  selector := MenuLaw.uniformSelector tests.defaultMenu
+  settings := MenuLaw.endpointSettings count
   active := fun menu => (tests.arms menu).active
   demand := tests.demand
   reports := fun menu => (EqualQuotas.pairReport (tests.pass menu)).map (tests.arms menu).reportRoute
 
 theorem admissible : tests.law.Admissible where
-  menuPositive := by
-    intro menu
-    apply (eventMass_pos_iff_exists_atom _ _).mpr
-    exact ⟨(menu, 1), List.mem_map.mpr ⟨menu, List.mem_finRange menu, rfl⟩, Nat.zero_lt_one,
-      decide_eq_true rfl⟩
-  levels := by
-    intro menu arm _ bit
-    cases bit <;> change 0 < 1 <;> decide
+  menuPositive := MenuLaw.uniformSelector_positive tests.defaultMenu
+  levels := fun _ arm _ bit => MenuLaw.endpointSettings_positive arm bit
   reportsAdmitted := fun menu => (tests.arms menu).relabel_admitted (EqualQuotas.pairReport (tests.pass menu))
 
 theorem advertised_all_pass (menu : Fin menus) :
@@ -77,6 +59,17 @@ private theorem product_eq (factors : Fin count → FiniteProbRecord Bool) (menu
   change ((tests.rate factors menu 1).mul ((tests.rate factors menu 0).mul QProb.one)).Equiv _
   exact QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) (QProb.mul_one _)) (QProb.mul_comm _ _)
 
+/-- The pair equations follow from the advertised masked products
+even when the tested rows are part of a larger menu. -/
+theorem equations_of_products (factors : Fin count → FiniteProbRecord Bool)
+    (products : tests.law.ProductEquations factors) : tests.Equations factors := by
+  intro menu
+  let rates := fun arm => (factors arm).probVal (singletonEvent (tests.demand menu arm))
+  apply QProb.equiv_symm
+  exact QProb.equiv_trans (QProb.equiv_symm (tests.advertised_all_pass menu))
+    (QProb.equiv_trans (products menu)
+      (QProb.equiv_trans ((tests.arms menu).qProduct_tested rates) (tests.product_eq factors menu)))
+
 /-- The necessary equations apply to every fitting full hidden DAG
 having the declared menu projection. -/
 theorem fitted_equations
@@ -86,15 +79,8 @@ theorem fitted_equations
       (MenuNative.graph tests.defaultMenu count).bidirected i j)
     (fit : ∀ event, (native.observationalValue event).Equiv
       ((MenuNative.reference tests.defaultMenu tests.law).probVal event)) :
-    tests.Equations (MenuNative.nativeResponseParities tests.defaultMenu native projected) := by
-  intro menu
-  let factors := MenuNative.nativeResponseParities tests.defaultMenu native projected
-  let rates := fun arm => (factors arm).probVal (singletonEvent (tests.demand menu arm))
-  have products := MenuNative.fitted_menu_products tests.defaultMenu native projected tests.admissible fit menu
-  apply QProb.equiv_symm
-  exact QProb.equiv_trans (QProb.equiv_symm (tests.advertised_all_pass menu))
-    (QProb.equiv_trans products
-      (QProb.equiv_trans ((tests.arms menu).qProduct_tested rates) (tests.product_eq factors menu)))
+    tests.Equations (MenuNative.nativeResponseParities tests.defaultMenu native projected) :=
+  tests.equations_of_products _ (MenuNative.fitted_menu_products tests.defaultMenu native projected tests.admissible fit)
 
 /-- Construct the witness for one row of a larger shared menu. -/
 def localRow (factors : Fin count → FiniteProbRecord Bool) (menu : Fin menus)

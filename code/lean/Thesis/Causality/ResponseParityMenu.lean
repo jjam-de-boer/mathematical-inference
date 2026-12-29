@@ -115,6 +115,40 @@ structure Admissible (law : MenuLaw count menus) : Prop where
   reportsAdmitted : ∀ menu,
     ((law.reports menu).probVal (fun route => !route.admitted (law.active menu))).num = 0
 
+/-- All row-local all-pass equations over one common factor bank.
+This relation can be transported between menus that share the same rows. -/
+def ProductEquations (law : MenuLaw count menus) (factors : Fin count → FiniteProbRecord Bool) : Prop :=
+  ∀ menu, ((law.reports menu).probVal Option.isNone).Equiv
+    (FiniteProduct.qProduct count (fun i =>
+      if law.active menu i then (factors i).probVal (singletonEvent (law.demand menu i)) else QProb.one))
+
+/-- The uniform selector uses one ticket per declared row. -/
+def uniformSelector (defaultMenu : Fin menus) : FiniteProbRecord (Fin menus) where
+  atoms := (List.finRange menus).map (fun menu => (menu, 1))
+  den := menus
+  den_pos := Nat.zero_lt_of_lt defaultMenu.isLt
+  total_mass := by
+    have unit_total (values : List (Fin menus)) :
+        totalMass (values.map (fun v => (v, 1))) = values.length := by
+      induction values with
+      | nil => rfl
+      | cons _ rest ih => simp only [List.map_cons, List.length_cons, totalMass, ih, Nat.add_comm]
+    exact (unit_total (List.finRange menus)).trans List.length_finRange
+
+theorem uniformSelector_positive (defaultMenu menu : Fin menus) :
+    (uniformSelector defaultMenu).EventPositive (singletonEvent menu) := by
+  apply (eventMass_pos_iff_exists_atom _ _).mpr
+  exact ⟨(menu, 1), List.mem_map.mpr ⟨menu, List.mem_finRange menu, rfl⟩, Nat.zero_lt_one,
+    decide_eq_true rfl⟩
+
+/-- Two joint settings support both levels of every arm. -/
+def endpointSettings (count : Nat) : FiniteProbRecord (Word count) :=
+  ⟨[((fun _ => false), 1), ((fun _ => true), 1)], 2, by decide, rfl⟩
+
+theorem endpointSettings_positive (arm : Fin count) (bit : Bool) :
+    (endpointSettings count).EventPositive (fun setting => setting arm == bit) := by
+  cases bit <;> change 0 < 1 <;> decide
+
 def row (law : MenuLaw count menus) (selected : MenuContext count menus) : FiniteProbRecord (Observation count) :=
   referenceRowOn (law.reports selected.1) (law.active selected.1) (law.demand selected.1) selected.2
 

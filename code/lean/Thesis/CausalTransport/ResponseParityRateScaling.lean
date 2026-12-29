@@ -59,6 +59,15 @@ private theorem product_cross {p q w x y : QProb}
   simp only [QProb.Equiv, QProb.mul]
   ac_rfl
 
+/-- The scaling relation follows from the two local rows, including
+when those rows are embedded in a larger shared menu. -/
+theorem cross_of_products (calibration : Calibration) (factors : Fin count → FiniteProbRecord Bool)
+    (products : (menu layout calibration).law.ProductEquations factors) :
+    let rates := MultiplicationGate.armRate factors
+    (calibration.left.val.mul (rates (right layout))).Equiv (calibration.right.val.mul (rates (left layout))) := by
+  have equations := (menu layout calibration).equations_of_products factors products
+  exact product_cross (equations 0) (equations 1)
+
 /-- All native hidden DAGs of the declared projection that fit the
 compiled observations satisfy the same prescribed scaling equation. -/
 theorem fitted_cross (calibration : Calibration)

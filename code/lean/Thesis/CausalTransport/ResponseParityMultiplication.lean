@@ -95,18 +95,13 @@ theorem advertised_all_pass (pass : BoundedRate) (menu : Fin 2) :
 def armRate (factors : Fin count → FiniteProbRecord Bool) (arm : Fin count) : QProb :=
   (factors arm).probVal (singletonEvent true)
 
-/-- Every fitting native DAG with the declared menu projection forces
-the multiplication equation on the three extracted rates. The fitting
-model itself can have any finite hidden topology with that projection. -/
-theorem fitted_multiplication (pass : BoundedRate) (positive : 0 < pass.val.num)
-    {projection : FiniteLatentProjection (MenuNative.signature (0 : Fin 2) count)}
-    (native : FiniteHiddenDAGSCM (MenuNative.signature (0 : Fin 2) count) projection)
-    (projected : ∀ a b, projection.observedGraph.bidirected a b = (MenuNative.graph (0 : Fin 2) count).bidirected a b)
-    (fit : ∀ event, (native.observationalValue event).Equiv ((MenuNative.reference 0 (law layout pass)).probVal event)) :
-    let rates := armRate (MenuNative.nativeResponseParities 0 native projected)
+/-- The two local products imply multiplication, including when
+the rows come from a larger shared menu. -/
+theorem multiplication_of_products (pass : BoundedRate) (positive : 0 < pass.val.num)
+    (factors : Fin count → FiniteProbRecord Bool) (products : (law layout pass).ProductEquations factors) :
+    let rates := armRate factors
     (rates (result layout)).Equiv ((rates (left layout)).mul (rates (right layout))) := by
-  let rates := armRate (MenuNative.nativeResponseParities 0 native projected)
-  have products := MenuNative.fitted_menu_products 0 native projected (admissible layout pass) fit
+  let rates := armRate factors
   have first : pass.val.Equiv ((rates (auxiliary layout)).mul ((rates (left layout)).mul (rates (right layout)))) := by
     refine QProb.equiv_trans (QProb.equiv_symm (advertised_all_pass layout pass 0)) ?_
     refine QProb.equiv_trans (products 0) ?_
@@ -119,6 +114,17 @@ theorem fitted_multiplication (pass : BoundedRate) (positive : 0 < pass.val.num)
   have auxiliaryPositive : 0 < (rates (auxiliary layout)).num := Nat.pos_of_mul_pos_right live
   exact FixedMeasurementArithmetic.mul_cancel_positive auxiliaryPositive
     (QProb.equiv_trans (QProb.equiv_symm second) first)
+
+/-- Every fitting native DAG with the declared menu projection forces
+the multiplication equation, regardless of its finite hidden topology. -/
+theorem fitted_multiplication (pass : BoundedRate) (positive : 0 < pass.val.num)
+    {projection : FiniteLatentProjection (MenuNative.signature (0 : Fin 2) count)}
+    (native : FiniteHiddenDAGSCM (MenuNative.signature (0 : Fin 2) count) projection)
+    (projected : ∀ a b, projection.observedGraph.bidirected a b = (MenuNative.graph (0 : Fin 2) count).bidirected a b)
+    (fit : ∀ event, (native.observationalValue event).Equiv ((MenuNative.reference 0 (law layout pass)).probVal event)) :
+    let rates := armRate (MenuNative.nativeResponseParities 0 native projected)
+    (rates (result layout)).Equiv ((rates (left layout)).mul (rates (right layout))) :=
+  multiplication_of_products layout pass positive _ (MenuNative.fitted_menu_products 0 native projected (admissible layout pass) fit)
 
 /-- Local obligations on a shared factor bank. Other panel arms are
 free. The small-rate conditions certify that the fixed failure quotas

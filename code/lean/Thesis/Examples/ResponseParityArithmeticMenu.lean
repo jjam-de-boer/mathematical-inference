@@ -1,0 +1,107 @@
+import Thesis.CausalTransport.ResponseParityArithmeticMenu
+
+namespace Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples
+
+open Probability FiniteProbRecord QualitativeTies
+
+/-!
+A multiplication row writes its result at panel arm 3. A scaling
+gate reads that very arm and writes sixteen times its rate at arm 4.
+Both gates share a single native reporter and factor bank. Two
+different operand pairs fit the same observations.
+-/
+
+private def mulLayout : MultiplicationGate.Layout 6 where
+  index := fun i => i.castAdd 2
+  injective := fun equal => Fin.ext (congrArg (fun i : Fin 6 => i.val) equal)
+
+private def scaleLayout : RateScaling.Layout 6 where
+  index := Fin.natAdd 3
+  injective := by
+    intro i j equal
+    have vals := congrArg (fun arm : Fin 6 => arm.val) equal
+    change 3 + i.val = 3 + j.val at vals
+    exact Fin.ext (Nat.add_left_cancel vals)
+
+private def calibration : RateScaling.Calibration :=
+  ⟨MultiplicationGate.fixedPass, ⟨⟨1, 256, by decide⟩, by decide⟩, by decide, by decide⟩
+
+private def gates (i : Fin 2) : ArithmeticGate 6 :=
+  if i.val = 0 then .multiply mulLayout MultiplicationGate.fixedPass (by decide)
+  else .scale scaleLayout calibration
+
+private def program := ArithmeticMenu.compile gates 0
+
+private def rate (wide : Bool) (arm : Fin 6) : BoundedRate :=
+  if arm.val = 0 then ⟨⟨1, 16, by decide⟩, by decide⟩
+  else if arm.val = 1 ∨ arm.val = 4 then
+    if wide then ⟨⟨1, 8, by decide⟩, by decide⟩ else ⟨⟨1, 16, by decide⟩, by decide⟩
+  else if arm.val = 3 then
+    if wide then ⟨⟨1, 128, by decide⟩, by decide⟩ else ⟨⟨1, 256, by decide⟩, by decide⟩
+  else
+    if wide then ⟨⟨1, 32, by decide⟩, by decide⟩ else ⟨⟨1, 16, by decide⟩, by decide⟩
+
+private def factors (wide : Bool) (arm : Fin 6) : FiniteProbRecord Bool :=
+  FixedMeasurementArithmetic.bernoulli (rate wide arm)
+
+private theorem routable (wide : Bool) (block : Fin 2) : (program.gates block).Routable (factors wide) := by
+  have blocks : ∀ block : Fin 2, block = 0 ∨ block = 1 := by decide
+  rcases blocks block with rfl | rfl
+  · change MultiplicationGate.RoutingConditions mulLayout MultiplicationGate.fixedPass (factors wide)
+    cases wide <;> exact ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+      by decide +kernel, by decide +kernel⟩
+  · let tests := RateScaling.menu scaleLayout calibration
+    change tests.Equations (factors wide) ∧
+      ∀ row slot, (tests.rate (factors wide) row slot).LE (EqualQuotas.passLimit false)
+    have equations : ∀ (wide : Bool) (row : Fin 2),
+        ((tests.rate (factors wide) row 0).mul (tests.rate (factors wide) row 1)).Equiv (tests.pass row).val := by
+      decide +kernel
+    have small : ∀ (wide : Bool) (row slot : Fin 2),
+        (tests.rate (factors wide) row slot).LE (EqualQuotas.passLimit false) := by decide +kernel
+    exact ⟨equations wide, small wide⟩
+
+private def witness (wide : Bool) : MenuAllocation program.law :=
+  program.allocation (factors wide) (routable wide)
+
+/-- The scaled product equation holds in every fit of the compiled
+observations, including fits with other finite hidden topologies. -/
+theorem fitted_scaled_product
+    {projection : FiniteLatentProjection (MenuNative.signature program.defaultMenu 6)}
+    (native : FiniteHiddenDAGSCM (MenuNative.signature program.defaultMenu 6) projection)
+    (projected : ∀ i j, projection.observedGraph.bidirected i j = (MenuNative.graph program.defaultMenu 6).bidirected i j)
+    (fit : ∀ event, (native.observationalValue event).Equiv
+      ((MenuNative.reference program.defaultMenu program.law).probVal event)) :
+    let rates := MultiplicationGate.armRate (MenuNative.nativeResponseParities program.defaultMenu native projected)
+    (rates 4).Equiv (QProb.scale 16 ((rates 0).mul (rates 1))) := by
+  let rates := MultiplicationGate.armRate (MenuNative.nativeResponseParities program.defaultMenu native projected)
+  have both := program.fitted_constraints native projected fit
+  have product : (rates 3).Equiv ((rates 0).mul (rates 1)) := both 0
+  have scaled : (calibration.left.val.mul (rates 4)).Equiv (calibration.right.val.mul (rates 3)) := both 1
+  have calibrated (value : QProb) :
+      (calibration.right.val.mul value).Equiv (calibration.left.val.mul (QProb.scale 16 value)) := by
+    change (1 * value.num) * (4096 * value.den) = (1 * (16 * value.num)) * (256 * value.den)
+    simp only [Nat.one_mul]
+    calc
+      _ = 4096 * (value.num * value.den) := by ac_rfl
+      _ = _ := by change (16 * 256) * (value.num * value.den) = _; ac_rfl
+  exact FixedMeasurementArithmetic.mul_cancel_positive calibration.leftPositive
+    (QProb.equiv_trans scaled (QProb.equiv_trans (calibrated (rates 3))
+      (QProb.mul_congr (QProb.equiv_refl _) (QProb.scale_congr 16 product))))
+
+/-- Both fits agree on every observed event and realize distinct
+native response rates at the final arm. -/
+theorem scaled_product_witnesses (event : Event (MenuNative.signature program.defaultMenu 6).Assignment) :
+    ((MenuNative.model program.defaultMenu (witness false)).observationalValue event).Equiv
+      ((MenuNative.model program.defaultMenu (witness true)).observationalValue event) ∧
+    (MultiplicationGate.armRate
+      (MenuNative.nativeResponseParities program.defaultMenu (MenuNative.model program.defaultMenu (witness false))
+        (fun _ _ => rfl)) 4).Equiv ⟨1, 16, by decide⟩ ∧
+    (MultiplicationGate.armRate
+      (MenuNative.nativeResponseParities program.defaultMenu (MenuNative.model program.defaultMenu (witness true))
+        (fun _ _ => rfl)) 4).Equiv ⟨1, 8, by decide⟩ := by
+  refine ⟨QProb.equiv_trans (program.allocation_fits _ (routable false) event)
+    (QProb.equiv_symm (program.allocation_fits _ (routable true) event)), ?_, ?_⟩
+  · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities _ _ 4 (singletonEvent true)) (by decide +kernel)
+  · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities _ _ 4 (singletonEvent true)) (by decide +kernel)
+
+end Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples
