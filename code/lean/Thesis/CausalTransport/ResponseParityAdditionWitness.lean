@@ -193,13 +193,48 @@ theorem quota_routing (inputs : QuotaOperands) (background : Fin count → Finit
     rw [quota_operand_rate, quota_auxiliary_rate]
     exact inputs.slack_product side
 
+/-- Route an addition gate whose six factors have already been
+placed in a larger bank. The factors at all other arms are free. -/
+theorem quota_routing_of_factors (inputs : QuotaOperands) (bank : Fin count → FiniteProbRecord Bool)
+    (placed : ∀ slot, bank (layout.index slot) = quotaFactors layout inputs bank (layout.index slot)) :
+    RoutingConditions layout bank := by
+  let canonical := quotaFactors layout inputs bank
+  have known := quota_routing layout inputs bank
+  have rates (slot : Fin 6) :
+      MultiplicationGate.armRate bank (layout.index slot) =
+        MultiplicationGate.armRate canonical (layout.index slot) := by
+    exact congrArg (fun factor => factor.probVal (singletonEvent true)) (placed slot)
+  have operandRate (side : Bool) :
+      MultiplicationGate.armRate bank (operand layout side) =
+        MultiplicationGate.armRate canonical (operand layout side) :=
+    rates (operandSlot side)
+  have auxiliaryRate (side : Bool) :
+      MultiplicationGate.armRate bank (auxiliary layout side) =
+        MultiplicationGate.armRate canonical (auxiliary layout side) :=
+    rates (auxiliarySlot side)
+  have resultRate :
+      MultiplicationGate.armRate bank (result layout) = MultiplicationGate.armRate canonical (result layout) :=
+    rates 2
+  have ratioRate_eq (side : Bool) : ratioRate layout bank side = ratioRate layout canonical side :=
+    congrArg (fun factor => factor.probVal (singletonEvent (!side))) (placed 3)
+  exact ⟨fun side => operandRate side ▸ known.operandSmall side,
+    resultRate ▸ known.resultSmall, fun side => ratioRate_eq side ▸ known.ratioBound side,
+    fun side => auxiliaryRate side ▸ known.auxiliarySmall side,
+    fun side => by
+      rw [auxiliaryRate, resultRate, ratioRate_eq]
+      exact known.triplePass side,
+    fun side => by
+      rw [auxiliaryRate, operandRate]
+      exact known.pairPass side⟩
+
 private theorem box_room (a : InputRate) : fixedPass.val.LE (a.val.mul EqualQuotas.quarter) := by
   have lower := a.lower
   change 1 * a.val.den ≤ a.val.num * 16 at lower
   change 1 * (a.val.den * 4) ≤ (a.val.num * 1) * 4096
   omega
 
-private def ofBox (a b : InputRate) : QuotaOperands where
+/-- The entire pair of input boxes fits the four fixed report rows. -/
+def QuotaOperands.ofBox (a b : InputRate) : QuotaOperands where
   left := a.val
   right := b.val
   leftSmall := QProb.le_trans a.upper (by decide)
@@ -214,24 +249,24 @@ private def sideInput (a b : InputRate) (side : Bool) : InputRate := if side the
 
 def boxFactors (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
     Fin count → FiniteProbRecord Bool :=
-  quotaFactors layout (ofBox a b) background
+  quotaFactors layout (QuotaOperands.ofBox a b) background
 
 theorem boxFactors_outside (a b : InputRate) (background : Fin count → FiniteProbRecord Bool)
     {arm : Fin count} (untested : layout.lookup arm = none) :
     boxFactors layout a b background arm = background arm :=
-  quotaFactors_outside layout (ofBox a b) background untested
+  quotaFactors_outside layout (QuotaOperands.ofBox a b) background untested
 
 theorem box_operand_rate (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
     MultiplicationGate.armRate (boxFactors layout a b background) (operand layout side) = (sideInput a b side).val := by
-  cases side <;> exact quota_operand_rate layout (ofBox a b) background _
+  cases side <;> exact quota_operand_rate layout (QuotaOperands.ofBox a b) background _
 
 theorem box_result_rate (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
     MultiplicationGate.armRate (boxFactors layout a b background) (result layout) = a.val.add b.val :=
-  quota_result_rate layout (ofBox a b) background
+  quota_result_rate layout (QuotaOperands.ofBox a b) background
 
 theorem box_routing (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
     RoutingConditions layout (boxFactors layout a b background) :=
-  quota_routing layout (ofBox a b) background
+  quota_routing layout (QuotaOperands.ofBox a b) background
 
 def boxAllocation (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
     MenuAllocation (law layout) :=

@@ -300,6 +300,8 @@ import Thesis.CausalTransport.ResponseParityRateScaling
 import Thesis.CausalTransport.ResponseParityArithmeticMenu
 import Thesis.CausalTransport.ResponseParityAffine
 import Thesis.CausalTransport.ResponseParityInterval
+import Thesis.CausalTransport.ResponseParityRegister
+import Thesis.CausalTransport.ResponseParityRegisterAddition
 import Thesis.CausalTransport.HiddenDAG
 import Thesis.CausalTransport.HiddenDAGFullFamily
 import Thesis.CausalTransport.HiddenDAGCollapse

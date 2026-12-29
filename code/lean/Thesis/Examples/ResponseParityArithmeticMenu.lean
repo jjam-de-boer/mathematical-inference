@@ -1,5 +1,6 @@
 import Thesis.CausalTransport.ResponseParityAffine
 import Thesis.CausalTransport.ResponseParityInterval
+import Thesis.CausalTransport.ResponseParityRegisterAddition
 
 namespace Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples
 
@@ -242,5 +243,35 @@ theorem clipped_product_rejects_wide
     QProb.equiv_trans product (QProb.equiv_trans (QProb.mul_congr left right) (by decide))
   have exceeds : ¬ (show QProb from ⟨1, 128, by decide⟩).LE clipBounds.high := by decide
   exact exceeds (QProb.le_congr wide (QProb.equiv_refl _) interval.2)
+
+private def registerLayout : RegisterAddition.Layout 13 := ⟨id, fun same => same⟩
+
+private def registerZero : BoundedRate := ⟨QProb.zero, by decide⟩
+private def registerOne : BoundedRate := ⟨QProb.one, by decide⟩
+
+/-- The same native addition law attains both a double-zero sum and
+a sum reaching the top of the unit interval. The fixed positive
+offset keeps all four gate witnesses defined. -/
+theorem register_addition_zero_and_one :
+    RegisterAddition.NativeTriple registerLayout registerZero registerZero registerZero ∧
+    RegisterAddition.NativeTriple registerLayout registerZero registerOne registerOne ∧
+    ¬ RegisterAddition.NativeTriple registerLayout registerOne registerOne registerOne := by
+  have wrong : ¬ QProb.one.Equiv (QProb.one.add QProb.one) := by decide
+  exact ⟨(RegisterAddition.fit_iff _ _ _ _).mpr (by decide),
+    (RegisterAddition.fit_iff _ _ _ _).mpr (by decide),
+    fun fit => wrong ((RegisterAddition.fit_iff _ _ _ _).mp fit)⟩
+
+/-- The multiplication balance detects an encoded zero without any
+division by a decoded operand. -/
+theorem register_product_zero_balance :
+    (RegisterRate.productLeft (RegisterRate.encode QProb.zero) (RegisterRate.encode QProb.one)).Equiv
+      (RegisterRate.productRight (RegisterRate.encode QProb.zero) (RegisterRate.encode QProb.one)
+        (RegisterRate.encode QProb.zero)) ∧
+    ¬ (RegisterRate.productLeft (RegisterRate.encode QProb.zero) (RegisterRate.encode QProb.one)).Equiv
+      (RegisterRate.productRight (RegisterRate.encode QProb.zero) (RegisterRate.encode QProb.one)
+        (RegisterRate.encode QProb.one)) := by
+  have wrong : ¬ QProb.one.Equiv (QProb.zero.mul QProb.one) := by decide
+  exact ⟨(RegisterRate.product_balance_iff _ _ _).mpr (by decide),
+    fun balance => wrong ((RegisterRate.product_balance_iff _ _ _).mp balance)⟩
 
 end Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples
