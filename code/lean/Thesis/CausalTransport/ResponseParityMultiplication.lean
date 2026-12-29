@@ -225,7 +225,9 @@ private theorem auxiliary_bound (a b : InputRate) : (auxiliaryRate a b).LE lower
 private theorem output_bound (a b : InputRate) : (outputRate a b).LE (EqualQuotas.passLimit false) :=
   QProb.le_trans (mul_mono a.upper b.upper) (by decide)
 
-private def boxRate (a b : InputRate) (slot : Fin 4) : BoundedRate :=
+/-- The rates of the two operands, the private routing arm and the
+result, in layout order. A larger gate may supply these same rates. -/
+def boxRate (a b : InputRate) (slot : Fin 4) : BoundedRate :=
   if slot.val = 0 then ⟨a.val, QProb.le_trans a.upper (by decide)⟩
   else if slot.val = 1 then ⟨b.val, QProb.le_trans b.upper (by decide)⟩
   else if slot.val = 2 then ⟨auxiliaryRate a b, QProb.le_trans (auxiliary_bound a b) (by decide)⟩
@@ -256,18 +258,15 @@ theorem box_input_result_rates (a b : InputRate) (background : Fin count → Fin
   ⟨box_factor_rate layout a b background 0, box_factor_rate layout a b background 1,
     box_factor_rate layout a b background 3⟩
 
-/-- Every pair in the declared input box has a routed witness for the
-same fixed observational law, with its product at the result slot. -/
-theorem box_routing (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
-    RoutingConditions layout fixedPass (boxFactors layout a b background) := by
-  have leftRate : armRate (boxFactors layout a b background) (left layout) = a.val :=
-    box_factor_rate layout a b background 0
-  have rightRate : armRate (boxFactors layout a b background) (right layout) = b.val :=
-    box_factor_rate layout a b background 1
-  have auxiliaryRate_eq : armRate (boxFactors layout a b background) (auxiliary layout) = auxiliaryRate a b :=
-    box_factor_rate layout a b background 2
-  have resultRate_eq : armRate (boxFactors layout a b background) (result layout) = outputRate a b :=
-    box_factor_rate layout a b background 3
+/-- The four selected rates suffice to route both multiplication
+rows, even when the shared factor bank comes from another gate. -/
+theorem box_routing_of_rates (a b : InputRate) (factors : Fin count → FiniteProbRecord Bool)
+    (rates : ∀ slot, armRate factors (layout.index slot) = (boxRate a b slot).val) :
+    RoutingConditions layout fixedPass factors := by
+  have leftRate : armRate factors (left layout) = a.val := rates 0
+  have rightRate : armRate factors (right layout) = b.val := rates 1
+  have auxiliaryRate_eq : armRate factors (auxiliary layout) = auxiliaryRate a b := rates 2
+  have resultRate_eq : armRate factors (result layout) = outputRate a b := rates 3
   have pass : ((auxiliaryRate a b).mul (outputRate a b)).Equiv fixedPass.val :=
     QProb.equiv_trans (QProb.mul_comm _ _) (QProb.mul_div_cancel fixedPass.val _ (output_positive a b))
   constructor
@@ -283,6 +282,13 @@ theorem box_routing (a b : InputRate) (background : Fin count → FiniteProbReco
     exact pass
   · rw [resultRate_eq, auxiliaryRate_eq]
     exact pass
+
+/-- Every pair in the declared input box has a routed witness for the
+same fixed observational law, with its product at the result slot. -/
+theorem box_routing (a b : InputRate) (background : Fin count → FiniteProbRecord Bool) :
+    RoutingConditions layout fixedPass (boxFactors layout a b background) :=
+  box_routing_of_rates layout a b (boxFactors layout a b background)
+    (box_factor_rate layout a b background)
 
 /-- The box witness uses the same fixed report law for every pair of
 operands and every choice of untouched background factors. -/

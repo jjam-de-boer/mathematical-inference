@@ -1,6 +1,7 @@
 import Thesis.CausalTransport.ResponseParityAffine
 import Thesis.CausalTransport.ResponseParityInterval
 import Thesis.CausalTransport.ResponseParityRegisterAddition
+import Thesis.CausalTransport.ResponseParityRegisterMultiplication
 
 namespace Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples
 
@@ -273,5 +274,23 @@ theorem register_product_zero_balance :
   have wrong : ¬ QProb.one.Equiv (QProb.zero.mul QProb.one) := by decide
   exact ⟨(RegisterRate.product_balance_iff _ _ _).mpr (by decide),
     fun balance => wrong ((RegisterRate.product_balance_iff _ _ _).mp balance)⟩
+
+private def productRegisterLayout : RegisterMultiplication.Layout 32 := ⟨id, fun same => same⟩
+private def registerHalf : BoundedRate := ⟨⟨1, 2, by decide⟩, by decide⟩
+private def registerQuarter : BoundedRate := ⟨⟨1, 4, by decide⟩, by decide⟩
+
+/-- One complete native observation admits the zero, interior and unit
+products. It excludes an incorrect interior product on every finite
+hidden topology with the declared projection. -/
+theorem native_register_products :
+    RegisterMultiplication.NativeTriple productRegisterLayout registerZero registerOne registerZero ∧
+    RegisterMultiplication.NativeTriple productRegisterLayout registerHalf registerHalf registerQuarter ∧
+    RegisterMultiplication.NativeTriple productRegisterLayout registerOne registerOne registerOne ∧
+    ¬ RegisterMultiplication.NativeTriple productRegisterLayout registerHalf registerHalf registerHalf := by
+  have wrong : ¬ registerHalf.val.Equiv (registerHalf.val.mul registerHalf.val) := by decide
+  exact ⟨(RegisterMultiplication.fit_iff _ _ _ _).mpr (by decide),
+    (RegisterMultiplication.fit_iff _ _ _ _).mpr (by decide),
+    (RegisterMultiplication.fit_iff _ _ _ _).mpr (by decide),
+    fun fit => wrong ((RegisterMultiplication.fit_iff _ _ _ _).mp fit)⟩
 
 end Thesis.Causality.ResponseParityMeasurement.ArithmeticMenu.Examples

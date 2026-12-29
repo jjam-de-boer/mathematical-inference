@@ -104,7 +104,9 @@ structure Rate where
 def slackRate (calibration : Calibration) (x : Rate) : QProb :=
   calibration.left.val.div x.val x.positive
 
-private theorem slack_small (calibration : Calibration) (x : Rate)
+/-- The quota bound lets a larger factor bank install this auxiliary
+rate as a Bernoulli factor. -/
+theorem slack_small (calibration : Calibration) (x : Rate)
     (room : calibration.left.val.LE (x.val.mul (EqualQuotas.passLimit false))) :
     (slackRate calibration x).LE (EqualQuotas.passLimit false) := by
   change (calibration.left.val.num * x.val.den) * 2 ≤ 1 * (calibration.left.val.den * x.val.num)

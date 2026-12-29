@@ -117,7 +117,9 @@ private def resultFactor (inputs : QuotaOperands) : FiniteProbRecord Bool :=
 private def slackFactor (inputs : QuotaOperands) (side : Bool) : FiniteProbRecord Bool :=
   FixedMeasurementArithmetic.bernoulli ⟨inputs.slackRate side, QProb.le_trans (inputs.slack_bound side) (by decide)⟩
 
-private def slotFactor (inputs : QuotaOperands) (slot : Fin 6) : FiniteProbRecord Bool :=
+/-- The factor installed at each of the six addition arms. The ratio
+arm uses the canonical two-cell law, including its false-cell weight. -/
+def slotFactor (inputs : QuotaOperands) (slot : Fin 6) : FiniteProbRecord Bool :=
   if slot.val = 0 then inputs.inputFactor false
   else if slot.val = 1 then inputs.inputFactor true
   else if slot.val = 2 then inputs.resultFactor
@@ -142,34 +144,34 @@ theorem quotaFactors_outside (inputs : QuotaOperands) (background : Fin count �
     quotaFactors layout inputs background arm = background arm := by
   simp only [quotaFactors, untested]
 
-private theorem slot_factor (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (slot : Fin 6) :
+theorem quotaFactors_index (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (slot : Fin 6) :
     quotaFactors layout inputs background (layout.index slot) = inputs.slotFactor slot := by
   simp only [quotaFactors, layout.lookup_index]
 
 theorem quota_operand_rate (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
     MultiplicationGate.armRate (quotaFactors layout inputs background) (operand layout side) = inputs.value side := by
   unfold MultiplicationGate.armRate operand
-  rw [slot_factor]
+  rw [quotaFactors_index]
   cases side <;> exact FixedMeasurementArithmetic.bernoulli_true _
 
 theorem quota_result_rate (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) :
     MultiplicationGate.armRate (quotaFactors layout inputs background) (result layout) = inputs.left.add inputs.right := by
   unfold MultiplicationGate.armRate result
-  rw [slot_factor]
+  rw [quotaFactors_index]
   exact FixedMeasurementArithmetic.bernoulli_true _
 
 private theorem quota_auxiliary_rate (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
     MultiplicationGate.armRate (quotaFactors layout inputs background) (auxiliary layout side) =
       inputs.slackRate side := by
   unfold MultiplicationGate.armRate auxiliary
-  rw [slot_factor]
+  rw [quotaFactors_index]
   cases side <;> exact FixedMeasurementArithmetic.bernoulli_true _
 
 private theorem quota_ratio_rate (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) (side : Bool) :
     ratioRate layout (quotaFactors layout inputs background) side =
       inputs.ratioFactor.probVal (singletonEvent (!side)) := by
   unfold ratioRate ratio
-  rw [slot_factor]
+  rw [quotaFactors_index]
   rfl
 
 theorem quota_routing (inputs : QuotaOperands) (background : Fin count → FiniteProbRecord Bool) :
