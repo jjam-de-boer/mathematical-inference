@@ -817,6 +817,11 @@ consolidate overlaps, and request approval before changing this section.
   gate attains every rational rate in its interval, including zero and
   singleton cases. A fixed affine conversion maps the full multiplication
   output interval onto the input interval.
+  The encoding x ↦ (1+x)/16 is reversible on the rational unit
+  interval. One fixed observed law realizes exactly the encoded
+  addition triples whose decoded values satisfy z = x + y, including
+  zero operands and sums equal to one. The same encoding has an exact
+  multiplication balance. Native routing for that balance remains open.
   General arithmetic compilation remains open.
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
