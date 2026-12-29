@@ -82,13 +82,15 @@ private theorem read_rectangle (tests : Fin arity → Event Bool) (word : Word c
   · intro test i
     simpa only [localTest, arms.lookup_index i, read] using test (arms.index i)
 
-private theorem qProduct_localTest (factors : Fin count → FiniteProbRecord Bool) (tests : Fin arity → Event Bool) :
-    (FiniteProduct.qProduct count (fun arm => (factors arm).probVal (arms.localTest tests arm))).Equiv
-      (FiniteProduct.qProduct arity (fun i => (factors (arms.index i)).probVal (tests i))) := by
-  let value := fun i => (factors (arms.index i)).probVal (tests i)
+/-- The product of the selected panel rates is the product over the row's
+local order. Untested arms contribute the multiplicative identity. -/
+theorem qProduct_tested (rates : Fin count → QProb) :
+    (FiniteProduct.qProduct count (fun arm => if arms.active arm then rates arm else QProb.one)).Equiv
+      (FiniteProduct.qProduct arity (fun i => rates (arms.index i))) := by
+  let value := fun i => rates (arms.index i)
   let entry := fun arm i => if arm = arms.index i then value i else QProb.one
   have row (arm : Fin count) :
-      ((factors arm).probVal (arms.localTest tests arm)).Equiv (FiniteProduct.qProduct arity (entry arm)) := by
+      (if arms.active arm then rates arm else QProb.one).Equiv (FiniteProduct.qProduct arity (entry arm)) := by
     cases found : arms.lookup arm with
     | none =>
       have entries : entry arm = fun _ => QProb.one := by
@@ -99,9 +101,8 @@ private theorem qProduct_localTest (factors : Fin count → FiniteProbRecord Boo
           cases found
         exact if_neg absent
       rw [entries]
-      exact QProb.equiv_trans
-        (by simpa only [localTest, found] using (factors arm).normalization)
-        (QProb.equiv_symm (FiniteProduct.qProduct_one arity))
+      simpa only [active, found, Option.isSome_none, Bool.false_eq_true, if_false] using
+        QProb.equiv_symm (FiniteProduct.qProduct_one arity)
     | some i =>
       have selected := arms.lookup_sound found
       have entries : entry arm = fun j => if j = i then value i else QProb.one := by
@@ -114,12 +115,25 @@ private theorem qProduct_localTest (factors : Fin count → FiniteProbRecord Boo
             exact equal (arms.injective (same.symm.trans selected.symm))
           simp only [entry, apart, equal, if_false]
       rw [entries]
-      refine QProb.equiv_trans ?_ (QProb.equiv_symm (FiniteProduct.qProduct_singleton arity i (value i)))
-      simp only [localTest, ← selected, arms.lookup_index i]
-      exact QProb.equiv_refl _
+      simpa only [active, found, Option.isSome_some, if_true, value, selected] using
+        QProb.equiv_symm (FiniteProduct.qProduct_singleton arity i (value i))
   refine QProb.equiv_trans (FiniteProduct.qProduct_congr count row) ?_
   refine QProb.equiv_trans (FiniteProduct.qProduct_exchange count arity entry) ?_
   exact FiniteProduct.qProduct_congr arity (fun i => FiniteProduct.qProduct_singleton count (arms.index i) (value i))
+
+private theorem qProduct_localTest (factors : Fin count → FiniteProbRecord Bool) (tests : Fin arity → Event Bool) :
+    (FiniteProduct.qProduct count (fun arm => (factors arm).probVal (arms.localTest tests arm))).Equiv
+      (FiniteProduct.qProduct arity (fun i => (factors (arms.index i)).probVal (tests i))) := by
+  let rates := fun arm => (factors arm).probVal (arms.localTest tests arm)
+  refine QProb.equiv_trans (FiniteProduct.qProduct_congr count (right := fun arm =>
+    if arms.active arm then rates arm else QProb.one) (fun arm => ?_)) ?_
+  · cases found : arms.lookup arm with
+    | none => simpa only [localTest, active, found, Option.isSome_none, Bool.false_eq_true, if_false] using
+        (factors arm).normalization
+    | some i => simp only [active, found, Option.isSome_some, if_true, rates]; exact QProb.equiv_refl _
+  · refine QProb.equiv_trans (arms.qProduct_tested rates) (FiniteProduct.qProduct_congr arity (fun i => ?_))
+    simp only [rates, localTest, arms.lookup_index i]
+    exact QProb.equiv_refl _
 
 private def panel (factors : Fin count → FiniteProbRecord Bool) : FiniteProbRecord (Word count) :=
   FiniteProduct.record count (fun _ => Bool) factors

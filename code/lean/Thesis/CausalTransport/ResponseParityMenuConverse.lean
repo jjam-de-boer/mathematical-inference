@@ -27,11 +27,8 @@ private def outputs : SeparatedOutputs (graph defaultMenu count) count where
   distinct := fun _ _ => output_injective
   separated := outputs_separated defaultMenu
 
-private def responseParents (i : Fin count) (setting : Bool) :
-    (signature defaultMenu count).ParentValues (output i) :=
-  fun _parent edge =>
-    (parent_of_output defaultMenu i edge).symm ▸
-      cast (valueInput (menus := menus) i).symm setting
+private abbrev responseParents (i : Fin count) (setting : Bool) :=
+  armParents defaultMenu i setting
 
 private def reporterParents (menu : Fin menus) :
     (signature defaultMenu count).ParentValues (reporter count) :=
@@ -357,6 +354,44 @@ private theorem parityProfile_product
     apply Bool.eq_iff_iff.mpr
     simp only [List.all_eq_true, singletonEvent, decide_eq_true_eq, passes, beq_iff_eq, panel]
     exact ⟨fun holds => funext (fun i => holds i (List.mem_finRange i)), fun equal i _ => congrFun equal i⟩
+
+/-- The factor extracted from an arbitrary native model is the law of
+the same-unit response contrast for that arm. -/
+theorem nativeResponseParities_probVal
+    {projection : FiniteLatentProjection (signature defaultMenu count)}
+    (native : FiniteHiddenDAGSCM (signature defaultMenu count) projection)
+    (projected : ∀ a b, projection.observedGraph.bidirected a b = (graph defaultMenu count).bidirected a b)
+    (i : Fin count) (event : Event Bool) :
+    ((nativeResponseParities defaultMenu native projected i).probVal event).Equiv
+      (native.prior.probVal (fun noise => event (armResponseParity defaultMenu native i noise))) := by
+  let root := native.toLatentRootSCM
+  let rows := panel defaultMenu root defaultMenu
+  refine QProb.equiv_trans (QProb.equiv_symm (FiniteProduct.record_coordinate_probVal count Bool
+    (nativeResponseParities defaultMenu native projected) i event)) ?_
+  refine QProb.equiv_trans (parityProfile_product defaultMenu native projected defaultMenu (fun word => event (word i))) ?_
+  refine QProb.equiv_trans (root.prior.map_probVal rows.parityProfile _) ?_
+  apply native.prior.probVal_congr
+  intro noise
+  apply congrArg event
+  have reply (bit : Bool) :
+      rows.response noise i bit =
+        cast (valueOutput i) (native.evalObserved (armSetting defaultMenu i bit) noise (output i)) := by
+    rw [← congrFun (native.toLatentRootSCM_evalUnder (armSetting defaultMenu i bit) noise) (output i),
+      armReply_under]
+    rfl
+  change Bool.xor (rows.response noise i false) (rows.response noise i true) = _
+  rw [reply false, reply true]
+  rfl
+
+/-- Collapsing a constructed native witness and recovering its response
+factors returns the assigned factor law at every arm. -/
+theorem model_nativeResponseParities {law : MenuLaw count menus}
+    (allocation : MenuAllocation law) (i : Fin count) (event : Event Bool) :
+    ((nativeResponseParities defaultMenu (model defaultMenu allocation) (fun _ _ => rfl) i).probVal event).Equiv
+      ((allocation.factors i).probVal event) := by
+  exact QProb.equiv_trans (nativeResponseParities_probVal defaultMenu
+      (model defaultMenu allocation) (fun _ _ => rfl) i event)
+    (model_armResponseParity_probVal defaultMenu allocation i event)
 
 /-- Recover an actual finite allocation from any native fit. The joint
 record uses the model's parity and report label for each unit. Its

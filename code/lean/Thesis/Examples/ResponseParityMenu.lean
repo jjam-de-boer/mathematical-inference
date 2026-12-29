@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.ResponseParityMenuConverse
+import Thesis.CausalTransport.ResponseParityMultiplication
 import Thesis.Causality.ResponseParityMaskedRouting
 import Thesis.Causality.ResponseParityPairQuotas
 
@@ -359,5 +359,34 @@ theorem overlapping_equal_quota_fit (event : Event (MenuNative.signature (0 : Fi
     ((MenuNative.model 0 overlapQuotaAllocation).observationalValue event).Equiv
       ((MenuNative.reference 0 overlapQuotaMenu).probVal event) :=
   MenuNative.model_fits 0 overlapQuotaAllocation event
+
+private def gateLayout : MultiplicationGate.Layout 4 :=
+  ⟨id, fun same => same⟩
+
+private def lowerInput : MultiplicationGate.InputRate :=
+  ⟨MultiplicationGate.lowerBound, by decide, by decide⟩
+
+private def upperInput : MultiplicationGate.InputRate :=
+  ⟨MultiplicationGate.upperBound, by decide, by decide⟩
+
+private def gateBackground (_ : Fin 4) : FiniteProbRecord Bool :=
+  ⟨[(false, 1)], 1, by decide, rfl⟩
+
+/-- The two endpoint fits agree on every observed event and realize
+different same-unit response parities at the result arm. -/
+theorem multiplication_box_endpoints (event : Event (MenuNative.signature (0 : Fin 2) 4).Assignment) :
+    let low := MultiplicationGate.boxAllocation gateLayout lowerInput lowerInput gateBackground
+    let high := MultiplicationGate.boxAllocation gateLayout upperInput upperInput gateBackground
+    ((MenuNative.model 0 low).observationalValue event).Equiv ((MenuNative.model 0 high).observationalValue event) ∧
+      (MultiplicationGate.armRate
+        (MenuNative.nativeResponseParities 0 (MenuNative.model 0 low) (fun _ _ => rfl))
+        (MultiplicationGate.result gateLayout)).Equiv ⟨1, 256, by decide⟩ ∧
+      (MultiplicationGate.armRate
+        (MenuNative.nativeResponseParities 0 (MenuNative.model 0 high) (fun _ _ => rfl))
+        (MultiplicationGate.result gateLayout)).Equiv ⟨1, 64, by decide⟩ := by
+  refine ⟨QProb.equiv_trans (MultiplicationGate.box_fits gateLayout lowerInput lowerInput gateBackground event)
+    (QProb.equiv_symm (MultiplicationGate.box_fits gateLayout upperInput upperInput gateBackground event)), ?_, ?_⟩
+  · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
+  · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
 
 end Thesis.Causality.ResponseParityMeasurement.Examples

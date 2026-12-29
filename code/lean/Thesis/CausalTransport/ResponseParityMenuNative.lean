@@ -271,6 +271,52 @@ theorem parent_of_reporter {parent : Node count}
     (edge : (signature defaultMenu count).directed parent (reporter count) = true) : parent = selector count := by
   simpa only [directed, reporter, FiniteProduct.snocCases_last, decide_eq_true_eq] using edge
 
+/-- Fix the input of just one response arm. Its output remains free. -/
+def armSetting (defaultMenu : Fin menus) (i : Fin count) (bit : Bool) :
+    HardIntervention (signature defaultMenu count) :=
+  (HardIntervention.empty _).set (input i) (cast (valueInput i).symm bit)
+
+def armParents (defaultMenu : Fin menus) (i : Fin count) (bit : Bool) :
+    (signature defaultMenu count).ParentValues (output i) :=
+  fun _parent edge =>
+    (parent_of_output defaultMenu i edge).symm ▸ cast (valueInput (menus := menus) i).symm bit
+
+/-- Under the single-arm setting, its output evaluates the local
+response row with the supplied bit, at the same underlying unit. -/
+theorem armReply_under (defaultMenu : Fin menus) (root : ExactModel (signature defaultMenu count))
+    (unit : root.latent.Assignment) (i : Fin count) (bit : Bool) :
+    root.evalUnder (armSetting defaultMenu i bit).value unit (output i) =
+      root.mechanism (output i) (armParents defaultMenu i bit) (fun source _ => unit source) := by
+  have separate : output i ≠ input i := by
+    intro equal
+    have same := congrArg (fun node : Node count => node.val) equal
+    change count + i.val = i.val at same
+    have bound := i.isLt
+    omega
+  have unforced : (armSetting defaultMenu i bit).value (output i) = none := by
+    unfold armSetting
+    rw [HardIntervention.set_away_from_target _ _ _ _ separate]
+    rfl
+  have selected : (armSetting defaultMenu i bit).value (input i) = some (cast (valueInput i).symm bit) := by
+    unfold armSetting
+    apply HardIntervention.set_at_target
+  have setInput := root.evalUnder_effectiveness (armSetting defaultMenu i bit).value unit (input i) _ selected
+  change root.evalNodeUnder _ unit _ = _
+  rw [root.evalNodeUnder_unforced _ _ _ unforced]
+  congr 1
+  funext parent edge
+  have identified := parent_of_output defaultMenu i edge
+  subst parent
+  exact setInput
+
+/-- The two hard settings are evaluated on the same native noise unit.
+The readout is whether the two response values differ. -/
+def armResponseParity (defaultMenu : Fin menus) {projection : FiniteLatentProjection (signature defaultMenu count)}
+    (native : FiniteHiddenDAGSCM (signature defaultMenu count) projection)
+    (i : Fin count) (noise : native.NoiseAssignment) : Bool :=
+  let reply := fun bit => cast (valueOutput i) (native.evalObserved (armSetting defaultMenu i bit) noise (output i))
+  Bool.xor (reply false) (reply true)
+
 /-- Only the selector and the setting vertices read the context source. -/
 def InContext (node : Node count) : Prop := node = selector count ∨ node.val < count
 
@@ -539,6 +585,54 @@ private theorem prior_pack {law : MenuLaw count menus} (defaultMenu : Fin menus)
     (fun i => NoiseValue menus (arm i)) (fun i => (allocation.factors i).product fairBit)
     (fun i => cast (noiseArm i).symm) (fun i => (noiseWitness (arm i)).enumeration)
     (fun i => (noiseWitness (arm i)).enumeration_complete) (fun i => (noiseWitness (arm i)).decidableEq) _
+
+/-- At each arm the native witness realizes its assigned parity factor
+as the same-unit response contrast. This compares the two settings
+under the one finite native noise law. -/
+theorem model_armResponseParity_probVal {law : MenuLaw count menus} (defaultMenu : Fin menus)
+    (allocation : MenuAllocation law) (i : Fin count) (event : Event Bool) :
+    (((model defaultMenu allocation).prior).probVal
+        (fun noise => event (armResponseParity defaultMenu (model defaultMenu allocation) i noise))).Equiv
+      ((allocation.factors i).probVal event) := by
+  let root := rootModel defaultMenu allocation
+  let draw := fun (unit : root.latent.Assignment) => cast (noiseArm i) (unit (arm i))
+  have reply (noise : (model defaultMenu allocation).NoiseAssignment) (bit : Bool) :
+      cast (valueOutput i) ((model defaultMenu allocation).evalObserved
+        (armSetting defaultMenu i bit) noise (output i)) =
+      Bool.xor (draw (LatentRootNative.decodeNoise root noise)).2
+        (bit && (draw (LatentRootNative.decodeNoise root noise)).1) := by
+    have native := congrFun (LatentRootNative.evalObserved root (armSetting defaultMenu i bit) noise) (output i)
+    rw [show (model defaultMenu allocation).evalObserved (armSetting defaultMenu i bit) noise (output i) = _
+      from native, armReply_under]
+    simp only [root, rootModel, mechanism, output, FiniteProduct.snocCases_castSucc, Fin.addCases_right]
+    change cast (valueOutput i) (cast (valueOutput i).symm
+      (Bool.xor (draw (LatentRootNative.decodeNoise root noise)).2
+        (cast (valueInput i) (cast (valueInput i).symm bit) && (draw (LatentRootNative.decodeNoise root noise)).1))) = _
+    rw [cast_roundtrip, cast_roundtrip]
+    rfl
+  have point (noise : (model defaultMenu allocation).NoiseAssignment) :
+      armResponseParity defaultMenu (model defaultMenu allocation) i noise =
+        (draw (LatentRootNative.decodeNoise root noise)).1 := by
+    unfold armResponseParity
+    dsimp only
+    rw [reply noise false, reply noise true]
+    cases (draw (LatentRootNative.decodeNoise root noise)).1 <;>
+      cases (draw (LatentRootNative.decodeNoise root noise)).2 <;> rfl
+  refine QProb.equiv_trans ((model defaultMenu allocation).prior.probVal_congr _ _
+    (fun noise => congrArg event (point noise))) ?_
+  refine QProb.equiv_trans (LatentRootNative.prior_probVal root (fun unit => event (draw unit).1)) ?_
+  refine QProb.equiv_trans (FiniteProduct.record_coordinate_probVal_dependent _ _ (factor allocation)
+    (arm i) (fun value => event (cast (noiseArm i) value).1)) ?_
+  have fact : factor allocation (arm i) =
+      ((allocation.factors i).product fairBit).map (cast (noiseArm i).symm) := by
+    simp only [factor, arm, FiniteProduct.snocCases_castSucc]
+  rw [fact]
+  let source := (allocation.factors i).product fairBit
+  refine QProb.equiv_trans (source.map_probVal (cast (noiseArm i).symm) _) ?_
+  refine QProb.equiv_trans (source.probVal_congr _ (fun pair => event pair.1 && topEvent pair.2)
+    (fun pair => by simp only [cast_roundtrip, topEvent, Bool.and_true])) ?_
+  refine QProb.equiv_trans ((allocation.factors i).product_probVal fairBit event topEvent) ?_
+  exact QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) fairBit.normalization) (QProb.mul_one _)
 
 /-- An executable finite hidden-DAG witness for each allocation. Its
 entire observational law agrees with the compiled reference table,
