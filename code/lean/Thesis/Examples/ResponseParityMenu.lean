@@ -1,4 +1,4 @@
-import Thesis.CausalTransport.ResponseParityMultiplication
+import Thesis.CausalTransport.ResponseParityAdditionWitness
 import Thesis.Causality.ResponseParityMaskedRouting
 import Thesis.Causality.ResponseParityPairQuotas
 
@@ -386,6 +386,32 @@ theorem multiplication_box_endpoints (event : Event (MenuNative.signature (0 : F
         (MultiplicationGate.result gateLayout)).Equiv ⟨1, 64, by decide⟩ := by
   refine ⟨QProb.equiv_trans (MultiplicationGate.box_fits gateLayout lowerInput lowerInput gateBackground event)
     (QProb.equiv_symm (MultiplicationGate.box_fits gateLayout upperInput upperInput gateBackground event)), ?_, ?_⟩
+  · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
+  · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
+
+private def additionLayout : AdditionGate.Layout 6 := ⟨id, fun same => same⟩
+
+private def additionBackground (_ : Fin 6) : FiniteProbRecord Bool :=
+  ⟨[(false, 1)], 1, by decide, rfl⟩
+
+/-- Unequal endpoint inputs require a ratio of two thirds on one of
+the four tests. The same observed law also fits two lower endpoints,
+with different native sum rates. -/
+theorem addition_box_endpoints (event : Event (MenuNative.signature (0 : Fin 4) 6).Assignment) :
+    let low := AdditionGate.boxAllocation additionLayout lowerInput lowerInput additionBackground
+    let mixed := AdditionGate.boxAllocation additionLayout upperInput lowerInput additionBackground
+    ((MenuNative.model 0 low).observationalValue event).Equiv ((MenuNative.model 0 mixed).observationalValue event) ∧
+      (MultiplicationGate.armRate
+        (MenuNative.nativeResponseParities 0 (MenuNative.model 0 low) (fun _ _ => rfl))
+        (AdditionGate.result additionLayout)).Equiv ⟨1, 8, by decide⟩ ∧
+      (MultiplicationGate.armRate
+        (MenuNative.nativeResponseParities 0 (MenuNative.model 0 mixed) (fun _ _ => rfl))
+        (AdditionGate.result additionLayout)).Equiv ⟨3, 16, by decide⟩ ∧
+      (AdditionGate.ratioRate additionLayout
+        (MenuNative.nativeResponseParities 0 (MenuNative.model 0 mixed) (fun _ _ => rfl)) false).Equiv ⟨2, 3, by decide⟩ := by
+  refine ⟨QProb.equiv_trans (AdditionGate.box_fits additionLayout lowerInput lowerInput additionBackground event)
+    (QProb.equiv_symm (AdditionGate.box_fits additionLayout upperInput lowerInput additionBackground event)), ?_, ?_, ?_⟩
+  · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
   · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
   · exact QProb.equiv_trans (MenuNative.model_nativeResponseParities 0 _ _ (singletonEvent true)) (by decide +kernel)
 

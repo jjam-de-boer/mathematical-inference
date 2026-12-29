@@ -153,4 +153,81 @@ theorem padded_pair_cuts (pass : BoundedRate)
   change ThreeFailureCuts cells quotas
   exact ⟨by omega, by omega, by omega, by omega, by omega, by omega, total⟩
 
+/-!
+## A fixed split for one larger rate
+
+The first label gets a quarter of the total mass. The other failure
+labels split the remaining mass after all-pass. The only cut that
+needs the first arm's larger bound is the one forcing the other two
+labels, whose combined quota is exactly three quarters minus all-pass.
+-/
+
+def quarter : QProb := ⟨1, 4, by decide⟩
+def threeQuarters : QProb := ⟨3, 4, by decide⟩
+
+/-- Fixed report quotas for a row with one larger passing rate. -/
+def asymmetricReport (pass : BoundedRate) (small : pass.val.LE quarter) : FiniteProbRecord (Route 3) where
+  atoms := [(none, 8 * pass.val.num), (some 0, 2 * pass.val.den),
+    (some 1, 3 * pass.val.den - 4 * pass.val.num), (some 2, 3 * pass.val.den - 4 * pass.val.num)]
+  den := 8 * pass.val.den
+  den_pos := Nat.mul_pos (by decide) pass.val.den_pos
+  total_mass := by
+    change pass.val.num * 4 ≤ 1 * pass.val.den at small
+    simp only [totalMass]
+    omega
+
+theorem asymmetricReport_all_pass (pass : BoundedRate) (small : pass.val.LE quarter) :
+    ((asymmetricReport pass small).probVal Option.isNone).Equiv pass.val := by
+  change (8 * pass.val.num + 0) * pass.val.den = pass.val.num * (8 * pass.val.den)
+  rw [Nat.add_zero]
+  ac_rfl
+
+private theorem passing_bound (reports : FiniteProbRecord (Route 3)) (arm : Fin 3)
+    (margin : Nat)
+    (small : (passRate factors demand arm).LE ⟨margin, 4, by decide⟩) :
+    4 * (commonAllPass factors demand reports + (commonFailureCells factors demand reports).failuresWhilePassing arm) ≤
+      margin * (reports.den * (panel factors).den) := by
+  have bound := QProb.le_congr
+    (QProb.equiv_symm (common_passing_eq factors demand reports arm)) (QProb.equiv_refl _) small
+  simpa only [QProb.LE, commonPassing, Nat.mul_comm 4] using bound
+
+/-- These sufficient bounds allow a complementary ratio near one half
+in the first slot. All six cut inequalities hold for the same report. -/
+theorem asymmetric_cuts (pass : BoundedRate) (smallPass : pass.val.LE quarter)
+    (same : (FiniteProduct.qProduct 3 (passRate factors demand)).Equiv pass.val)
+    (firstBound : (passRate factors demand 0).LE threeQuarters)
+    (secondBound : (passRate factors demand 1).LE quarter)
+    (thirdBound : (passRate factors demand 2).LE quarter) :
+    ThreeFailureCuts (commonFailureCells factors demand (asymmetricReport pass smallPass))
+      (commonFailureLabels factors (asymmetricReport pass smallPass)) := by
+  let reports := asymmetricReport pass smallPass
+  let cells := commonFailureCells factors demand reports
+  let quotas := commonFailureLabels factors reports
+  let allPass := commonAllPass factors demand reports
+  let scale := reports.den * (panel factors).den
+  have total : cells.total = quotas.first + quotas.second + quotas.third := by
+    apply (common_failure_totals_iff factors demand _).mpr
+    apply (common_all_pass_iff factors demand _).mpr
+    exact QProb.equiv_trans same (QProb.equiv_symm (asymmetricReport_all_pass pass smallPass))
+  have mass : allPass + cells.total = scale := mass_total factors demand reports
+  have firstQuota : 4 * quotas.first = scale := by
+    change 4 * ((panel factors).den * (2 * pass.val.den + 0)) = (8 * pass.val.den) * (panel factors).den
+    rw [Nat.add_zero]
+    ac_rfl
+  have secondQuota : quotas.first ≤ quotas.second := by
+    change (panel factors).den * (2 * pass.val.den + 0) ≤
+      (panel factors).den * (3 * pass.val.den - 4 * pass.val.num + 0)
+    apply Nat.mul_le_mul_left
+    change pass.val.num * 4 ≤ 1 * pass.val.den at smallPass
+    omega
+  have thirdQuota : quotas.third = quotas.second := rfl
+  have first := passing_bound factors demand reports 0 3 firstBound
+  have second := passing_bound factors demand reports 1 1 secondBound
+  have third := passing_bound factors demand reports 2 1 thirdBound
+  change 4 * (allPass + (cells.onlySecond + cells.onlyThird + cells.secondThird)) ≤ 3 * scale at first
+  change 4 * (allPass + (cells.onlyFirst + cells.onlyThird + cells.firstThird)) ≤ 1 * scale at second
+  change 4 * (allPass + (cells.onlyFirst + cells.onlySecond + cells.firstSecond)) ≤ 1 * scale at third
+  change ThreeFailureCuts cells quotas
+  exact ⟨by omega, by omega, by omega, by omega, by omega, by omega, total⟩
+
 end Thesis.Causality.ResponseParityMeasurement.EqualQuotas

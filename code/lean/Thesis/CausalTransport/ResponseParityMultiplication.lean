@@ -68,20 +68,6 @@ def law (pass : BoundedRate) : MenuLaw count 2 where
     if menu.val = 0 then (EqualQuotas.report true pass).map (operandArms layout).reportRoute
     else (EqualQuotas.pairReport pass).map (resultArms layout).reportRoute
 
-private theorem relabel_admitted {arity : Nat} (arms : TestedArms arity count)
-    (reports : FiniteProbRecord (Route arity)) :
-    (((reports.map arms.reportRoute).probVal (fun route => !route.admitted arms.active)).num = 0) := by
-  have asLocal := reports.map_probVal arms.reportRoute (fun route => !route.admitted arms.active)
-  apply (QProb.equiv_num_zero_iff asLocal).mpr
-  change eventMass reports.atoms (fun route => !(arms.reportRoute route).admitted arms.active) = 0
-  have checked (route : Route arity) : (!((arms.reportRoute route).admitted arms.active)) = false := by
-    cases route with
-    | none => rfl
-    | some i =>
-      simp only [TestedArms.reportRoute, Option.map_some, Route.admitted, TestedArms.active, arms.lookup_index i,
-        Option.isSome_some, Bool.not_true]
-  rw [eventMass_congr _ _ (fun _ => false) checked, eventMass_false]
-
 theorem admissible (pass : BoundedRate) : (law layout pass).Admissible where
   menuPositive := by
     have positive : ∀ menu : Fin 2,
@@ -94,22 +80,16 @@ theorem admissible (pass : BoundedRate) : (law layout pass).Admissible where
   reportsAdmitted := by
     intro menu
     by_cases first : menu.val = 0
-    · simpa only [law, if_pos first] using relabel_admitted (operandArms layout) (EqualQuotas.report true pass)
-    · simpa only [law, if_neg first] using relabel_admitted (resultArms layout) (EqualQuotas.pairReport pass)
-
-private theorem relabel_all_pass {arity : Nat} (arms : TestedArms arity count)
-    (reports : FiniteProbRecord (Route arity)) :
-    (((reports.map arms.reportRoute).probVal Option.isNone)).Equiv (reports.probVal Option.isNone) := by
-  refine QProb.equiv_trans (reports.map_probVal arms.reportRoute Option.isNone) ?_
-  exact reports.probVal_congr _ _ (fun route => by cases route <;> rfl)
+    · simpa only [law, if_pos first] using (operandArms layout).relabel_admitted (EqualQuotas.report true pass)
+    · simpa only [law, if_neg first] using (resultArms layout).relabel_admitted (EqualQuotas.pairReport pass)
 
 theorem advertised_all_pass (pass : BoundedRate) (menu : Fin 2) :
     (((law layout pass).reports menu).probVal Option.isNone).Equiv pass.val := by
   by_cases first : menu.val = 0
   · simp only [law, if_pos first]
-    exact QProb.equiv_trans (relabel_all_pass (operandArms layout) _) (EqualQuotas.report_all_pass true pass)
+    exact QProb.equiv_trans ((operandArms layout).relabel_all_pass _) (EqualQuotas.report_all_pass true pass)
   · simp only [law, if_neg first]
-    exact QProb.equiv_trans (relabel_all_pass (resultArms layout) _) (EqualQuotas.pairReport_all_pass pass)
+    exact QProb.equiv_trans ((resultArms layout).relabel_all_pass _) (EqualQuotas.pairReport_all_pass pass)
 
 /-- The rate represented by a factor is its probability of parity true. -/
 def armRate (factors : Fin count → FiniteProbRecord Bool) (arm : Fin count) : QProb :=

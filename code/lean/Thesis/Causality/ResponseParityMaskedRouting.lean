@@ -159,6 +159,28 @@ theorem read_probVal (factors : Fin count → FiniteProbRecord Bool) (event : Ev
 label has no arm to translate. -/
 def reportRoute (route : Route arity) : Route count := route.map arms.index
 
+/-- The transported failure labels are always active in the panel. -/
+theorem relabel_admitted
+    (reports : FiniteProbRecord (Route arity)) :
+    (((reports.map arms.reportRoute).probVal (fun route => !route.admitted arms.active)).num = 0) := by
+  have asLocal := reports.map_probVal arms.reportRoute (fun route => !route.admitted arms.active)
+  apply (QProb.equiv_num_zero_iff asLocal).mpr
+  change eventMass reports.atoms (fun route => !(arms.reportRoute route).admitted arms.active) = 0
+  have checked (route : Route arity) : (!((arms.reportRoute route).admitted arms.active)) = false := by
+    cases route with
+    | none => rfl
+    | some i =>
+      simp only [TestedArms.reportRoute, Option.map_some, Route.admitted, TestedArms.active, arms.lookup_index i,
+        Option.isSome_some, Bool.not_true]
+  rw [eventMass_congr _ _ (fun _ => false) checked, eventMass_false]
+
+/-- Relabelling cannot change the all-pass probability. -/
+theorem relabel_all_pass
+    (reports : FiniteProbRecord (Route arity)) :
+    (((reports.map arms.reportRoute).probVal Option.isNone)).Equiv (reports.probVal Option.isNone) := by
+  refine QProb.equiv_trans (reports.map_probVal arms.reportRoute Option.isNone) ?_
+  exact reports.probVal_congr _ _ (fun route => by cases route <;> rfl)
+
 private def liftRead (pair : Word count × (Word arity × Route arity)) : Word count × Route count :=
   (arms.write pair.1 pair.2.1, arms.reportRoute pair.2.2)
 
