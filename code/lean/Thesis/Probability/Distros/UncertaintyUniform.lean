@@ -1,4 +1,4 @@
-import Thesis.Probability.Distros.UncertaintyMeasure
+import Thesis.Probability.Distros.ProbabilityVectorCounts
 import Thesis.Probability.ExactLogRoots
 
 /-!
@@ -53,6 +53,70 @@ theorem uniform_one (measure : UncertaintyMeasure) :
   exact (ExactLog.equiv_iff_le _ _).mpr
     ⟨(ExactLog.add_le_add_right_iff x ExactLog.zero x).mp bounds.1,
       (ExactLog.add_le_add_right_iff ExactLog.zero x x).mp bounds.2⟩
+
+/-- The sure branch is paired with an impossible branch. The latter can
+carry any normalized row, because its weight in the grouping rule is zero. -/
+private def nullChoice (impossible certain : ProbabilityVector) : Compound where
+  branches := [(QProb.zero, impossible), (QProb.one, certain)]
+  normalized := by
+    change QProb.Equiv (QProb.listSum [QProb.zero, QProb.one]) QProb.one
+    decide
+
+private theorem nullChoice_value (measure : UncertaintyMeasure)
+    (impossible certain : ProbabilityVector) :
+    ExactLog.Equiv (measure.value (nullChoice impossible certain).refined)
+      (ExactLog.add (measure.value (uniform 1 (by decide)).addNull) (measure.value certain)) := by
+  refine ExactLog.equiv_trans (measure.grouping (nullChoice impossible certain)) ?_
+  apply ExactLog.add_congr (ExactLog.equiv_refl _)
+  simp only [nullChoice, List.map_cons, List.map_nil, ExactLog.listSum,
+    ExactLog.scaleRatio_one, ExactLog.add_zero]
+  have zero := ExactLog.add_congr (ExactLog.scaleRatio_zero_weight (measure.value impossible))
+    (ExactLog.equiv_refl (measure.value certain))
+  simpa only [ExactLog.zero_add] using zero
+
+/-- Two descriptions of the same three-label choice, `[0, 0, 1]`, split
+either its impossible branch or its certain branch. Their costs differ
+only by the uncertainty assigned to the two-label choice `[0, 1]`. -/
+theorem null_certain (measure : UncertaintyMeasure) :
+    ExactLog.Equiv (measure.value (uniform 1 (by decide)).addNull) ExactLog.zero := by
+  let sure := uniform 1 (by decide)
+  let withNull := sure.addNull
+  let splitNull := nullChoice withNull sure
+  let splitSure := nullChoice sure withNull
+  have same : SameMasses splitNull.refined.masses splitSure.refined.masses := by decide
+  have grouped := ExactLog.equiv_trans (ExactLog.equiv_symm (measure.nullChoice_value withNull sure))
+    (ExactLog.equiv_trans (measure.representation _ _ same) (measure.nullChoice_value sure withNull))
+  have neutral := ExactLog.add_congr (ExactLog.equiv_refl (measure.value withNull)) measure.uniform_one
+  rw [ExactLog.add_zero] at neutral
+  have doubled := ExactLog.equiv_trans (ExactLog.equiv_symm neutral) grouped
+  have compared : ExactLog.Equiv
+      (ExactLog.add (measure.value withNull) (measure.value withNull))
+      (ExactLog.add ExactLog.zero (measure.value withNull)) := by
+    rw [ExactLog.zero_add]
+    exact ExactLog.equiv_symm doubled
+  have bounds := (ExactLog.equiv_iff_le _ _).mp compared
+  exact (ExactLog.equiv_iff_le _ _).mpr
+    ⟨(ExactLog.add_le_add_right_iff _ _ _).mp bounds.1,
+      (ExactLog.add_le_add_right_iff _ _ _).mp bounds.2⟩
+
+/-- An outcome with no tickets adds no uncertainty. This follows from
+grouping with zero-weight branches and the derived value of certainty. -/
+theorem null (measure : UncertaintyMeasure) (vector : ProbabilityVector) :
+    ExactLog.Equiv (measure.value vector.addNull) (measure.value vector) := by
+  let choice := nullChoice (uniform 1 (by decide)) vector
+  have same : SameMasses vector.addNull.masses choice.refined.masses := by
+    simp only [choice, nullChoice, Compound.refined, ProbabilityVector.addNull, uniform,
+      List.replicate_succ, List.replicate_zero, List.flatMap_cons, List.flatMap_nil,
+      List.map_cons, List.map_nil, List.append_nil, List.cons_append, List.nil_append]
+    refine ⟨by decide, ?_⟩
+    generalize vector.masses = masses
+    induction masses with
+    | nil => trivial
+    | cons mass tail ih => exact ⟨QProb.equiv_symm (QProb.one_mul mass), ih⟩
+  refine ExactLog.equiv_trans (measure.representation _ _ same)
+    (ExactLog.equiv_trans (measure.nullChoice_value _ _) ?_)
+  simpa only [ExactLog.zero_add] using
+    (ExactLog.add_congr measure.null_certain (ExactLog.equiv_refl (measure.value vector)))
 
 private theorem scale_succ (x : ExactLog) (n : Nat) :
     ExactLog.Equiv (ExactLog.add (ExactLog.scaleNat n x) x) (ExactLog.scaleNat (n + 1) x) := by

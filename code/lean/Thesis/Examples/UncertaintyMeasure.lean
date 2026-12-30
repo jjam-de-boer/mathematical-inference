@@ -1,3 +1,4 @@
+import Thesis.Probability.Distros.RecordDescriptionEntropy
 import Thesis.Probability.ExactLogRational
 import Thesis.Probability.Distros.UncertaintyCharacterization
 
@@ -105,5 +106,13 @@ example : ExactLog.Equiv (ofDistro split grid support).entropy
 example (measure : Probability.UncertaintyMeasure) :
     ExactLog.Equiv (measure.value (ofDistro split grid support)) (split.entropy grid support) :=
   measure.distro_characterization split grid support
+
+/-- Two A positions can be chosen in six ways. B and C can then be ordered
+in two ways. The empty group contributes one description. -/
+theorem record_group_counts :
+    Probability.Distros.histogramMultiplicity [2, 1, 1] = 12 ∧
+    Probability.Distros.histogramDescriptionBits [2, 1, 1] = 4 ∧
+    Probability.Distros.histogramMultiplicity [0, 0] = 1 := by
+  decide +kernel
 
 end Thesis.Examples.UncertaintyMeasure

@@ -11,37 +11,34 @@ open Probability.ClaytonWaddington Probability.ClaytonWaddington.UrnRatio
 universe u v
 
 /-!
-# Qualitative experimental laws before causal urn recipes
+# Qualitative foundations of causal experiments
 
-The finite variables, their acyclic full wiring, and which values are recorded
-are supplied structural data. An ordinary finite urn represents each whole
-experiment, reusing the existing rational probability foundation. These urns
-do NOT supply local recipes, random source tickets, an SCM, factorization or
-Pearl soundness. The representation proof must construct that causal content.
+**Question.** What will a declared hard setting produce, possibly after
+filtering on evidence within that experiment? An empty setting is observation.
 
-The user-approved qualitative requirements are:
+**Domain.** In each experimental urn a ticket gives a complete assignment of
+the finite variables, including unrecorded ones. A variable reads one component
+of that assignment. The declared input slots and stages describe the full
+system before any causal urn recipes are inferred.
 
-* **Effectiveness:** If experiment I sets variable v to a, the event v=a
-  has the same plausibility as the certain event.
-* **Parent sufficiency:** In any experiment I leaving v unset, for every
-  supported complete earlier history h and every event E concerning v, the
-  conditional plausibility of E given h equals its conditional plausibility
-  given only the parent values specified by h. Support of h implies support
-  of those parent values.
-* **Experimental stability:** For any experiments I and J both leaving v
-  unset, any parent configuration p supported in both experiments, and every
-  event E concerning v, the conditional plausibility of E given p is the
-  same in I and J.
+**Transformations and composition.** A hard setting replaces the indicated
+instructions by fixed values. Compatible variable orderings yield the same
+experimental laws; exact coarse readouts must commute with the corresponding
+covered settings. A graph or mechanism edit may instead change the causal
+regime. Cross-regime preservation then needs its own justification.
 
-Support means positive EVIDENCE probability, never positivity of the outcome
-event. A null-evidence conditional remains undefined. All requirements range
-over the full declared system, including unrecorded values. Settings target
-recorded variables only. Complete earlier histories include unrelated nodes;
-they are not restricted to graph ancestors or to strictly smaller ranks.
+**Relations.** Input slots refer to strictly earlier stages, which excludes
+directed cycles. Settings take effect. For an unset variable the parents
+suffice within each supported complete earlier history. In a single declared
+regime, any two settings leaving the variable unset give the same conditional
+law at the same supported parent values. Parent sufficiency uses a complete
+linear prefix, including earlier siblings after stage ties are broken.
 
-One shared faithful Clayton scale compares all experiments. Thus the causal
-requirements are qualitative equalities; the existing count-ratio theorem
-recovers numerical equalities when the representation proof needs them.
+**Calibration.** Use one faithful finite-urn comparison scale throughout the
+regime. Positive conditioning mass is required in each experiment being
+compared. Outcome probabilities may be zero. The representation theorem
+derives a game and an SCM with the supplied full laws, and Pearl's rules
+follow on their graphical and supported domain.
 -/
 
 /-- Structural alphabets and ordinary whole-experiment laws. None of the
@@ -54,7 +51,7 @@ structure CausalExperimentData (S : ObservedSignature.{u}) (P : FiniteLatentProj
   defaultValue : (node : Fin P.hiddenDAG.count) → Value node
   recordedValue : (node : Fin S.count) →
     ValueEquivalence (Value (P.hiddenDAG.observedNode node)) (S.Value node)
-  order : CausalOrder P.hiddenDAG
+  order : CausalOrder P.hiddenDAG := CausalOrder.canonical P.hiddenDAG
   slice : HardIntervention S → UrnProb ((node : Fin P.hiddenDAG.count) → Value node)
 
 namespace CausalExperimentData

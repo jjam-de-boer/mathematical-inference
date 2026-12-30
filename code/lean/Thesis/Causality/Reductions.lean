@@ -38,6 +38,45 @@ structure FiniteHiddenDAG (S : ObservedSignature) where
 
 namespace FiniteHiddenDAG
 
+/-- Construct the causal graph from its stages and declared input slots.
+
+The domain and observed-node classification are supplied. A mechanism's
+input test only accepts values settled strictly before the mechanism's own
+stage. The graph records those inputs as arrows. Its rank proof is obtained
+from the input type, with no separate acyclicity hypothesis. -/
+def ofEarlierInputs (S : ObservedSignature) (count : Nat)
+    (observed : Fin S.count → Fin count) (observedInjective : Function.Injective observed)
+    (hidden : Fin count → Bool) (observedVisible : ∀ i, hidden (observed i) = false)
+    (classified : ∀ node, hidden node = true ∨ ∃ i, observed i = node)
+    (stage : Fin count → Nat)
+    (reads : (child : Fin count) → {parent : Fin count // stage parent < stage child} → Bool) :
+    FiniteHiddenDAG S where
+  count := count
+  observedNode := observed
+  observedNode_injective := observedInjective
+  hidden := hidden
+  observed_not_hidden := observedVisible
+  node_classified := classified
+  edge parent child := if before : stage parent < stage child then reads child ⟨parent, before⟩ else false
+  rank := stage
+  edge_rank_lt := by
+    intro parent child edge
+    split at edge
+    · assumption
+    · contradiction
+
+/-- On an eligible input the graph records exactly the declared input test. -/
+theorem ofEarlierInputs_edge (S : ObservedSignature) (count : Nat)
+    (observed : Fin S.count → Fin count) (injective : Function.Injective observed)
+    (hidden : Fin count → Bool) (visible : ∀ i, hidden (observed i) = false)
+    (classified : ∀ node, hidden node = true ∨ ∃ i, observed i = node)
+    (stage : Fin count → Nat)
+    (reads : (child : Fin count) → {parent : Fin count // stage parent < stage child} → Bool)
+    {parent child : Fin count} (before : stage parent < stage child) :
+    (ofEarlierInputs S count observed injective hidden visible classified stage reads).edge parent child =
+      reads child ⟨parent, before⟩ := by
+  simp [ofEarlierInputs, before]
+
 /--
 A directed path whose internal vertices are hidden.  The initial and final
 vertices need not be hidden, which permits latent-to-observed and

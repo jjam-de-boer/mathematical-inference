@@ -187,13 +187,31 @@ This facade reexports causal foundations. Semantic soundness and
 identification completeness are assembled in `Thesis.CausalTransport`.
 Implementations should import focused foundational modules.
 
-`QualitativeExperiments` states the three causal requirements on supplied
-full experimental laws and a full acyclic graph. A hard setting takes effect.
-For an unset node, its parents suffice to predict its law given a supported
-earlier history. Supported parent rows agree across experiments leaving
-that node unset. `QualitativeExperimentRepresentation` reconstructs a causal
-urn game exactly when these requirements hold on the shared qualitative
-scale. Each evidence event must have positive mass when its conditional is used.
+## Question, Domain, Transformations and composition, Relations, Calibration
+
+**Question.** What will a declared setting produce, possibly conditional on
+supported evidence in the resulting experiment?
+
+**Domain.** Each experimental urn carries complete assignments of finite
+variables, including unrecorded ones. Earlier input slots specify the full
+causal structure.
+
+**Transformations and composition.** Hard settings replace the selected local
+instructions. At a coarser scale, retain the indicated readout laws under the
+mapped settings. Replacement also requires coverage of the original class
+and bounds over admitted host installations.
+
+**Relations.** Declared input slots refer only to strictly earlier stages.
+`FiniteHiddenDAG.ofEarlierInputs` derives graph edges and their acyclicity
+witness from that data. Hard settings take effect. For an unset node, its
+parents suffice within each supported complete earlier history. In a fixed
+regime, any supported parent row agrees across settings leaving the node
+unset.
+
+**Calibration.** One shared urn scale compares the supported experimental
+laws. `QualitativeExperimentRepresentation` reconstructs a causal urn game
+exactly when the three causal requirements hold. Undefined evidence remains
+distinct from a defined outcome with probability zero.
 
 ## Queries and identification programs
 

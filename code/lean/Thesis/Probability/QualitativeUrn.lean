@@ -1,4 +1,4 @@
-import Thesis.Probability.Urn
+import Thesis.Probability.Construction
 import Thesis.Probability.Reindexing
 
 namespace Thesis
@@ -7,11 +7,27 @@ namespace Probability
 namespace ClaytonWaddington
 
 /-!
-Finite urn events as the Lean counterpart of the Clayton--Waddington-style
-appendix argument.  The primitive qualitative scale evaluates Boolean events
-on finite cell types.  Canonical events with `k` selected cells then connect
-that event-level interface to the ratio presentation `k/N` used by the
-representation theorem.
+# Qualitative foundations of a finite urn
+
+**Question.** How plausible is a Boolean claim among the cases still open?
+A supported observation retains its satisfying cases. It can leave no cases
+for the claim, giving zero, or leave no cases at all, giving no conditional.
+
+**Domain.** A finite list of distinguishable basic cases is presented by
+`Fin N`. Several cases may report the same outcome. The representation
+theorem applies to nonempty lists.
+
+**Transformations and composition.** A permutation of interchangeable cases
+preserves the judgment. Adding the same finite nonempty side choice to each
+case preserves every claim about the original case.
+
+**Relations.** Ties and strict comparisons are coherent. Adding an open case
+to a claim while keeping its old cases makes it strictly more plausible.
+Neither comparison starts with numerical probabilities.
+
+**Calibration.** Express the resulting ratio on the scale with empty event
+zero and full event one. Equal counts tie by permutation symmetry; common
+refinements and strict inclusion then force the order of the count ratios.
 -/
 
 structure UrnRatio where
@@ -183,16 +199,9 @@ end UrnRatio
 
 open UrnRatio
 
-/--
-A primitive qualitative plausibility scale for finite symmetric urn events.
-
-The scale does not start with numerical probabilities.  It assigns
-plausibility values to arbitrary Boolean events on each finite cell type.  Its
-count-invariance field makes cell relabelling explicit at event level.  The
-remaining assumptions say that uniform positive refinement preserves the
-canonical event's plausibility and that larger canonical subsets of a fixed
-urn are strictly more plausible.
--/
+/-- Qualitative judgments of claims on interchangeable finite cases.
+Uniform refinement uses an actual product of the original cases with an
+irrelevant side choice. The representation does not assume count invariance. -/
 structure QualitativeUrnScale where
   Plaus : Type u
   plaus : (N : Nat) → Event (Fin N) → Plaus
@@ -203,21 +212,19 @@ structure QualitativeUrnScale where
   eqv_trans : ∀ {a b c}, eqv a b → eqv b c → eqv a c
   lt_irrefl : ∀ a, lt a a → False
   lt_trans : ∀ {a b c}, lt a b → lt b c → lt a c
-  count_invariant :
+  permutation_eqv :
+    ∀ (N : Nat) (E : Event (Fin N)) (forward backward : Fin N → Fin N),
+      (∀ i, backward (forward i) = i) → (∀ i, forward (backward i) = i) →
+      eqv (plaus N (E ∘ forward)) (plaus N E)
+  uniform_refinement :
+    ∀ (N copies : Nat) (live : 0 < N), 0 < copies → ∀ E : Event (Fin N),
+      eqv (plaus (copies * N) (FiniteCellProduct.encodedRectangularEvent live topEvent E))
+        (plaus N E)
+  strict_inclusion :
     ∀ (N : Nat) (E F : Event (Fin N)),
-      count (FiniteCellProduct.cells N) E =
-          count (FiniteCellProduct.cells N) F →
-        eqv (plaus N E) (plaus N F)
-  refinement_eqv :
-    ∀ u (c : Nat) (hc : 0 < c),
-      eqv (canonicalPlaus plaus (u.refine c hc)) (canonicalPlaus plaus u)
-  strict_mono_same_urn :
-    ∀ (N : Nat) (hN : 0 < N) {k l : Nat}
-      (hk : k ≤ N) (hl : l ≤ N),
-      k < l →
-      lt
-        (canonicalPlaus plaus { N := N, k := k, pos := hN, le := hk })
-        (canonicalPlaus plaus { N := N, k := l, pos := hN, le := hl })
+      (∀ i, E i = true → F i = true) →
+      (∃ i, E i = false ∧ F i = true) →
+      lt (plaus N E) (plaus N F)
   lt_respects_eqv :
     ∀ {a b c d}, eqv a c → eqv b d → lt a b → lt c d
 
@@ -246,12 +253,29 @@ theorem rationalEventPlaus_of_pos (N : Nat) (hN : 0 < N)
         den_pos := hN } := by
   simp [rationalEventPlaus, hN]
 
-/--
-The cell-count rational scale is an explicit model of all qualitative urn
-assumptions.  It supplies a non-vacuity witness for the assumptions of the
-representation theorem: equivalence and strict comparison are ordinary cross
-multiplication.
--/
+/-- Strict inclusion adds a nonempty disjoint event to the old claim. -/
+private theorem count_strict_inclusion {N : Nat} {E F : Event (Fin N)}
+    (included : ∀ i, E i = true → F i = true)
+    (extra : ∃ i, E i = false ∧ F i = true) :
+    count (FiniteCellProduct.cells N) E < count (FiniteCellProduct.cells N) F := by
+  let added := inter (complement E) F
+  have separate : disjoint E added := by
+    intro i selected also
+    simp [added, inter, complement, selected] at also
+  have total : ∀ i, union E added i = F i := by
+    intro i
+    cases selected : E i with
+    | false => simp [union, added, inter, complement, selected]
+    | true => simp [union, selected, included i selected]
+  have positive : 0 < count (FiniteCellProduct.cells N) added := by
+    obtain ⟨i, rejected, selected⟩ := extra
+    apply List.countP_pos_iff.mpr
+    exact ⟨i, List.mem_finRange i, by simp [added, inter, complement, rejected, selected]⟩
+  rw [← count_congr total, count_union_disjoint _ _ _ separate]
+  omega
+
+/-- Count ratios instantiate the starting principles. This witnesses that the
+qualitative interface is consistent, independently of its representation proof. -/
 def rationalScale : QualitativeUrnScale where
   Plaus := QProb
   plaus := rationalEventPlaus
@@ -262,40 +286,32 @@ def rationalScale : QualitativeUrnScale where
   eqv_trans := QProb.equiv_trans
   lt_irrefl := QProb.lt_irrefl
   lt_trans := QProb.lt_trans
-  count_invariant := by
-    intro N E F sameCount
+  permutation_eqv := by
+    intro N E forward backward left right
+    have same := count_reindex
+      (AdditiveCarrier.finRange_map_bijective_perm forward backward left right) E
+    rw [count, List.countP_map] at same
     by_cases hN : 0 < N
     · simp only [rationalEventPlaus, hN, dif_pos, QProb.Equiv]
-      rw [sameCount]
+      change (List.finRange N).countP (E ∘ forward) * N =
+        count (List.finRange N) E * N
+      rw [same]
     · simp [rationalEventPlaus, hN, QProb.equiv_refl]
-  refinement_eqv := by
-    intro ratio c hc
-    have hrefined : 0 < (ratio.refine c hc).N :=
-      (ratio.refine c hc).pos
-    change QProb.Equiv
-      (rationalEventPlaus (ratio.refine c hc).N
-        (ratio.refine c hc).canonicalEvent)
-      (rationalEventPlaus ratio.N ratio.canonicalEvent)
-    rw [rationalEventPlaus_of_pos _ hrefined,
-      rationalEventPlaus_of_pos _ ratio.pos]
-    have refinedCount := canonicalEvent_count (ratio.refine c hc)
-    have originalCount := canonicalEvent_count ratio
+  uniform_refinement := by
+    intro N copies live copiesLive E
+    rw [rationalEventPlaus_of_pos _ (Nat.mul_pos copiesLive live),
+      rationalEventPlaus_of_pos _ live]
     simp only [QProb.Equiv]
-    rw [refinedCount, originalCount]
-    simp only [refine]
+    rw [FiniteCellProduct.count_canonicalRectangularEvent,
+      count_top, show (FiniteCellProduct.cells copies).length = copies from List.length_finRange]
     ac_rfl
-  strict_mono_same_urn := by
-    intro N hN k l hk hl hkl
-    let lower : UrnRatio := { N := N, k := k, pos := hN, le := hk }
-    let upper : UrnRatio := { N := N, k := l, pos := hN, le := hl }
-    change QProb.LT
-      (rationalEventPlaus N lower.canonicalEvent)
-      (rationalEventPlaus N upper.canonicalEvent)
-    rw [rationalEventPlaus_of_pos _ hN,
-      rationalEventPlaus_of_pos _ hN]
-    unfold QProb.LT
-    rw [canonicalEvent_count lower, canonicalEvent_count upper]
-    exact Nat.mul_lt_mul_of_pos_right hkl hN
+  strict_inclusion := by
+    intro N E F included extra
+    have live : 0 < N := by
+      obtain ⟨i, _⟩ := extra
+      exact Nat.zero_lt_of_lt i.isLt
+    rw [rationalEventPlaus_of_pos _ live, rationalEventPlaus_of_pos _ live]
+    exact Nat.mul_lt_mul_of_pos_right (count_strict_inclusion included extra) live
   lt_respects_eqv := by
     intro a b c d hac hbd hab
     exact QProb.lt_congr hac hbd hab
@@ -311,34 +327,97 @@ namespace QualitativeUrnScale
 def ratioPlaus (Q : QualitativeUrnScale) (ratio : UrnRatio) : Q.Plaus :=
   canonicalPlaus Q.plaus ratio
 
+/-- Put winning tickets first and retain every ticket exactly once. -/
+private def eventCases (N : Nat) (E : Event (Fin N)) : List (Fin N) :=
+  (List.finRange N).filter E ++ (List.finRange N).filter (fun i => !E i)
+
+private theorem eventCases_perm (N : Nat) (E : Event (Fin N)) :
+    (eventCases N E).Perm (List.finRange N) :=
+  List.filter_append_perm E _
+
+private def eventCaseCodes (N : Nat) (E : Event (Fin N)) : FiniteWitness (Fin N) :=
+  FiniteWitness.ofList (eventCases N E)
+    (fun i => (eventCases_perm N E).mem_iff.mpr (List.mem_finRange i))
+    ((eventCases_perm N E).nodup_iff.mpr (finRange_nodup N))
+
+private theorem eventCaseCodes_event {N : Nat} (E : Event (Fin N)) (i : Fin (eventCaseCodes N E).card) :
+    E ((eventCaseCodes N E).decode i) =
+      decide (i.val < count (FiniteCellProduct.cells N) E) := by
+  change E ((eventCases N E)[i.val]'i.isLt) = decide (i.val < count (List.finRange N) E)
+  rw [count, List.countP_eq_length_filter]
+  change E (((List.finRange N).filter E ++
+    (List.finRange N).filter (fun j => !E j))[i.val]'i.isLt) = _
+  by_cases first : i.val < ((List.finRange N).filter E).length
+  · rw [decide_eq_true first, List.getElem_append_left first]
+    exact (List.mem_filter.mp (List.getElem_mem (l := (List.finRange N).filter E) _)).2
+  · rw [decide_eq_false first, List.getElem_append_right (Nat.le_of_not_gt first)]
+    have negated : ∀ b : Bool, (!b) = true → b = false := by decide
+    apply negated
+    exact (List.mem_filter.mp (List.getElem_mem (l := (List.finRange N).filter (fun j => !E j)) _)).2
+
+/-- Equal counts give a symmetry explicitly: put winning cases first on
+both sides and match cases by their position. Losing cases match as well. -/
+theorem count_invariant (Q : QualitativeUrnScale) (N : Nat) (E F : Event (Fin N))
+    (same : count (FiniteCellProduct.cells N) E = count (FiniteCellProduct.cells N) F) :
+    Q.eqv (Q.plaus N E) (Q.plaus N F) := by
+  let left := eventCaseCodes N E
+  let right := eventCaseCodes N F
+  have cards : left.card = right.card :=
+    (eventCases_perm N E).length_eq.trans (eventCases_perm N F).length_eq.symm
+  let forward := fun i => left.decode (Fin.cast cards.symm (right.encode i))
+  let backward := fun i => right.decode (Fin.cast cards (left.encode i))
+  have undoForward (i : Fin N) : backward (forward i) = i := by
+    simp [backward, forward, left.encode_decode, right.decode_encode]
+  have undoBackward (i : Fin N) : forward (backward i) = i := by
+    simp [forward, backward, right.encode_decode, left.decode_encode]
+  have preserves (i : Fin N) : (E ∘ forward) i = F i := by
+    change E (left.decode (Fin.cast cards.symm (right.encode i))) = F i
+    have rightEvent := eventCaseCodes_event F (right.encode i)
+    change F (right.decode (right.encode i)) = _ at rightEvent
+    rw [right.decode_encode] at rightEvent
+    rw [eventCaseCodes_event E (Fin.cast cards.symm (right.encode i)), same, rightEvent]
+    rfl
+  rw [← funext preserves]
+  exact Q.eqv_symm (Q.permutation_eqv N E forward backward undoForward undoBackward)
+
 /-- Pointwise-equal events have equivalent qualitative plausibility. -/
 theorem plaus_eqv_of_pointwise (Q : QualitativeUrnScale) (N : Nat)
     (E F : Event (Fin N)) (pointwise : ∀ index, E index = F index) :
     Q.eqv (Q.plaus N E) (Q.plaus N F) :=
   Q.count_invariant N E F (count_congr pointwise)
 
-/--
-An explicitly inverted permutation of the cells preserves qualitative
-plausibility.  This is derived from event-count invariance rather than assumed
-as a separate numerical principle.
--/
+/-- The primitive symmetry stated with forward and inverse relabellings. -/
 theorem plaus_reindex_eqv (Q : QualitativeUrnScale) (N : Nat)
     (E : Event (Fin N)) (σ τ : Fin N → Fin N)
     (left_inv : ∀ index, τ (σ index) = index)
     (right_inv : ∀ index, σ (τ index) = index) :
-    Q.eqv (Q.plaus N (E ∘ σ)) (Q.plaus N E) := by
-  apply Q.count_invariant
-  change count (List.finRange N) (E ∘ σ) =
-    count (List.finRange N) E
-  calc
-    count (List.finRange N) (E ∘ σ) =
-        count ((List.finRange N).map σ) E := by
-      unfold count
-      rw [List.countP_map]
-    _ = count (List.finRange N) E :=
-      count_reindex
-        (AdditiveCarrier.finRange_map_bijective_perm σ τ
-          left_inv right_inv) E
+    Q.eqv (Q.plaus N (E ∘ σ)) (Q.plaus N E) :=
+  Q.permutation_eqv N E σ τ left_inv right_inv
+
+/-- The arithmetic refinement is derived by counting the actual product
+event and using symmetry to put its winning cases first. -/
+theorem refinement_eqv (Q : QualitativeUrnScale) (u : UrnRatio) (copies : Nat)
+    (live : 0 < copies) :
+    Q.eqv (canonicalPlaus Q.plaus (u.refine copies live)) (canonicalPlaus Q.plaus u) := by
+  refine Q.eqv_trans (Q.count_invariant _ _ _ ?_)
+    (Q.uniform_refinement u.N copies u.pos live u.canonicalEvent)
+  rw [canonicalEvent_count]
+  change copies * u.k = count (FiniteCellProduct.cells (copies * u.N))
+    (FiniteCellProduct.encodedRectangularEvent u.pos topEvent u.canonicalEvent)
+  rw [FiniteCellProduct.count_canonicalRectangularEvent, count_top, canonicalEvent_count]
+  exact congrArg (· * u.k) List.length_finRange.symm
+
+/-- The count-ordered canonical events are nested, with ticket `k` providing
+an explicit witness that the larger claim is strictly larger. -/
+theorem strict_mono_same_urn (Q : QualitativeUrnScale) (N : Nat) (live : 0 < N)
+    {k l : Nat} (hk : k ≤ N) (hl : l ≤ N) (more : k < l) :
+    Q.lt
+      (canonicalPlaus Q.plaus { N := N, k := k, pos := live, le := hk })
+      (canonicalPlaus Q.plaus { N := N, k := l, pos := live, le := hl }) := by
+  apply Q.strict_inclusion
+  · intro i selected
+    exact decide_eq_true (Nat.lt_trans (of_decide_eq_true selected) more)
+  · exact ⟨⟨k, Nat.lt_of_lt_of_le more hl⟩, decide_eq_false (Nat.lt_irrefl k), decide_eq_true more⟩
 
 /-- Any event with the represented count is equivalent to its canonical event. -/
 theorem event_eqv_ratio (Q : QualitativeUrnScale) (ratio : UrnRatio)

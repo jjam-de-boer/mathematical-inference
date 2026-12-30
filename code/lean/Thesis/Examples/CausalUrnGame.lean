@@ -36,17 +36,16 @@ def signature (copy : Bool) : ObservedSignature where
 
 /-- Full positions are U,X,Y. Only the edge entering Y changes between the
 copy and common-cause games. U is always unrecorded and is always executed. -/
-def fullGraph (copy : Bool) : FiniteHiddenDAG (signature copy) where
-  count := 3
-  observedNode node := ⟨node.val + 1, by have bound : node.val < 2 := node.isLt; omega⟩
-  observedNode_injective := by cases copy <;> unfold Function.Injective <;> decide +kernel
-  hidden node := decide (node.val = 0)
-  observed_not_hidden := by cases copy <;> decide +kernel
-  node_classified := by cases copy <;> decide +kernel
-  edge parent child := decide ((parent.val = 0 ∧ child.val = 1) ∨
-    ((if copy then parent.val = 1 else parent.val = 0) ∧ child.val = 2))
-  rank := Fin.val
-  edge_rank_lt := by cases copy <;> decide +kernel
+def fullGraph (copy : Bool) : FiniteHiddenDAG (signature copy) :=
+  FiniteHiddenDAG.ofEarlierInputs (signature copy) 3
+    (fun node => ⟨node.val + 1, by have bound : node.val < 2 := node.isLt; omega⟩)
+    (by cases copy <;> unfold Function.Injective <;> decide +kernel)
+    (fun node => decide (node.val = 0))
+    (by cases copy <;> decide +kernel)
+    (by cases copy <;> decide +kernel)
+    Fin.val (fun child parent => decide
+      ((parent.val.val = 0 ∧ child.val = 1) ∨
+        ((if copy then parent.val.val = 1 else parent.val.val = 0) ∧ child.val = 2)))
 
 private theorem projected_arrows (copy : Bool) : ∀ first second : Fin (signature copy).count,
     (signature copy).directed first second =
@@ -75,15 +74,15 @@ def game (copy : Bool) : Causality.CausalUrnGame (signature copy) (projection co
   contents child parents :=
     if atU : child.val = 0 then fair
     else if atX : child.val = 1 then
-      certain (parents (0 : Fin 3) (by change (fullGraph copy).edge _ child = true; simp [fullGraph, atX]))
+      certain (parents (0 : Fin 3) (by change (fullGraph copy).edge _ child = true; simp [fullGraph, FiniteHiddenDAG.ofEarlierInputs, atX]))
     else
       have atY : child.val = 2 := by have bound : child.val < 3 := child.isLt; omega
       if isCopy : copy = true then
-        certain (parents (1 : Fin 3) (by change (fullGraph copy).edge _ child = true; simp [fullGraph, atY, isCopy]))
+        certain (parents (1 : Fin 3) (by change (fullGraph copy).edge _ child = true; simp [fullGraph, FiniteHiddenDAG.ofEarlierInputs, atY, isCopy]))
       else
         certain (parents (0 : Fin 3) (by
           change (fullGraph copy).edge _ child = true
-          cases copy <;> simp_all [fullGraph]))
+          cases copy <;> simp_all [fullGraph, FiniteHiddenDAG.ofEarlierInputs]))
 
 def copyGame := game true
 def commonCauseGame := game false
@@ -134,7 +133,7 @@ observationally impossible X=true parent tuple. U's unused declared input
 is harmless and does not add a faithfulness assumption to the game. -/
 def variableContents (child : Fin 3) (parents : (game true).Parents child) : UrnProb Bool :=
   if atY : child.val = 2 then
-    let x : Bool := parents (1 : Fin 3) (by change (fullGraph true).edge _ child = true; simp [fullGraph, atY])
+    let x : Bool := parents (1 : Fin 3) (by change (fullGraph true).edge _ child = true; simp [fullGraph, FiniteHiddenDAG.ofEarlierInputs, atY])
     if x then ⟨3, by decide, fun cell => decide (0 < cell.val)⟩
     else ⟨2, by decide, fun _ => false⟩
   else certain false

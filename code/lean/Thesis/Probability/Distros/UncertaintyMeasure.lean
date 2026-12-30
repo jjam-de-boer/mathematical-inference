@@ -1,18 +1,31 @@
+import Thesis.Probability.CalibratedInformation
 import Thesis.Probability.EntropyGrouping
 import Thesis.Probability.Distros.EntropyGibbs
 
 /-!
-Explicit rational uncertainty requirements and their Shannon instance.
+# Qualitative foundations of finite uncertainty
 
-Normalized finite vectors represent observable alternatives, with rational
-equivalence independent of entry denominators. Compound choices retain a
-normalized conditional vector even for a zero-probability branch, and their
-refinement satisfies the Shannon grouping identity. The uncertainty interface
-requires representation and permutation invariance, null insertion, grouping,
-uniform monotonicity and fair-bit normalization in ExactLog. Shannon entropy
-satisfies those requirements. Uniqueness is established by later modules,
-not embedded in this definition; distribution adapters aggregate singleton
-masses so split atoms never become new uncertainty coordinates.
+**Question.** How much information is needed to specify the label reported
+by a finite draw? The same label can occur on several tickets. In the
+ordered-record interpretation the question is how many bits per position
+distinguish records with declared label proportions.
+
+**Domain.** Finite rational laws on the reported labels. A two-stage choice
+has outer masses and normalized internal laws. An impossible branch has
+zero weight and need not be conditioned on.
+
+**Transformations and composition.** Relabelling and different rational
+presentations preserve uncertainty. A choice described by an outer label
+and then an inner label gives the grouping identity. The calibrated-score
+construction derives grouping for its measure rather than requiring it
+from the caller.
+
+**Relations.** A larger equally represented finite set of labels cannot have
+less uncertainty. The grouping characterization and the calibrated-score
+construction agree on all rational vectors.
+
+**Calibration.** A fair two-way choice has one bit. Certainty has zero
+uncertainty, and null insertion is derived in `UncertaintyUniform`.
 -/
 
 namespace Thesis.Probability
@@ -150,7 +163,6 @@ structure UncertaintyMeasure where
   representation : ∀ first second, ProbabilityVector.SameMasses first.masses second.masses →
     ExactLog.Equiv (value first) (value second)
   permutation : ∀ first second, first.masses.Perm second.masses → ExactLog.Equiv (value first) (value second)
-  null : ∀ vector, ExactLog.Equiv (value vector.addNull) (value vector)
   grouping : ∀ choice : ProbabilityVector.Compound, ExactLog.Equiv (value choice.refined)
     (ExactLog.add (value choice.outer) (ExactLog.listSum (choice.branches.map
       (fun branch => ExactLog.scaleRatio branch.1 (value branch.2)))))
@@ -165,9 +177,61 @@ def UncertaintyMeasure.shannon : UncertaintyMeasure where
   value := ProbabilityVector.entropy
   representation := fun _ _ same => ProbabilityVector.entropy_congr same
   permutation := fun _ _ same => entropySum_perm same
-  null := fun vector => by rw [ProbabilityVector.entropy_addNull]; exact ExactLog.equiv_refl _
   grouping := ProbabilityVector.Compound.entropy_grouping
   uniform_mono := ProbabilityVector.uniform_entropy_mono
   fair := ProbabilityVector.uniform_entropy 2 (by decide)
+
+
+namespace CalibratedTicketScore
+
+/-- Average the information of each possible reported label. A label with
+no tickets has no term and does not ask for a score at ratio infinity. -/
+def expectedSurprise (score : CalibratedTicketScore) (vector : ProbabilityVector) : ExactLog :=
+  ExactLog.listSum (vector.masses.map fun p =>
+    if live : 0 < p.num then
+      ExactLog.scaleRatio p (score.score (PositiveRatio.inv ⟨p.num, p.den, live, p.den_pos⟩))
+    else ExactLog.zero)
+
+theorem expectedSurprise_eq_entropy (score : CalibratedTicketScore) (vector : ProbabilityVector) :
+    ExactLog.Equiv (score.expectedSurprise vector) vector.entropy := by
+  unfold expectedSurprise ProbabilityVector.entropy entropySum
+  apply ExactLog.listSum_map_congr
+  intro p _
+  by_cases live : 0 < p.num
+  · simp only [entropyTerm, live, dif_pos]
+    exact ExactLog.scaleRatio_value_congr p (score.logarithm_forced _)
+  · simp [entropyTerm, live, ExactLog.equiv_refl]
+
+/-- Supply only the calibrated comparison scale. The grouping specification
+is proved from the resulting measure, including branches of zero mass.
+The pre-existing closed Shannon formula remains its exact implementation. -/
+def uncertainty (score : CalibratedTicketScore) : UncertaintyMeasure where
+  value := score.expectedSurprise
+  representation := fun first second same =>
+    ExactLog.equiv_trans (score.expectedSurprise_eq_entropy first)
+      (ExactLog.equiv_trans (ProbabilityVector.entropy_congr same)
+        (ExactLog.equiv_symm (score.expectedSurprise_eq_entropy second)))
+  permutation := fun first second same =>
+    ExactLog.equiv_trans (score.expectedSurprise_eq_entropy first)
+      (ExactLog.equiv_trans (entropySum_perm same)
+        (ExactLog.equiv_symm (score.expectedSurprise_eq_entropy second)))
+  grouping := by
+    intro choice
+    refine ExactLog.equiv_trans (score.expectedSurprise_eq_entropy choice.refined)
+      (ExactLog.equiv_trans choice.entropy_grouping ?_)
+    apply ExactLog.add_congr (ExactLog.equiv_symm (score.expectedSurprise_eq_entropy choice.outer))
+    apply ExactLog.listSum_map_congr
+    intro branch _
+    exact ExactLog.scaleRatio_value_congr _ (ExactLog.equiv_symm (score.expectedSurprise_eq_entropy branch.2))
+  uniform_mono := by
+    intro first second liveFirst liveSecond order
+    exact (ExactLog.le_congr
+      (score.expectedSurprise_eq_entropy (ProbabilityVector.uniform first liveFirst))
+      (score.expectedSurprise_eq_entropy (ProbabilityVector.uniform second liveSecond))).mpr
+      (ProbabilityVector.uniform_entropy_mono first second liveFirst liveSecond order)
+  fair := ExactLog.equiv_trans (score.expectedSurprise_eq_entropy _)
+    (ProbabilityVector.uniform_entropy 2 (by decide))
+
+end CalibratedTicketScore
 
 end Thesis.Probability

@@ -79,6 +79,7 @@ import Thesis.Probability.Reindexing
 import Thesis.Probability.FiniteCellProduct
 import Thesis.Probability.Urn
 import Thesis.Probability.QualitativeUrn
+import Thesis.Probability.FiniteCaseQuestion
 import Thesis.Probability.FiniteRecord
 import Thesis.Probability.FiniteRecordSupport
 import Thesis.Probability.FiniteRecordPresentation
@@ -161,17 +162,33 @@ This facade reexports the public probability development. Implementations
 should import focused owners; detailed hypotheses and proof explanations
 remain beside their declarations.
 
-## Records, events and independent products
+## Question, Domain, Transformations and composition, Relations, Calibration
 
-Start with `Core`, `Urn`, `QualitativeUrn` and `FiniteRecord`: Boolean
-events, rational arithmetic, finite counting, weighted laws and supported
-conditioning. The Clayton–Waddington rules in `QualitativeUrn` say that
-equal counts tie, positive uniform ticket refinements preserve plausibility,
-and larger winning sets of the same urn rank higher. Together they identify
-count ratios. In a supported conditional, the remaining tickets form the
-conditional urn. `Distros.TicketLikelihoodBayes` proves Bayes by conditioning
-the joint law built from a supplied prior and sampling kernel. Impossible
-and certain events have values zero and one on any supported urn.
+**Question.** Specify the claim and what evidence is being used. For
+information specify the ratio, or specify which label or record is to be
+distinguished.
+
+**Domain.** Explicit finite cases and decidable events give the qualitative
+foundation. Rational records permit repeated labels and zero mass.
+Auxiliary information values use exact logarithms.
+
+**Transformations and composition.** Permuting interchangeable cases or
+adding the same separate choice preserves the original claim. Independent
+product probabilities multiply. The information score of a product adds.
+
+**Relations.** Ties and strict comparisons are coherent. Adding an open
+case strictly increases plausibility. Score order respects ratio order.
+
+**Calibration.** Count ratios report zero for the empty event and one for the
+whole live urn. A fair bit calibrates the shared additive information scale.
+
+`FiniteCaseQuestion` evaluates a decidable premise and claim on explicit
+cases and proves rewording and definitional extension preserve the answer.
+`QualitativeUrn` derives equal-count comparisons from permutation symmetry
+and obtains the count-ratio order by common refinement. In a supported
+conditional the remaining tickets form the conditional urn.
+`Distros.TicketLikelihoodBayes` proves Bayes by conditioning the joint law
+built from the supplied prior and sampling kernel.
 
 Records allow repeated labels and zero weights on arbitrary
 ambient outcome types. `FiniteRecordPresentation` distinguishes sampling
@@ -207,8 +224,12 @@ constraint and certified optimization interfaces, with their explicit
 feasibility and approximation hypotheses.
 
 `Distros.UncertaintyCharacterization` derives Shannon entropy from explicit
-rational representation, permutation, null-outcome, grouping, uniform-order
-and fair-bit requirements. The implemented entropy inhabits that specification.
+rational representation, permutation, grouping, uniform-order and fair-bit
+requirements. Null insertion follows from grouping. `CalibratedInformation`
+forces the log score without assuming a zero calibration or a logarithm
+formula. Its expected information yields an uncertainty measure.
+`Distros.RecordDescriptionEntropy` gives the grouped record factorization
+and integer bit-rate bounds for the same Shannon value.
 Maximum entropy is a further selection principle. The analytic optimization
 results give constructive existence, uniqueness, exact feasible rational
 approximation, multiplier fitting, signed interval KKT and forced-zero face

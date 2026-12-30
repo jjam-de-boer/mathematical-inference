@@ -36,24 +36,75 @@ This Lean 4 library is a constructive (Martin-Löf type theory) finitary
 probability theory with finite rational weights, explicit zeros and
 support-aware conditionals. Its qualitative requirements have distinct scopes.
 
-- On a fair urn, equal counts tie and more winning tickets rank higher.
-  Uniform ticket splitting preserves plausibility. These requirements
-  identify count ratios. Counting surviving tickets gives supported
-  conditioning and Bayes.
-- On the declared full acyclic graph, hard settings take effect. For an
-  unset node, its parents suffice for supported local conditionals, and
-  these conditionals agree across experiments at parent values supported
-  in both. The rules characterize causal urn realization of the supplied
-  whole-experiment laws. Pearl's rules follow under their graph and
-  support conditions.
-- Transport the full problem when renaming it. Mass-preserving recoding
-  adds the masses of equivalent descriptions. A causal scale change
-  specifies covered interventions and retained laws. Replacement also
-  checks the declared host tests over the admitted couplings.
-- Grouping and the stated uncertainty requirements force Shannon
-  entropy. Selection by entropy, coding cost or learnability requires
-  a declared criterion. Distinguish the resulting choice from conclusions
-  shared by all compatible laws.
+State foundational rules in this order.
+
+1. **Question.** Say what answer is sought and what evidence or settings
+   the question uses.
+2. **Domain.** Give an explicit presentation of the cases and distinctions
+   the question can inspect.
+3. **Transformations and composition.** State which changes of description
+   preserve answers and how combined cases or measurements are evaluated.
+4. **Relations.** State the order, dependence and agreement requirements
+   that constrain the answer.
+5. **Calibration.** State the reference points or unit used for numerical
+   answers.
+
+### Probability
+
+- **Question.** How plausible is a claim among the cases that remain open
+  given the evidence?
+- **Domain.** The basic cases have an explicit `Fin n` presentation.
+  Claims are decidable tests, and distinct cases may carry the same label.
+- **Transformations and composition.** A permutation of interchangeable
+  tickets preserves the judgment. Adding the same nonempty side choice to
+  each ticket preserves every claim about the original ticket.
+- **Relations.** Ties and strict comparisons are coherent. A claim is
+  strictly more plausible when it gains an open case and retains all its
+  previous cases. Equal counts tie by permutation symmetry.
+- **Calibration.** Count ratios give zero to the empty event and one to
+  the whole supported urn. Filtering gives conditioning and Bayes' rule.
+  An empty filter gives no conditional.
+
+### Causality and scale
+
+- **Question.** What will an allowed hard setting produce, possibly given
+  supported evidence in that experiment?
+- **Domain.** Each supplied experimental urn has tickets carrying complete
+  assignments of the declared variables, including unrecorded variables.
+- **Transformations and composition.** Transport the full problem when
+  renaming it. Coarse readouts add the masses of tickets they identify.
+  Exact scale change preserves retained laws at corresponding covered
+  settings. Replacement separately checks that each compatible original
+  law has an installation and that every admitted installation passes the
+  declared host tests and tolerances.
+- **Relations.** A variable can read only inputs from strictly earlier
+  stages, so directed cycles are impossible. A hard setting takes effect.
+  For an unset variable, its parents suffice in each supported complete
+  earlier history. Within one declared causal regime, settings that leave
+  it unset agree at parent values supported in both. These rules
+  characterize causal urn realization of the supplied experimental laws.
+  Pearl's rules follow under their graph and local support conditions.
+- **Calibration.** Use the same calibrated probability scale in all the
+  covered settings. A replacement tolerance is a decision threshold.
+
+### Information and entropy
+
+- **Question.** How much information does a likelihood ratio express, or
+  how many bits per position distinguish ordered records with specified
+  label proportions?
+- **Domain.** Use positive rational ratios or finite labelled urn laws.
+  Record counts at each chosen length are finite.
+- **Transformations and composition.** Scores add when ratios multiply.
+  A grouped record is specified by its group sequence and the sequence
+  within each group. The counts multiply, and each group's contribution
+  per original position is weighted by its share of positions.
+- **Relations.** Scores respect ratio order. The finite Wallis bound
+  identifies the calibrated ordered-record rate with Shannon entropy.
+  Grouping accounts for the coarse choice and the remaining uncertainty.
+- **Calibration.** Doubling is one bit. A neutral ratio has zero score,
+  and a certain label has zero uncertainty. Sharing this unit does not
+  select a prior. Entropy, coding cost and learnability are declared
+  selection criteria, separate from agreement across compatible laws.
 
 A finished public mode is an SCM plus current belief. Compact
 intervention and the modal stack stay on workspace records.

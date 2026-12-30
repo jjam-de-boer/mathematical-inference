@@ -36,7 +36,9 @@ private def rootParents : commonCauseGame.Parents (0 : Fin 3) := fun _ _ => fals
 private theorem rootParents_unique (parents : commonCauseGame.Parents (0 : Fin 3)) : parents = rootParents := by
   funext parent edge
   change (fullGraph false).edge parent (0 : Fin 3) = true at edge
-  simp [fullGraph] at edge
+  have before := (fullGraph false).edge_rank_lt edge
+  change parent.val < 0 at before
+  omega
 
 private theorem root_recipe_flip : ∀ cell,
     Bool.not (commonCauseGame.draw (0 : Fin 3) rootParents (commonCauseGame.superurn.draw cell (0 : Fin 3))) =

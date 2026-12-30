@@ -3,6 +3,24 @@ import Thesis.Causality.HardIntervention
 /-!
 # Finite causal coarse-graining candidates
 
+**Question.** Which experiment answers remain valid after changing the
+level of description?
+
+**Domain.** Fine and coarse finite assignments, their outcome map and the
+admitted fine and coarse settings.
+
+**Transformations and composition.** Push each fine event law along the
+outcome map and compare it with the law under the mapped intervention.
+Exact maps compose through the same intermediate law.
+
+**Relations.** Fixed values must map to the declared coarse fixed values.
+Equality of the retained laws is checked separately from intervention
+coverage and the existence of an executable macro model.
+
+**Calibration.** Use the same probability scale for the two laws.
+A tolerance in a host replacement problem is an acceptance threshold on
+the reported risk difference.
+
 The assignment map (often written τ) merges observed variables through
 explicit nonempty disjoint clusters. A chosen micro intervention represents
 an admitted macro intervention. Its forced assignments must map to the
