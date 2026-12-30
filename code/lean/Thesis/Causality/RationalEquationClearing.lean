@@ -28,9 +28,11 @@ companion, followed by two rates for each source variable. -/
 private def width (n : Nat) : Nat := 4 + 2*n
 private def zero (n : Nat) : Fin (width n) := ⟨0, by unfold width; omega⟩
 private def one (n : Nat) : Fin (width n) := ⟨1, by unfold width; omega⟩
-private def denominator (n : Nat) : Fin (width n) := ⟨2, by unfold width; omega⟩
+/-- Shared positive denominator register in the cleared system. -/
+def denominator (n : Nat) : Fin (width n) := ⟨2, by unfold width; omega⟩
 private def companion (n : Nat) : Fin (width n) := ⟨3, by unfold width; omega⟩
-private def numerator (i : Fin n) (minus : Bool) : Fin (width n) :=
+/-- The two nonnegative numerator registers for one signed input. -/
+def numerator (i : Fin n) (minus : Bool) : Fin (width n) :=
   ⟨4 + 2*i.val + (if minus then 1 else 0), by have h := i.isLt; unfold width; cases minus <;> dsimp <;> omega⟩
 
 private def side (first second third : Monomial n) : MonomialSide n :=
@@ -334,19 +336,33 @@ private theorem pellEquation_correct (rates : Fin (width n) → QProb)
   exact ⟨fun same => QProb.equiv_trans (QProb.equiv_symm left) (QProb.equiv_trans same right),
     fun same => QProb.equiv_trans left (QProb.equiv_trans same (QProb.equiv_symm right))⟩
 
-/-- The denominator is positive in every rational solution, so every
-cleared comparison decodes to the required rational equation. -/
-theorem solvable_of_compiled (system : RationalEquationSystem) (solved : (compile system).Solvable) : system.Solvable := by
-  obtain ⟨values, constants, equations⟩ := solved
+/-- The Pell row prevents the common scale from vanishing. -/
+private theorem denominator_positive (system : RationalEquationSystem) (values : Fin (compile system).count → BoundedRate)
+    (solved : (compile system).Satisfies values) : 0 < (values (denominator system.count)).val.num := by
+  obtain ⟨constants, equations⟩ := solved
   let rates := fun i => (values i).val
   have fixedZero : (rates (zero system.count)).Equiv .zero := constants _ List.mem_cons_self
   have fixedOne : (rates (one system.count)).Equiv .one := constants _ (List.mem_cons_of_mem _ List.mem_cons_self)
-  have pell := (pellEquation_correct rates fixedZero fixedOne).mp (equations _ List.mem_cons_self)
-  have positive := PellHalfRates.positive_of_equation _ _ pell
-  refine ⟨decoded rates positive, ?_⟩
+  exact PellHalfRates.positive_of_equation _ _
+    ((pellEquation_correct rates fixedZero fixedOne).mp (equations _ List.mem_cons_self))
+
+private theorem read_solution (system : RationalEquationSystem) (values : Fin (compile system).count → BoundedRate)
+    (solved : (compile system).Satisfies values) (positive : 0 < (values (denominator system.count)).val.num) :
+    ∀ equation ∈ system.equations, equation.holds (decoded (fun i => (values i).val) positive) := by
+  obtain ⟨constants, equations⟩ := solved
+  let rates := fun i => (values i).val
+  have fixedZero : (rates (zero system.count)).Equiv .zero := constants _ List.mem_cons_self
+  have fixedOne : (rates (one system.count)).Equiv .one := constants _ (List.mem_cons_of_mem _ List.mem_cons_self)
   intro equation covered
   have given := equations (equationFor equation) (List.mem_cons_of_mem _ (List.mem_map.mpr ⟨equation, covered, rfl⟩))
   exact (equation_correct equation rates positive fixedZero fixedOne).mp given
+
+/-- The denominator is positive in every rational solution, so every
+cleared comparison decodes to the required rational equation. -/
+theorem solvable_of_compiled (system : RationalEquationSystem) (solved : (compile system).Solvable) : system.Solvable := by
+  obtain ⟨values, valid⟩ := solved
+  let positive := denominator_positive system values valid
+  exact ⟨decoded (fun i => (values i).val) positive, read_solution system values valid positive⟩
 
 private def magnitude (values : Fin n → SignedRatio) (indices : List (Fin n)) : Nat :=
   indices.foldr (fun i rest => max (values i).num.natAbs rest) 0
@@ -458,13 +474,13 @@ private theorem holds_congr (eq : RationalEquation (Fin n)) (a b : Fin n → Sig
 
 /-- Any finite collection of unbounded rational witnesses embeds as
 unit-interval numerator rates at one common Pell denominator. -/
-theorem compiled_of_solvable (system : RationalEquationSystem) (solved : system.Solvable) : (compile system).Solvable := by
-  obtain ⟨values, obeys⟩ := solved
+private theorem chosenRates_satisfy (system : RationalEquationSystem) (values : Fin system.count → SignedRatio)
+    (obeys : ∀ equation ∈ system.equations, equation.holds values) : (compile system).Satisfies (chosenRates values) := by
   let rates := fun i => (chosenRates values i).val
   have fixedZero : (rates (zero system.count)).Equiv .zero := QProb.equiv_refl _
   have fixedOne : (rates (one system.count)).Equiv .one := QProb.equiv_refl _
   have positive : 0 < (rates (denominator system.count)).num := by change 0 < 1; decide
-  refine ⟨chosenRates values, ?_, ?_⟩
+  constructor
   · intro req belongs
     rcases List.mem_cons.mp belongs with z | rest
     · subst req
@@ -480,6 +496,65 @@ theorem compiled_of_solvable (system : RationalEquationSystem) (solved : system.
     · obtain ⟨source, member, rfl⟩ := List.mem_map.mp orig
       exact (equation_correct source rates positive fixedZero fixedOne).mpr
         (holds_congr source _ _ (chosenRates_correct values · positive) (obeys source member))
+
+theorem compiled_of_solvable (system : RationalEquationSystem) (solved : system.Solvable) : (compile system).Solvable := by
+  obtain ⟨values, obeys⟩ := solved
+  exact ⟨chosenRates values, chosenRates_satisfy system values obeys⟩
+
+/-- A nonnegative pinned input uses a zero negative numerator. The
+positive numerator is the pinned rate times the shared denominator. -/
+def PinnedInput (system : RationalEquationSystem) (index : Fin system.count) (rate : QProb)
+    (values : Fin (compile system).count → BoundedRate) : Prop :=
+  ((values (numerator index true)).val).Equiv .zero ∧
+    (rate.mul (values (denominator system.count)).val).Equiv (values (numerator index false)).val
+
+private theorem pin_iff {n : Nat} (values : Fin (width n) → QProb) (index : Fin n) (rate : QProb)
+    (positive : 0 < (values (denominator n)).num) (negativeZero : (values (numerator index true)).Equiv .zero) :
+    (rate.mul (values (denominator n))).Equiv (values (numerator index false)) ↔
+      (decoded values positive index).Equiv rate.toSignedRatio := by
+  let d := values (denominator n)
+  let first := (values (numerator index false)).toSignedRatio
+  let second := (values (numerator index true)).toSignedRatio
+  have difference : (first.sub second).Equiv first :=
+    SignedRatio.equiv_trans (sub_congr (SignedRatio.equiv_refl _) (QProb.toSignedRatio_congr negativeZero))
+      (SignedRatio.add_zero first)
+  have decodedScale : ((decoded values positive index).mul d.toSignedRatio).Equiv first :=
+    SignedRatio.equiv_trans (divide_mul _ _ positive) difference
+  have nonzero : d.toSignedRatio.num ≠ 0 := by
+    change (↑d.num : Int) ≠ 0
+    exact Int.ne_of_gt (Int.natCast_pos.mpr positive)
+  have cancel := scaled_iff nonzero decodedScale (SignedRatio.equiv_refl (rate.toSignedRatio.mul d.toSignedRatio))
+  rw [← QProb.toSignedRatio_equiv_iff, QProb.toSignedRatio_mul]
+  exact ⟨fun same => cancel.mp (SignedRatio.equiv_symm same),
+    fun same => SignedRatio.equiv_symm (cancel.mpr same)⟩
+
+/-- Vary one bounded input without changing the elementary or cleared
+systems. A successful bounded witness decodes to that exact parameter,
+and the Pell construction extends every signed solution at it. -/
+theorem compile_pinned_iff (system : RationalEquationSystem) (index : Fin system.count) (rate : BoundedRate) :
+    (∃ values, (compile system).Satisfies values ∧ PinnedInput system index rate.val values) ↔
+      ∃ values : Fin system.count → SignedRatio,
+        (∀ equation ∈ system.equations, equation.holds values) ∧ (values index).Equiv rate.val.toSignedRatio := by
+  constructor
+  · rintro ⟨values, valid, negativeZero, pinned⟩
+    let positive := denominator_positive system values valid
+    exact ⟨decoded (fun i => (values i).val) positive, read_solution system values valid positive,
+      (pin_iff (fun i => (values i).val) index rate.val positive negativeZero).mp pinned⟩
+  · rintro ⟨values, valid, pinned⟩
+    let extended := chosenRates values
+    let correct := chosenRates_satisfy system values valid
+    let positive := denominator_positive system extended correct
+    have nonnegative : (values index).Nonnegative :=
+      (SignedRatio.nonnegative_congr pinned).mpr (Int.natCast_nonneg _)
+    have negativeZero : (extended (numerator index true)).val.Equiv .zero := by
+      change (chosenRates values (numerator index true)).val.Equiv .zero
+      rw [chosenRates_numerator]
+      change 0 ≤ (values index).num at nonnegative
+      have zeroNum : (-(values index).num).toNat = 0 := by omega
+      simp only [partRate, signedPart, if_true, zeroNum, QProb.Equiv, QProb.zero, Nat.zero_mul]
+    have reads := SignedRatio.equiv_trans (chosenRates_correct values index positive) pinned
+    exact ⟨extended, correct, negativeZero,
+      (pin_iff (fun i => (extended i).val) index rate.val positive negativeZero).mpr reads⟩
 
 /-- The bounded monomial constraints characterize the rational solutions
 of the elementary equations with no prior denominator bound. -/

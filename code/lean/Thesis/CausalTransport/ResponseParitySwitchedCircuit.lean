@@ -97,7 +97,8 @@ def extend (enabled : Bool) (values : Fin n → BoundedRate) (i : Fin (n + 2)) :
   Fin.addCases (fun i => if enabled then values i else zero)
     (fun j : Fin 2 => if j.val = 0 then (if enabled then one else zero) else half) i
 
-private theorem extend_original (enabled : Bool) (values : Fin n → BoundedRate) (i : Fin n) :
+/-- The controlled input register is zero off and keeps its value on. -/
+theorem extend_original (enabled : Bool) (values : Fin n → BoundedRate) (i : Fin n) :
     extend enabled values (original i) = (if enabled then values i else zero) := by
   simp only [extend, original, Fin.addCases_left]
 

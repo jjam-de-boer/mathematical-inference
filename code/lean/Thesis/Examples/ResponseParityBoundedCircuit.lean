@@ -1,4 +1,5 @@
 import Thesis.CausalTransport.ResponseParityPolynomialIntervention
+import Thesis.CausalTransport.ResponseParityFixedGraph
 
 namespace Thesis.Causality.ResponseParityMeasurement.BoundedCircuit.Examples
 
@@ -137,5 +138,33 @@ theorem soluble_literal_formula_counterexample :
   | value equal =>
     exact (by decide : ¬ upper.Equiv lower)
       (QProb.equiv_trans (QProb.equiv_symm high) equal)
+
+private def calibratedCoordinate : CalibratedCircuit.ParameterizedPolynomial :=
+  ⟨coordinate, ⟨0, by decide⟩⟩
+
+/-- At both endpoints of the calibration interval the graph and query
+are the same, and even the support of the copied observation agrees. -/
+theorem calibrated_coordinate_support :
+    (FixedGraphCalibration.reference calibratedCoordinate SwitchedCircuit.zero).support =
+      (FixedGraphCalibration.reference calibratedCoordinate SwitchedCircuit.one).support :=
+  FixedGraphCalibration.reference_support_eq calibratedCoordinate SwitchedCircuit.zero SwitchedCircuit.one
+
+/-- A zero calibration admits the enabled fit and hence the upper
+risk. A unit calibration identifies the same query at its lower risk. -/
+theorem calibrated_coordinate_changes_identification :
+    (∃ fit : FixedGraphCalibration.NativeFit calibratedCoordinate SwitchedCircuit.zero,
+      (FixedGraphCalibration.risk fit).Equiv FixedGraphCalibration.upper) ∧
+    (∀ first second : FixedGraphCalibration.NativeFit calibratedCoordinate SwitchedCircuit.one,
+      (FixedGraphCalibration.risk first).Equiv (FixedGraphCalibration.risk second)) := by
+  constructor
+  · apply (FixedGraphCalibration.attainable_risks calibratedCoordinate _ _).mpr
+    exact Or.inr ⟨QProb.equiv_refl _, fun _ => SignedRatio.zero,
+      SignedRatio.equiv_refl _, by decide⟩
+  · apply (FixedGraphCalibration.point_identified_iff calibratedCoordinate _).mpr
+    rintro ⟨values, vanishes, pinned⟩
+    change (values calibratedCoordinate.parameter).Equiv SignedRatio.zero at vanishes
+    change (values calibratedCoordinate.parameter).Equiv SignedRatio.one at pinned
+    exact (by decide : ¬ SignedRatio.zero.Equiv SignedRatio.one)
+      (SignedRatio.equiv_trans (SignedRatio.equiv_symm vanishes) pinned)
 
 end Thesis.Causality.ResponseParityMeasurement.BoundedCircuit.Examples

@@ -34,11 +34,13 @@ structure MonomialSystem where
   requirements : List (BoundedConstraint count)
   equations : List (MonomialEquation count)
 
+def MonomialSystem.Satisfies (system : MonomialSystem) (values : Fin system.count → BoundedRate) : Prop :=
+  (∀ req ∈ system.requirements, req.holds (fun i => (values i).val)) ∧
+  (∀ eq ∈ system.equations, (eq.left.evaluate (fun i => (values i).val)).Equiv
+    (eq.right.evaluate (fun i => (values i).val)))
+
 def MonomialSystem.Solvable (system : MonomialSystem) : Prop :=
-  ∃ values : Fin system.count → BoundedRate,
-    (∀ req ∈ system.requirements, req.holds (fun i => (values i).val)) ∧
-    (∀ eq ∈ system.equations, (eq.left.evaluate (fun i => (values i).val)).Equiv
-      (eq.right.evaluate (fun i => (values i).val)))
+  ∃ values, system.Satisfies values
 
 namespace BoundedMonomialEquations
 
@@ -56,17 +58,6 @@ private def slot (n : Nat) (i : Fin m) (side : Bool) (offset : Fin 8) : Fin (wid
     have block := i.isLt
     have entry := offset.isLt
     cases side <;> dsimp <;> omega⟩
-
-private def rename (f : Fin n → Fin m) : BoundedConstraint n → BoundedConstraint m
-  | .equal a b => .equal (f a) (f b)
-  | .zero a => .zero (f a)
-  | .one a => .one (f a)
-  | .half a => .half (f a)
-  | .multiply a b c => .multiply (f a) (f b) (f c)
-  | .add a b c => .add (f a) (f b) (f c)
-
-private theorem holds_rename (f : Fin n → Fin m) (values : Fin m → QProb) (req : BoundedConstraint n) :
-    (rename f req).holds values ↔ req.holds (values ∘ f) := by cases req <;> rfl
 
 private def sideProgram (i : Fin m) (direction : Bool) (side : MonomialSide n) :
     List (BoundedConstraint (width n m)) :=
@@ -86,7 +77,7 @@ def compile (system : MonomialSystem) : List (BoundedConstraint (width system.co
   let n := system.count
   let m := system.equations.length
   [.half (halfIndex n m), .multiply (halfIndex n m) (halfIndex n m) (quarterIndex n m)] ++
-    system.requirements.map (rename (base m)) ++
+    system.requirements.map (BoundedConstraint.rename (base m)) ++
     (List.finRange m).flatMap fun i => equationProgram i system.equations[i]
 
 open BitStream in
@@ -104,7 +95,7 @@ def compileCounted (system : MonomialSystem) :
   let m := system.equations.length
   let indices := Counted.finRange m
   let equations := Counted.flatMap (equationCounted system) indices.value
-  let required := Counted.map (fun r => ⟨rename (base m) r, 10⟩) system.requirements
+  let required := Counted.map (fun r => ⟨BoundedConstraint.rename (base m) r, 10⟩) system.requirements
   let tail := Counted.append required.value equations.value
   ⟨.half (halfIndex n m) :: .multiply (halfIndex n m) (halfIndex n m) (quarterIndex n m) :: tail.value,
     m + 1 + indices.visits + equations.visits + required.visits + tail.visits + 24⟩
@@ -127,7 +118,7 @@ theorem compileCounted_visits (system : MonomialSystem) :
       have fit := i.isLt
       omega)
   rw [Counted.finRange_value, List.length_finRange] at eqs
-  have bound := Counted.map_visits (fun r => (⟨rename (base system.equations.length) r, 10⟩ : Counted _))
+  have bound := Counted.map_visits (fun r => (⟨BoundedConstraint.rename (base system.equations.length) r, 10⟩ : Counted _))
     system.requirements 10 (fun _ _ => Nat.le_refl _)
   simp only [compileCounted, Counted.finRange_visits, Counted.append_visits, Counted.map_value,
     List.length_map, Counted.finRange_value, Nat.mul_add]
@@ -199,13 +190,20 @@ private theorem scale_certifies (system : MonomialSystem) (chosen : Fin (width s
   have second := obeys (.multiply _ _ _) (List.mem_append_left _ (List.mem_cons_of_mem _ List.mem_cons_self))
   exact QProb.equiv_trans (QProb.equiv_symm second) (QProb.mul_congr first first)
 
-private theorem unscaled_of_bounded (system : MonomialSystem)
+/-- The bounded program retains each original input at a named register. -/
+def inputRegister (system : MonomialSystem) (index : Fin system.count) :
+    Fin (width system.count system.equations.length) :=
+  base system.equations.length index
+
+/-- Restrict a satisfying bank to the original input registers. -/
+theorem read_inputs (system : MonomialSystem)
     (chosen : Fin (width system.count system.equations.length) → BoundedRate)
-    (obeys : ∀ req ∈ compile system, req.holds (fun i => (chosen i).val)) : system.Solvable := by
+    (obeys : ∀ req ∈ compile system, req.holds (fun i => (chosen i).val)) :
+    system.Satisfies (chosen ∘ inputRegister system) := by
   let values := fun i => (chosen i).val
-  refine ⟨fun i => chosen (base system.equations.length i), ?_, ?_⟩
+  constructor
   · intro req member
-    apply (holds_rename _ values req).mp
+    apply (BoundedConstraint.holds_rename _ values req).mp
     exact obeys _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr ⟨req, member, rfl⟩)))
   · intro equation member
     obtain ⟨k, bound, given⟩ := List.getElem_of_mem member
@@ -337,11 +335,14 @@ private theorem equationProgram_realized (system : MonomialSystem) (values : Fin
       exact QProb.equiv_trans (QProb.equiv_symm left) (QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl _) holds) right)
     · cases absent
 
-private theorem bounded_of_unscaled (system : MonomialSystem) (solved : system.Solvable) :
-    ∃ values : Fin (width system.count system.equations.length) → BoundedRate,
-      ∀ req ∈ compile system, req.holds (fun i => (values i).val) := by
-  obtain ⟨values, requirements, equations⟩ := solved
-  refine ⟨liftedValues system values, ?_⟩
+/-- Fill the auxiliary registers while retaining all input rates. -/
+theorem extend_inputs (system : MonomialSystem) (values : Fin system.count → BoundedRate)
+    (solved : system.Satisfies values) :
+    ∃ extended : Fin (width system.count system.equations.length) → BoundedRate,
+      (∀ req ∈ compile system, req.holds (fun i => (extended i).val)) ∧
+      ∀ i, extended (inputRegister system i) = values i := by
+  obtain ⟨requirements, equations⟩ := solved
+  refine ⟨liftedValues system values, ?_, liftedValues_base system values⟩
   intro req member
   rcases List.mem_append.mp member with prefixOrOriginal | generated
   · rcases List.mem_append.mp prefixOrOriginal with scaleRequirements | original
@@ -355,7 +356,7 @@ private theorem bounded_of_unscaled (system : MonomialSystem) (solved : system.S
           exact QProb.equiv_refl _
         · cases absent
     · obtain ⟨named, appears, rfl⟩ := List.mem_map.mp original
-      apply (holds_rename _ _ _).mpr
+      apply (BoundedConstraint.holds_rename _ _ _).mpr
       simpa only [Function.comp_def, liftedValues_base] using requirements named appears
   · obtain ⟨i, _, localRequirement⟩ := List.mem_flatMap.mp generated
     exact equationProgram_realized system values i (equations _ (List.getElem_mem _)) req localRequirement
@@ -365,7 +366,10 @@ preserves and reflects all solvability, with the scale certified positive. -/
 theorem compile_correct (system : MonomialSystem) :
     (∃ values : Fin (width system.count system.equations.length) → BoundedRate,
       ∀ req ∈ compile system, req.holds (fun i => (values i).val)) ↔ system.Solvable :=
-  ⟨fun ⟨values, correct⟩ => unscaled_of_bounded system values correct, bounded_of_unscaled system⟩
+  ⟨fun ⟨values, correct⟩ => ⟨values ∘ inputRegister system, read_inputs system values correct⟩,
+    fun ⟨values, correct⟩ => by
+      obtain ⟨extended, valid, _⟩ := extend_inputs system values correct
+      exact ⟨extended, valid⟩⟩
 
 end BoundedMonomialEquations
 end Thesis.Causality.QualitativeTies

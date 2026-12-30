@@ -43,6 +43,20 @@ def holds (values : Fin variables → QProb) : BoundedConstraint variables → P
   | .multiply a b result => ((values a).mul (values b)).Equiv (values result)
   | .add a b result => ((values a).add (values b)).Equiv (values result)
 
+/-- Transport a bounded instruction to a larger register interface. -/
+def rename {target : Nat} (index : Fin variables → Fin target) : BoundedConstraint variables → BoundedConstraint target
+  | .equal a b => .equal (index a) (index b)
+  | .zero a => .zero (index a)
+  | .one a => .one (index a)
+  | .half a => .half (index a)
+  | .multiply a b c => .multiply (index a) (index b) (index c)
+  | .add a b c => .add (index a) (index b) (index c)
+
+theorem holds_rename {target : Nat} (index : Fin variables → Fin target) (values : Fin target → QProb)
+    (instruction : BoundedConstraint variables) :
+    (rename index instruction).holds values ↔ instruction.holds (values ∘ index) := by
+  cases instruction <;> rfl
+
 end BoundedConstraint
 
 namespace BoundedArithmeticTies

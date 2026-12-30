@@ -1,3 +1,4 @@
+import Thesis.Probability.FiniteRecordSlicing
 import Thesis.CausalTransport.ResponseParityMultiplication
 import Thesis.Probability.BooleanNoise
 
@@ -40,6 +41,27 @@ theorem admissible (pass : BoundedRate) : (law arm pass).Admissible where
   menuPositive := MenuLaw.uniformSelector_positive 0
   levels := fun _ i _ bit => MenuLaw.endpointSettings_positive i bit
   reportsAdmitted := fun _ => (arms arm).relabel_admitted (reports pass)
+
+/-- Positive success and failure weights make the advertised support
+independent of the exact rational calibration. -/
+theorem report_support_eq (first second : BoundedRate)
+    (firstPositive : 0 < first.val.num) (firstFailure : first.val.num < first.val.den)
+    (secondPositive : 0 < second.val.num) (secondFailure : second.val.num < second.val.den) :
+    ((law arm first).reports 0).support = ((law arm second).reports 0).support := by
+  funext route
+  apply Bool.eq_iff_iff.mpr
+  simp only [support, decide_eq_true_eq]
+  change (((FixedMeasurementArithmetic.bernoulli first).map label).map (arms arm).reportRoute).EventPositive _ ↔
+    (((FixedMeasurementArithmetic.bernoulli second).map label).map (arms arm).reportRoute).EventPositive _
+  simp only [map_eventPositive_iff]
+  let selected := fun bit => singletonEvent route ((arms arm).reportRoute (label bit))
+  have present (rate : BoundedRate) (positive : 0 < rate.val.num) (failure : rate.val.num < rate.val.den) :
+      (FixedMeasurementArithmetic.bernoulli rate).EventPositive selected ↔
+        selected false = true ∨ selected true = true := by
+    change 0 < eventMass [(false, rate.val.den - rate.val.num), (true, rate.val.num)] selected ↔ _
+    have other := Nat.sub_pos_of_lt failure
+    cases hf : selected false <;> cases ht : selected true <;> simp [eventMass, hf, ht, positive, other] <;> omega
+  exact (present first firstPositive firstFailure).trans (present second secondPositive secondFailure).symm
 
 private theorem all_pass (pass : BoundedRate) :
     (((law arm pass).reports 0).probVal Option.isNone).Equiv pass.val := by

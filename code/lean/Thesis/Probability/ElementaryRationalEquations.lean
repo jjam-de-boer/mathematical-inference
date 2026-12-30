@@ -299,28 +299,48 @@ def compile (problem : RationalZeroProblem) : RationalEquationSystem :=
   let top := normalize problem.polynomial
   ⟨total top, .zero (result top top (root_member _)) :: equations top⟩
 
+/-- The arithmetic compiler retains each input at a named position,
+independently of the intermediate variables used to evaluate the expression. -/
+def inputRegister (problem : RationalZeroProblem) (index : Fin problem.count) : Fin (compile problem).count :=
+  input (normalize problem.polynomial) index
+
+/-- Read the original inputs of a solution of all the compiled equations. -/
+theorem compiled_evaluates_zero (problem : RationalZeroProblem) (values : Fin (compile problem).count → SignedRatio)
+    (solution : ∀ equation ∈ (compile problem).equations, equation.holds values) :
+    (problem.polynomial.evaluate (values ∘ inputRegister problem)).Equiv .zero := by
+  let top := normalize problem.polynomial
+  have evaluated := value_of_solution top top values (root_member _) (normalize_unit _) (fun equation member =>
+    solution equation (List.mem_cons_of_mem _ member))
+  have vanishes := solution (.zero (result top top (root_member _))) List.mem_cons_self
+  have agrees := SignedRatio.equiv_trans (SignedRatio.equiv_symm evaluated) vanishes
+  simpa only [top, evaluate_normalize, Function.comp_def, inputRegister] using agrees
+
+/-- Fill the intermediate registers of a root, retaining all original inputs. -/
+theorem extend_root (problem : RationalZeroProblem) (values : Fin problem.count → SignedRatio)
+    (vanishes : (problem.polynomial.evaluate values).Equiv .zero) :
+    ∃ extended : Fin (compile problem).count → SignedRatio,
+      (∀ equation ∈ (compile problem).equations, equation.holds extended) ∧
+      ∀ i, extended (inputRegister problem i) = values i := by
+  let top := normalize problem.polynomial
+  refine ⟨extend top values, ?_, extend_input top values⟩
+  intro equation member
+  rcases List.mem_cons.mp member with root | inside
+  · subst equation
+    change ((extend top values) (result top top (root_member _))).Equiv .zero
+    rw [extend_result]
+    simpa only [top, evaluate_normalize] using vanishes
+  · obtain ⟨item, _, rfl⟩ := List.mem_map.mp inside
+    exact extend_satisfies top item.val values item.property (normalize_unit _)
+
 /-- Exact witnesses in both directions for introducing intermediate rational values. -/
 theorem compile_correct (problem : RationalZeroProblem) :
     (compile problem).Solvable ↔ problem.Solvable := by
-  let top := normalize problem.polynomial
   constructor
   · rintro ⟨values, solution⟩
-    refine ⟨fun i => values (input top i), ?_⟩
-    have evaluated := value_of_solution top top values (root_member _) (normalize_unit _) (fun equation member =>
-      solution equation (List.mem_cons_of_mem _ member))
-    have vanishes := solution (.zero (result top top (root_member _))) List.mem_cons_self
-    have agrees := SignedRatio.equiv_trans (SignedRatio.equiv_symm evaluated) vanishes
-    simpa only [top, evaluate_normalize] using agrees
+    exact ⟨values ∘ inputRegister problem, compiled_evaluates_zero problem values solution⟩
   · rintro ⟨values, vanishes⟩
-    refine ⟨extend top values, ?_⟩
-    intro equation member
-    rcases List.mem_cons.mp member with root | inside
-    · subst equation
-      change ((extend top values) (result top top (root_member _))).Equiv .zero
-      rw [extend_result]
-      simpa only [top, evaluate_normalize] using vanishes
-    · obtain ⟨item, _, rfl⟩ := List.mem_map.mp inside
-      exact extend_satisfies top item.val values item.property (normalize_unit _)
+    obtain ⟨extended, valid, _⟩ := extend_root problem values vanishes
+    exact ⟨extended, valid⟩
 
 end ElementaryRationalEquations
 end Thesis.Probability

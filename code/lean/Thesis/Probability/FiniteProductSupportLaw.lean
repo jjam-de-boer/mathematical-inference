@@ -1,6 +1,38 @@
 import Thesis.Probability.FiniteRecordSupport
 import Thesis.Probability.FiniteProductExtensional
 
+namespace Thesis.Probability.FiniteProbRecord
+
+/-- Product support depends only on the two factor supports, even
+for an event that couples the two coordinates. -/
+theorem product_support_eq {A B : Type} [DecidableEq A] [DecidableEq B]
+    {left left' : FiniteProbRecord A} {right right' : FiniteProbRecord B}
+    (leftSame : left.support = left'.support) (rightSame : right.support = right'.support) : (left.product right).support = (left'.product right').support := by
+  funext point
+  apply Bool.eq_iff_iff.mpr
+  simp only [support, decide_eq_true_eq]
+  have split (first : FiniteProbRecord A) (second : FiniteProbRecord B) :
+      (first.product second).EventPositive (singletonEvent point) ↔
+        first.EventPositive (singletonEvent point.1) ∧ second.EventPositive (singletonEvent point.2) := by
+    have rectangle : (fun pair : A × B => singletonEvent point.1 pair.1 && singletonEvent point.2 pair.2) =
+        singletonEvent point := by
+      funext pair
+      apply Bool.eq_iff_iff.mpr
+      simp only [Bool.and_eq_true_iff, singletonEvent, decide_eq_true_eq, Prod.ext_iff]
+    have compared := first.product_probVal second (singletonEvent point.1) (singletonEvent point.2)
+    rw [rectangle] at compared
+    refine (QProb.equiv_num_pos_iff compared).trans ?_
+    exact ⟨fun positive => ⟨Nat.pos_of_mul_pos_right positive, Nat.pos_of_mul_pos_left positive⟩,
+      fun positive => Nat.mul_pos positive.1 positive.2⟩
+  rw [split, split]
+  have atLeft : left.EventPositive (singletonEvent point.1) ↔ left'.EventPositive (singletonEvent point.1) :=
+    eventPositive_iff_of_support_eq leftSame _
+  have atRight : right.EventPositive (singletonEvent point.2) ↔ right'.EventPositive (singletonEvent point.2) :=
+    eventPositive_iff_of_support_eq rightSame _
+  exact and_congr atLeft atRight
+
+end Thesis.Probability.FiniteProbRecord
+
 namespace Thesis.Probability.FiniteProduct
 
 /-!
@@ -35,18 +67,18 @@ theorem qProduct_num_pos_iff (count : Nat) (values : Fin count → QProb) :
       · intro positive
         exact Nat.mul_pos (positive (Fin.last count)) ((ih _).mpr (fun source => positive source.castSucc))
 
-variable {count : Nat} {cards : Fin count → Nat}
+variable {count : Nat} {Value : Fin count → Type u} [decEq : ∀ source, DecidableEq (Value source)]
 
 theorem record_singleton_positive_iff
-    (factors : (source : Fin count) → FiniteProbRecord (Fin (cards source)))
-    (reference : (source : Fin count) → Fin (cards source)) :
-    letI := assignmentDecidableEq count (fun source => Fin (cards source)) (fun _ => inferInstance)
+    (factors : (source : Fin count) → FiniteProbRecord (Value source))
+    (reference : (source : Fin count) → Value source) :
+    letI := assignmentDecidableEq count Value decEq
     (record count _ factors).EventPositive (FiniteProbRecord.singletonEvent reference) ↔
       ∀ source, (factors source).EventPositive (FiniteProbRecord.singletonEvent (reference source)) := by
-  letI := assignmentDecidableEq count (fun source => Fin (cards source)) (fun _ => inferInstance)
-  have compared := record_rectangular_probVal count (fun source => Fin (cards source)) factors
+  letI := assignmentDecidableEq count Value decEq
+  have compared := record_rectangular_probVal count Value factors
     (fun source => FiniteProbRecord.singletonEvent (reference source))
-  have rectangles : rectangularEvent count (fun source => Fin (cards source))
+  have rectangles : rectangularEvent count Value
       (fun source => FiniteProbRecord.singletonEvent (reference source)) = FiniteProbRecord.singletonEvent reference := by
     funext sample
     apply Bool.eq_iff_iff.mpr
@@ -61,11 +93,11 @@ theorem record_singleton_positive_iff
 /-- Coordinate support equality implies equality of the *whole* independent
 product support, including events that couple several coordinates. -/
 theorem record_support_eq_of_factor_support_eq
-    (left right : (source : Fin count) → FiniteProbRecord (Fin (cards source)))
+    (left right : (source : Fin count) → FiniteProbRecord (Value source))
     (same : ∀ source, (left source).support = (right source).support) :
-    letI := assignmentDecidableEq count (fun source => Fin (cards source)) (fun _ => inferInstance)
+    letI := assignmentDecidableEq count Value decEq
     (record count _ left).support = (record count _ right).support := by
-  letI := assignmentDecidableEq count (fun source => Fin (cards source)) (fun _ => inferInstance)
+  letI := assignmentDecidableEq count Value decEq
   funext reference
   apply Bool.eq_iff_iff.mpr
   simp only [FiniteProbRecord.support, decide_eq_true_eq]
@@ -81,11 +113,11 @@ theorem record_support_eq_of_factor_support_eq
     exact of_decide_eq_true checked
 
 theorem record_eventPositive_iff_of_factor_support_eq
-    (left right : (source : Fin count) → FiniteProbRecord (Fin (cards source)))
+    (left right : (source : Fin count) → FiniteProbRecord (Value source))
     (same : ∀ source, (left source).support = (right source).support)
-    (event : Event ((source : Fin count) → Fin (cards source))) :
+    (event : Event ((source : Fin count) → Value source)) :
     (record count _ left).EventPositive event ↔ (record count _ right).EventPositive event := by
-  letI := assignmentDecidableEq count (fun source => Fin (cards source)) (fun _ => inferInstance)
+  letI := assignmentDecidableEq count Value decEq
   exact FiniteProbRecord.eventPositive_iff_of_support_eq (record_support_eq_of_factor_support_eq left right same) event
 
 end Thesis.Probability.FiniteProduct
