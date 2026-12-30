@@ -1,6 +1,7 @@
 import Thesis.CausalTransport.HiddenDAGCollapse
 import Thesis.Causality.LatentRootGrouping
 import Thesis.Probability.FiniteProductSplicing
+import Thesis.Probability.FiniteLinearResponse
 import Thesis.Causality.ResponseParityMeasurement
 
 namespace Thesis.Causality.ResponseParityMeasurement
@@ -55,6 +56,10 @@ private theorem setting_away (left right : Bool) {output : Fin S.count}
   (HardIntervention.set_away_from_target _ _ _ _ away.2).trans
     (HardIntervention.set_away_from_target _ _ _ _ away.1)
 
+/-- An event read from the two actual outputs of one experiment. -/
+def readOutputs (score : Bool → Bool → Bool) : Event S.Assignment :=
+  fun observed => score (pair.leftRead (observed pair.leftOutput)) (pair.rightRead (observed pair.rightOutput))
+
 def readParity (demand : Bool) : Event S.Assignment :=
   fun observed => Bool.xor (pair.leftRead (observed pair.leftOutput)) (pair.rightRead (observed pair.rightOutput)) == demand
 
@@ -66,6 +71,28 @@ def leftResponse (model : FiniteLatentSCM S) (unit : model.latent.Assignment) (i
 private def rightResponse (model : FiniteLatentSCM S) (unit : model.latent.Assignment) (input : Bool) : Bool :=
   pair.rightRead (model.evalUnder (pair.setting input input).value unit pair.rightOutput)
 
+private theorem split_left (model : FiniteLatentSCM S) (unit : model.latent.Assignment) :
+    model.evalUnder (pair.setting false true).value unit pair.leftOutput =
+      model.evalUnder (pair.setting false false).value unit pair.leftOutput := by
+  apply model.evalUnder_eq_of_same_forced_parents _ _ unit _
+    (pair.setting_away _ _ pair.leftOutputAway) (pair.setting_away _ _ pair.leftOutputAway)
+  · intro node parent
+    rw [pair.leftParent node parent, pair.setting_left]
+    rfl
+  · intro node parent
+    rw [pair.leftParent node parent, pair.setting_left, pair.setting_left]
+
+private theorem split_right (model : FiniteLatentSCM S) (unit : model.latent.Assignment) :
+    model.evalUnder (pair.setting false true).value unit pair.rightOutput =
+      model.evalUnder (pair.setting true true).value unit pair.rightOutput := by
+  apply model.evalUnder_eq_of_same_forced_parents _ _ unit _
+    (pair.setting_away _ _ pair.rightOutputAway) (pair.setting_away _ _ pair.rightOutputAway)
+  · intro node parent
+    rw [pair.rightParent node parent, pair.setting_right]
+    rfl
+  · intro node parent
+    rw [pair.rightParent node parent, pair.setting_right, pair.setting_right]
+
 /-- The structural part of the copied-input argument. The premise states
 the equal-copy test in the synchronized experiments. For a graph with
 independent supported factual settings, these zero-mass premises can be
@@ -76,26 +103,6 @@ theorem splitSetting_eq_parity (model : FiniteLatentSCM S)
     (demand : Bool) :
     (model.interventionalValue (pair.setting false true).value (pair.readParity demand)).Equiv
       (model.prior.probVal (fun unit => passes demand (pair.leftResponse model unit))) := by
-  have left (unit : model.latent.Assignment) :
-      model.evalUnder (pair.setting false true).value unit pair.leftOutput =
-        model.evalUnder (pair.setting false false).value unit pair.leftOutput := by
-    apply model.evalUnder_eq_of_same_forced_parents _ _ unit _
-      (pair.setting_away _ _ pair.leftOutputAway) (pair.setting_away _ _ pair.leftOutputAway)
-    · intro node parent
-      rw [pair.leftParent node parent, pair.setting_left]
-      rfl
-    · intro node parent
-      rw [pair.leftParent node parent, pair.setting_left, pair.setting_left]
-  have right (unit : model.latent.Assignment) :
-      model.evalUnder (pair.setting false true).value unit pair.rightOutput =
-        model.evalUnder (pair.setting true true).value unit pair.rightOutput := by
-    apply model.evalUnder_eq_of_same_forced_parents _ _ unit _
-      (pair.setting_away _ _ pair.rightOutputAway) (pair.setting_away _ _ pair.rightOutputAway)
-    · intro node parent
-      rw [pair.rightParent node parent, pair.setting_right]
-      rfl
-    · intro node parent
-      rw [pair.rightParent node parent, pair.setting_right, pair.setting_right]
   have copies (input : Bool) :
       (model.prior.probVal (fun unit => !(pair.leftResponse model unit input == pair.rightResponse model unit input))).num = 0 := by
     have native := model.interventionalValue_eq (pair.setting input input).value (pair.readParity true)
@@ -111,7 +118,77 @@ theorem splitSetting_eq_parity (model : FiniteLatentSCM S)
   refine QProb.equiv_trans (model.prior.probVal_congr _ _ (fun unit => ?_))
     (copiedInput_eq_parity model.prior (pair.leftResponse model) (pair.rightResponse model) copies demand)
   unfold readParity leftResponse rightResponse
-  rw [left unit, right unit]
+  rw [pair.split_left model unit, pair.split_right model unit]
+
+/-- Each marginal of the split experiment uses just its own setting.
+This comparison preserves the readouts even when their joint law changes. -/
+theorem nativeSplit_marginals {projection : FiniteLatentProjection S}
+    (native : FiniteHiddenDAGSCM S projection) :
+    let left := pair.readOutputs (fun l _ => l)
+    let right := pair.readOutputs (fun _ r => r)
+    (native.interventionalValue (pair.setting false true) left).Equiv
+      (native.interventionalValue (pair.setting false false) left) ∧
+    (native.interventionalValue (pair.setting false true) right).Equiv
+      (native.interventionalValue (pair.setting true true) right) := by
+  let model := native.toLatentRootSCM
+  dsimp only
+  rw [← native.toLatentRootSCM_interventionalValue, ← native.toLatentRootSCM_interventionalValue,
+    ← native.toLatentRootSCM_interventionalValue, ← native.toLatentRootSCM_interventionalValue]
+  constructor
+  all_goals
+    refine QProb.equiv_trans (model.interventionalValue_eq _ _) ?_
+    refine QProb.equiv_trans (probVal_congr model.prior _ _ ?_) (QProb.equiv_symm (model.interventionalValue_eq _ _))
+    intro unit
+  · exact congrArg pair.leftRead (pair.split_left model unit)
+  · exact congrArg pair.rightRead (pair.split_right model unit)
+
+/-- The selected off-diagonal cylinder reads one outcome at each output. -/
+def offDiagonal : Event S.Assignment := pair.readOutputs (fun left right => !left && right)
+
+/-- Equal one-bit marginals force equal off-diagonal masses in the
+same joint law. Either off-diagonal cylinder then has half the parity
+risk, including when both off-diagonal masses vanish. -/
+theorem offDiagonal_eq_half_parity (law : FiniteProbRecord S.Assignment)
+    (same : (law.probVal (pair.readOutputs (fun left _ => left))).Equiv
+      (law.probVal (pair.readOutputs (fun _ right => right)))) :
+    (law.probVal pair.offDiagonal).Equiv
+      (QProb.mul ⟨1, 2, by decide⟩ (law.probVal (pair.readParity true))) := by
+  let leftOnly := pair.readOutputs (fun left right => left && !right)
+  let both := pair.readOutputs (fun left right => left && right)
+  have split (first second : Bool → Bool → Bool)
+      (disjoint : ∀ l r, first l r = true → second l r = true → False) :
+      (law.probVal (pair.readOutputs (fun l r => first l r || second l r))).Equiv
+        ((law.probVal (pair.readOutputs first)).add (law.probVal (pair.readOutputs second))) :=
+    law.probVal_union_disjoint _ _ (fun sample => disjoint _ _)
+  have leftParts : (law.probVal (pair.readOutputs (fun left _ => left))).Equiv
+      ((law.probVal leftOnly).add (law.probVal both)) :=
+    QProb.equiv_trans (law.probVal_congr _ _ (fun result => by
+      unfold readOutputs
+      cases pair.leftRead (result pair.leftOutput) <;> cases pair.rightRead (result pair.rightOutput) <;> rfl))
+      (split _ _ (fun l r => by cases l <;> cases r <;> decide))
+  have rightParts : (law.probVal (pair.readOutputs (fun _ right => right))).Equiv
+      ((law.probVal pair.offDiagonal).add (law.probVal both)) :=
+    QProb.equiv_trans (law.probVal_congr _ _ (fun result => by
+      unfold readOutputs
+      cases pair.leftRead (result pair.leftOutput) <;> cases pair.rightRead (result pair.rightOutput) <;> rfl))
+      (split _ _ (fun l r => by cases l <;> cases r <;> decide))
+  have off : (law.probVal leftOnly).Equiv (law.probVal pair.offDiagonal) :=
+    QProb.add_cancel_right (QProb.equiv_trans (QProb.equiv_symm leftParts) (QProb.equiv_trans same rightParts))
+  let cell := law.probVal pair.offDiagonal
+  let half : QProb := ⟨1, 2, by decide⟩
+  have parity : (law.probVal (pair.readParity true)).Equiv (cell.add cell) := by
+    refine QProb.equiv_trans (law.probVal_congr _ (fun result => leftOnly result || pair.offDiagonal result) (fun result => ?_)) ?_
+    · unfold readParity leftOnly offDiagonal readOutputs
+      dsimp only
+      cases pair.leftRead (result pair.leftOutput) <;> cases pair.rightRead (result pair.rightOutput) <;> rfl
+    · exact QProb.equiv_trans (split (fun l r => l && !r) (fun l r => !l && r)
+        (fun l r => by cases l <;> cases r <;> decide)) (QProb.add_congr off (QProb.equiv_refl _))
+  apply QProb.equiv_symm
+  exact QProb.equiv_trans (QProb.mul_congr (QProb.equiv_refl half) parity)
+    (QProb.equiv_trans (QProb.mul_add_distrib _ _ _)
+      (QProb.equiv_trans (QProb.equiv_symm (QProb.add_mul_distrib half half cell))
+        (QProb.equiv_trans (QProb.mul_congr (by decide : (half.add half).Equiv QProb.one)
+          (QProb.equiv_refl _)) (QProb.one_mul _))))
 
 /-- The same identity for the actual native model and its full hidden
 topology. Its response is read in the latent collapse, which preserves
@@ -149,23 +226,23 @@ def Driver.violation (driver : pair.Driver graph) (observed : S.Assignment) : Bo
     (!(observed pair.rightInput == pair.rightValue setting)) ||
       pair.readParity true observed
 
-/-- Factual violations provide the synchronized-row premises of the
-native split theorem. Positive mass at both driver readings and the
-absence of confounding with the outputs make every row test informative. -/
-theorem nativeSplitSetting_eq_parity_of_observed {projection : FiniteLatentProjection S}
+/-- The synchronized setting row is readable from observation in every
+fitting model with the stated driver separation. On positive atoms the
+factual inputs equal the forced inputs. The driver and the forced outputs
+then read disjoint sets of independent roots. -/
+theorem synchronized_readout_factor {projection : FiniteLatentProjection S}
     (native : FiniteHiddenDAGSCM S projection)
     (projected : ∀ first second, projection.observedGraph.bidirected first second = graph.bidirected first second)
     (driver : pair.Driver graph)
     (zero : (native.observationalValue (Driver.violation pair driver)).num = 0)
-    (positive : ∀ input, 0 <
-      (native.observationalValue (fun observed => driver.read (observed driver.node) == input)).num)
-    (demand : Bool) :
-    (native.interventionalValue (pair.setting false true) (pair.readParity demand)).Equiv
-      (native.toLatentRootSCM.prior.probVal
-        (fun unit => passes demand (pair.leftResponse native.toLatentRootSCM unit))) := by
+    (input : Bool) (score : Bool → Bool → Bool) :
+    let selected := fun observed : S.Assignment => driver.read (observed driver.node) == input
+    (native.observationalValue (fun observed => selected observed && pair.readOutputs score observed)).Equiv
+      ((native.observationalValue selected).mul
+        (native.interventionalValue (pair.setting input input) (pair.readOutputs score))) := by
   let model := native.toLatentRootSCM
   let setting := fun unit => driver.read (model.eval unit driver.node)
-  let rejects := fun unit input => pair.readParity true (model.evalUnder (pair.setting input input).value unit)
+  let row := fun unit => pair.readOutputs score (model.evalUnder (pair.setting input input).value unit)
   let selected := fun source => model.latent.incident source driver.node
   have settingLocal (left right : model.latent.Assignment) :
       setting (FiniteProduct.splice selected left right) = setting left := by
@@ -188,8 +265,7 @@ theorem nativeSplitSetting_eq_parity_of_observed {projection : FiniteLatentProje
       rw [separate] at clique
       cases clique
   have rowsLocal (left right : model.latent.Assignment) :
-      rejects (FiniteProduct.splice selected left right) = rejects right := by
-    funext input
+      row (FiniteProduct.splice selected left right) = row right := by
     have correct (child : Fin S.count) (proxy : Fin S.count) (value : S.Value proxy)
         (away : child ≠ pair.leftInput ∧ child ≠ pair.rightInput)
         (driverAway : driver.node ≠ child) (separate : graph.bidirected driver.node child = false)
@@ -204,70 +280,103 @@ theorem nativeSplitSetting_eq_parity_of_observed {projection : FiniteLatentProje
           (model.evalUnder_effectiveness _ _ _ _ forceProxy).symm
       · intro source incident
         simp only [FiniteProduct.splice, noShare source child driverAway separate incident, Bool.false_eq_true, if_false]
-    unfold rejects readParity
+    unfold row readOutputs
     rw [correct pair.leftOutput pair.leftInput (pair.leftValue input) pair.leftOutputAway
       driver.leftAway driver.leftSeparate pair.leftParent (pair.setting_left _ _)]
     rw [correct pair.rightOutput pair.rightInput (pair.rightValue input) pair.rightOutputAway
       driver.rightAway driver.rightSeparate pair.rightParent (pair.setting_right _ _)]
-  have factualZero : (model.prior.probVal (fun unit => Driver.violation pair driver (model.eval unit))).num = 0 := by
+  let factual := fun unit => Driver.violation pair driver (model.eval unit)
+  have factualZero : eventMass model.prior.atoms factual = 0 := by
+    change (model.prior.probVal factual).num = 0
     apply (QProb.equiv_num_zero_iff (model.observationalValue_eq _)).mp
     simpa only [model, native.toLatentRootSCM_observationalValue] using zero
-  have tested (unit : model.latent.Assignment) :
-      rejects unit (setting unit) = true → Driver.violation pair driver (model.eval unit) = true := by
-    intro bad
-    let input := setting unit
-    by_cases leftEqual : model.eval unit pair.leftInput = pair.leftValue input
-    · by_cases rightEqual : model.eval unit pair.rightInput = pair.rightValue input
-      · have printed (child : Fin S.count) (proxy : Fin S.count) (value : S.Value proxy)
-            (away : child ≠ pair.leftInput ∧ child ≠ pair.rightInput)
-            (onlyParent : ∀ parent, S.directed parent child = true → parent = proxy)
-            (forced : (pair.setting input input).value proxy = some value)
-            (factual : model.eval unit proxy = value) :
-            model.evalUnder (pair.setting input input).value unit child = model.eval unit child := by
-          change model.evalNodeUnder _ _ _ = model.evalNodeUnder _ _ _
-          rw [model.evalNodeUnder_unforced _ unit child (pair.setting_away _ _ away),
-            model.evalNodeUnder_unforced (FiniteLatentSCM.noIntervention S) unit child rfl]
-          congr 1
-          funext parent edge
-          rw [onlyParent parent edge]
-          exact (model.evalUnder_effectiveness _ unit _ _ forced).trans factual.symm
-        have left := printed pair.leftOutput pair.leftInput (pair.leftValue input) pair.leftOutputAway
-          pair.leftParent (pair.setting_left _ _) leftEqual
-        have right := printed pair.rightOutput pair.rightInput (pair.rightValue input) pair.rightOutputAway
-          pair.rightParent (pair.setting_right _ _) rightEqual
-        change pair.readParity true (model.evalUnder (pair.setting input input).value unit) = true at bad
-        unfold readParity at bad
-        rw [left, right] at bad
-        simp [Driver.violation, bad, readParity]
-      · simp [Driver.violation, ← show input = driver.read (model.eval unit driver.node) from rfl, rightEqual]
-    · simp [Driver.violation, ← show input = driver.read (model.eval unit driver.node) from rfl, leftEqual]
-  have jointZero : (model.prior.probVal (fun unit => rejects unit (setting unit))).num = 0 := by
-    change eventMass model.prior.atoms _ = 0
-    have upper := eventMass_mono model.prior.atoms _ _ tested
-    change eventMass model.prior.atoms _ = 0 at factualZero
-    rw [factualZero] at upper
-    exact Nat.eq_zero_of_le_zero upper
-  have independent := FiniteProduct.readouts_product_probVal model.prior model.factor model.product_law
+  let matchInput := fun unit => setting unit == input
+  let observed := fun assignment : S.Assignment => (driver.read (assignment driver.node) == input) &&
+    pair.readOutputs score assignment
+  have agrees : (model.prior.probVal (fun unit => observed (model.eval unit))).Equiv
+      (model.prior.probVal (fun unit => matchInput unit && row unit)) := by
+    apply probVal_congr_on_atoms
+    intro unit weight listed positive
+    have noViolation : factual unit = false := by
+      cases rejected : factual unit
+      · rfl
+      · have live := (eventMass_pos_iff_exists_atom model.prior.atoms factual).mpr
+          ⟨(unit, weight), listed, positive, rejected⟩
+        rw [factualZero] at live
+        exact False.elim (Nat.lt_irrefl 0 live)
+    change (matchInput unit && pair.readOutputs score (model.eval unit)) = (matchInput unit && row unit)
+    cases rowMatch : matchInput unit
+    · rfl
+    · have inputEq : setting unit = input := beq_iff_eq.mp rowMatch
+      have leftEq : model.eval unit pair.leftInput = pair.leftValue input := by
+        by_cases same : model.eval unit pair.leftInput = pair.leftValue input
+        · exact same
+        · simp [factual, Driver.violation, ← show setting unit = driver.read (model.eval unit driver.node) from rfl,
+            inputEq, same] at noViolation
+      have rightEq : model.eval unit pair.rightInput = pair.rightValue input := by
+        by_cases same : model.eval unit pair.rightInput = pair.rightValue input
+        · exact same
+        · simp [factual, Driver.violation, ← show setting unit = driver.read (model.eval unit driver.node) from rfl,
+            inputEq, same] at noViolation
+      have forced_eq (child : Fin S.count) (proxy : Fin S.count) (value : S.Value proxy)
+          (away : child ≠ pair.leftInput ∧ child ≠ pair.rightInput)
+          (onlyParent : ∀ parent, S.directed parent child = true → parent = proxy)
+          (forced : (pair.setting input input).value proxy = some value)
+          (factualValue : model.eval unit proxy = value) :
+          model.evalUnder (pair.setting input input).value unit child = model.eval unit child := by
+        change model.evalNodeUnder _ _ _ = model.evalNodeUnder _ _ _
+        rw [model.evalNodeUnder_unforced _ unit child (pair.setting_away _ _ away),
+          model.evalNodeUnder_unforced (FiniteLatentSCM.noIntervention S) unit child rfl]
+        congr 1
+        funext parent edge
+        rw [onlyParent parent edge]
+        exact (model.evalUnder_effectiveness _ unit _ _ forced).trans factualValue.symm
+      unfold row readOutputs
+      rw [forced_eq _ _ _ pair.leftOutputAway pair.leftParent (pair.setting_left _ _) leftEq,
+        forced_eq _ _ _ pair.rightOutputAway pair.rightParent (pair.setting_right _ _) rightEq]
+  have product := FiniteProduct.readouts_product_probVal model.prior model.factor model.product_law
     model.latent.valueEnumeration model.latent.value_complete model.latent.valueDecidableEq
-    selected setting rejects settingLocal rowsLocal (fun pair => pair.2 pair.1)
-  have productZero := (QProb.equiv_num_zero_iff independent).mp jointZero
+    selected setting row settingLocal rowsLocal (fun result => (result.1 == input) && result.2)
+  have rectangular := (model.prior.map setting).product_probVal (model.prior.map row) (fun bit => bit == input) id
+  have driverMass := (model.prior.map_probVal setting (fun bit => bit == input))
+  have rowMass := model.prior.map_probVal row id
+  dsimp only
+  rw [← native.toLatentRootSCM_observationalValue, ← native.toLatentRootSCM_observationalValue,
+    ← native.toLatentRootSCM_interventionalValue]
+  exact QProb.equiv_trans (model.observationalValue_eq observed)
+    (QProb.equiv_trans agrees (QProb.equiv_trans product (QProb.equiv_trans rectangular
+      (QProb.mul_congr (QProb.equiv_trans driverMass (QProb.equiv_symm (model.observationalValue_eq _)))
+        (QProb.equiv_trans rowMass (QProb.equiv_symm (model.interventionalValue_eq _ _)))))))
+
+/-- Factual violations provide the synchronized-row premises of the
+native split theorem. Positive mass at both driver readings and the
+absence of confounding with the outputs make every row test informative. -/
+theorem nativeSplitSetting_eq_parity_of_observed {projection : FiniteLatentProjection S}
+    (native : FiniteHiddenDAGSCM S projection)
+    (projected : ∀ first second, projection.observedGraph.bidirected first second = graph.bidirected first second)
+    (driver : pair.Driver graph)
+    (zero : (native.observationalValue (Driver.violation pair driver)).num = 0)
+    (positive : ∀ input, 0 <
+      (native.observationalValue (fun observed => driver.read (observed driver.node) == input)).num)
+    (demand : Bool) :
+    (native.interventionalValue (pair.setting false true) (pair.readParity demand)).Equiv
+      (native.toLatentRootSCM.prior.probVal
+        (fun unit => passes demand (pair.leftResponse native.toLatentRootSCM unit))) := by
   apply pair.nativeSplitSetting_eq_parity native _ demand
   intro input
-  have observed : 0 < (model.observationalValue (fun observed => driver.read (observed driver.node) == input)).num := by
-    simpa only [model, native.toLatentRootSCM_observationalValue] using positive input
-  have observedSupport := (QProb.equiv_num_pos_iff (model.observationalValue_eq _)).mp observed
-  have sourceSupport : (model.prior.map setting).EventPositive (singletonEvent input) := by
-    have agrees := model.prior.probVal_congr
-      (fun unit => setting unit == input) (fun unit => singletonEvent input (setting unit))
-      (fun unit => by cases setting unit <;> cases input <;> rfl)
-    exact (QProb.equiv_num_pos_iff (model.prior.map_probVal setting _)).mpr
-      ((QProb.equiv_num_pos_iff agrees).mp observedSupport)
-  have rowZero := zero_at_supported_setting (model.prior.map setting) (model.prior.map rejects)
-    (fun x row => row x) input sourceSupport productZero
-  have priorZero := (QProb.equiv_num_zero_iff (model.prior.map_probVal rejects _)).mp rowZero
-  have forcedZero := (QProb.equiv_num_zero_iff
-    (model.interventionalValue_eq (pair.setting input input).value (pair.readParity true))).mpr priorZero
-  simpa only [model, native.toLatentRootSCM_interventionalValue] using forcedZero
+  let level := fun observed : S.Assignment => driver.read (observed driver.node) == input
+  let bad := fun observed => level observed && pair.readParity true observed
+  have jointZero : (native.observationalValue bad).num = 0 := by
+    change eventMass native.observationalDist.atoms bad = 0
+    have bound := eventMass_mono native.observationalDist.atoms bad (Driver.violation pair driver)
+      (fun result badAt => by
+        have disagree := (Bool.and_eq_true_iff.mp badAt).2
+        simp [Driver.violation, disagree])
+    change eventMass native.observationalDist.atoms (Driver.violation pair driver) = 0 at zero
+    exact Nat.eq_zero_of_le_zero (zero ▸ bound)
+  have scaled := (QProb.equiv_num_zero_iff (pair.synchronized_readout_factor native projected driver zero input
+    (fun left right => Bool.xor left right == true))).mp jointZero
+  exact (Nat.mul_eq_zero.mp scaled).resolve_left (Nat.ne_of_gt (positive input))
 
 end CopiedInputs
 end Thesis.Causality.ResponseParityMeasurement

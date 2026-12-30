@@ -260,7 +260,8 @@ theorem reference_settings (law : MenuLaw count menus) (event : Event (Word coun
   exact QProb.equiv_trans (QProb.mul_congr settings ((law.reportTable.product (fairSigns count)).normalization))
     (QProb.mul_one _)
 
-private theorem setting_probVal (law : MenuLaw count menus) (main proxy : Fin count)
+/-- Adding the copied output retains the entire input setting marginal. -/
+theorem copied_reference_settings (law : MenuLaw count menus) (main proxy : Fin count)
     (event : Event (Word count)) :
     ((reference defaultMenu law main proxy).probVal
       (fun observed => event (decodeObservation defaultMenu ((spec defaultMenu proxy).restrictAssignment observed)).1.2)).Equiv
@@ -360,7 +361,7 @@ theorem fitted_driver_tests (law : MenuLaw count menus) (main proxy : Fin count)
       rw [same]
       exact violation_eq_readings defaultMenu main proxy different graph leftSeparate rightSeparate old
     · exact QProb.equiv_trans (QProb.equiv_symm (original.map_probVal (attach defaultMenu main proxy) readInputs))
-        (setting_probVal defaultMenu law main proxy off)
+        (copied_reference_settings defaultMenu law main proxy off)
   constructor
   · apply (QProb.equiv_num_zero_iff (QProb.equiv_trans (observed _) conflict)).mpr
     rw [settings]
@@ -369,8 +370,107 @@ theorem fitted_driver_tests (law : MenuLaw count menus) (main proxy : Fin count)
     have level : (model.observationalValue (fun result => monitor.read (result monitor.node) == bit)).Equiv
         (law.settings.probVal (fun word => word main == bit)) :=
       QProb.equiv_trans (observed _)
-        (setting_probVal defaultMenu law main proxy (fun word => word main == bit))
+        (copied_reference_settings defaultMenu law main proxy (fun word => word main == bit))
     exact (QProb.equiv_num_pos_iff level).mpr (settings ▸ MenuLaw.endpointSettings_positive main bit)
+
+/-- At each setting the advertised factual replies are the same fair
+sign. The choice of report and its quotas can affect other readouts but
+leave this pair and its independence from the setting unchanged. -/
+theorem reference_copied_readout (law : MenuLaw count menus) (main proxy : Fin count)
+    (different : main ≠ proxy) (bit : Bool) (score : Bool → Bool → Bool) :
+    let extension := spec defaultMenu proxy
+    ((reference defaultMenu law main proxy).probVal (fun result =>
+      (cast (valueInput main) (extension.restrictAssignment result (input main)) == bit) &&
+        (pair defaultMenu main proxy different).readOutputs score result)).Equiv
+      ((law.settings.probVal (fun word => word main == bit)).mul
+        (fairBit.probVal (fun reply => score reply reply))) := by
+  let extension := spec defaultMenu proxy
+  let p := pair defaultMenu main proxy different
+  let observed := fun result : extension.extendSignature.Assignment =>
+    (cast (valueInput main) (extension.restrictAssignment result (input main)) == bit) && p.readOutputs score result
+  let viewEvent := fun view : MenuObservation count menus =>
+    (view.1.2 main == bit) && score (view.2.1 main) (view.2.1 main)
+  let signEvent := fun signs : Word count => score (signs main) (signs main)
+  change ((reference defaultMenu law main proxy).probVal observed).Equiv _
+  refine QProb.equiv_trans ((MenuNative.reference defaultMenu law).map_probVal
+    (attach defaultMenu main proxy) observed) ?_
+  refine QProb.equiv_trans (law.reference.map_probVal (encodeObservation defaultMenu) _) ?_
+  refine QProb.equiv_trans (law.reference.probVal_congr _ viewEvent (fun view => ?_)) ?_
+  · let old := encodeObservation defaultMenu view
+    let copied := attach defaultMenu main proxy old
+    have toOld (i : Node count) : extension.restrictAssignment copied i = old i :=
+      extension.restrict_extendAssignment _ _ i
+    have decode := decode_encode defaultMenu view
+    have setting : cast (valueInput main) (old (input main)) = view.1.2 main :=
+      congrArg (fun measured : MenuObservation count menus => measured.1.2 main) decode
+    have reply : cast (valueOutput main) (old (output main)) = view.2.1 main :=
+      congrArg (fun measured : MenuObservation count menus => measured.2.1 main) decode
+    have leftReply : p.leftRead (copied p.leftOutput) = view.2.1 main :=
+      (congrArg (cast (valueOutput main)) (toOld (output main))).trans reply
+    have rightReply : p.rightRead (copied p.rightOutput) = view.2.1 main := by
+      change cast extension.value_newNode ((extension.extendAssignment old
+        (cast (valueOutput main) (old (output main)))) (Fin.last _)) = _
+      simpa only [TerminalVariableSpec.extendAssignment, FiniteProduct.extend_last,
+        TerminalVariableSpec.cast_symm_cast] using reply
+    change ((cast (valueInput main) (extension.restrictAssignment copied (input main)) == bit) &&
+      p.readOutputs score copied) = viewEvent view
+    unfold CopiedInputs.readOutputs viewEvent
+    rw [toOld, setting, leftReply, rightReply]
+  · refine QProb.equiv_trans ((law.context.product (law.reportTable.product (fairSigns count))).map_probVal
+      law.referenceRead viewEvent) ?_
+    refine QProb.equiv_trans (law.context.product_probVal (law.reportTable.product (fairSigns count))
+      (fun context => context.2 main == bit) (fun unit => signEvent unit.2)) ?_
+    have setting : (law.context.probVal (fun context => context.2 main == bit)).Equiv
+        (law.settings.probVal (fun word => word main == bit)) := by
+      refine QProb.equiv_trans (law.context.probVal_congr _
+        (fun context => topEvent context.1 && (context.2 main == bit)) (fun _ => rfl)) ?_
+      refine QProb.equiv_trans (law.selector.product_probVal law.settings topEvent (fun word => word main == bit)) ?_
+      exact QProb.equiv_trans (QProb.mul_congr law.selector.normalization (QProb.equiv_refl _)) (QProb.one_mul _)
+    apply QProb.mul_congr setting
+    refine QProb.equiv_trans ((law.reportTable.product (fairSigns count)).probVal_congr _
+      (fun unit => topEvent unit.1 && signEvent unit.2) (fun _ => rfl)) ?_
+    refine QProb.equiv_trans (law.reportTable.product_probVal (fairSigns count) topEvent signEvent) ?_
+    refine QProb.equiv_trans (QProb.mul_congr law.reportTable.normalization (QProb.equiv_refl _)) ?_
+    exact QProb.equiv_trans (QProb.one_mul _)
+      (FiniteProduct.record_coordinate_probVal count Bool (fun _ => fairBit) main (fun reply => score reply reply))
+
+/-- The synchronized rows have the same fair marginal in every fit.
+After splitting the inputs each output keeps its own marginal, so the
+selected literal cylinder has half the previously measured parity risk. -/
+theorem fitted_split_offDiagonal (law : MenuLaw count menus) (main proxy : Fin count)
+    (different : main ≠ proxy) (settings : law.settings = MenuLaw.endpointSettings count)
+    {projection : FiniteLatentProjection (spec defaultMenu proxy).extendSignature}
+    (model : FiniteHiddenDAGSCM (spec defaultMenu proxy).extendSignature projection)
+    (observed : ∀ event, (model.observationalValue event).Equiv ((reference defaultMenu law main proxy).probVal event))
+    (graph : ObservedGraph (spec defaultMenu proxy).extendSignature)
+    (projected : ∀ i j, projection.observedGraph.bidirected i j = graph.bidirected i j)
+    (leftSeparate : graph.bidirected (input main).castSucc (output main).castSucc = false)
+    (rightSeparate : graph.bidirected (input main).castSucc (Fin.last (signature defaultMenu count).count) = false) :
+    let p := pair defaultMenu main proxy different
+    (model.interventionalValue (p.setting false true) p.offDiagonal).Equiv
+      (QProb.mul ⟨1, 2, by decide⟩ (model.interventionalValue (p.setting false true) (p.readParity true))) := by
+  let p := pair defaultMenu main proxy different
+  let monitor := driver defaultMenu main proxy different graph leftSeparate rightSeparate
+  obtain ⟨zero, live⟩ := fitted_driver_tests defaultMenu law main proxy different settings model observed
+    graph leftSeparate rightSeparate
+  have row (bit : Bool) (score : Bool → Bool → Bool) :
+      (model.interventionalValue (p.setting bit bit) (p.readOutputs score)).Equiv
+        (fairBit.probVal (fun reply => score reply reply)) := by
+    have actual := p.synchronized_readout_factor model projected monitor zero bit score
+    let level := fun result : (spec defaultMenu proxy).extendSignature.Assignment =>
+      monitor.read (result monitor.node) == bit
+    have levelEq : (model.observationalValue level).Equiv (law.settings.probVal (fun word => word main == bit)) :=
+      QProb.equiv_trans (observed level)
+        (copied_reference_settings defaultMenu law main proxy (fun word => word main == bit))
+    have fitted := QProb.equiv_trans (observed (fun result => level result && p.readOutputs score result))
+      (reference_copied_readout defaultMenu law main proxy different bit score)
+    exact FixedMeasurementArithmetic.mul_cancel_positive (live bit)
+      (QProb.equiv_trans (QProb.equiv_symm actual) (QProb.equiv_trans fitted
+        (QProb.mul_congr (QProb.equiv_symm levelEq) (QProb.equiv_refl _))))
+  have split := p.nativeSplit_marginals model
+  apply p.offDiagonal_eq_half_parity (model.interventionalDist (p.setting false true))
+  exact QProb.equiv_trans (QProb.equiv_trans split.1 (row false (fun left _ => left)))
+    (QProb.equiv_symm (QProb.equiv_trans split.2 (row true (fun _ right => right))))
 
 /-- The synchronized endpoint reference supplies the copy and support
 tests. Thus a fit on any projected graph with the two driver

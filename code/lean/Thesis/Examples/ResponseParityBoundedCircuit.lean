@@ -103,4 +103,39 @@ theorem soluble_polynomial_attains_both_split_risks :
     (PolynomialIntervention.attainable_risks coordinate _).mpr
       (Or.inr ⟨QProb.equiv_refl _, fun _ => SignedRatio.zero, SignedRatio.equiv_refl _⟩)⟩
 
+open PolynomialIntervention.LiteralKernel
+
+/-- The insoluble instance still has a fitted model, and the actual
+literal kernel agrees with the action-free term on every fit. -/
+theorem insoluble_literal_formula :
+    ∀ fit : PolynomialIntervention.NativeFit constantOne,
+      Nonempty (ProbabilityResult.Equivalent
+        (fit.val.model.termDenote (.kernel (source constantOne))
+          (queryReference constantOne))
+        ((formula constantOne).observationalDenote
+          (PolynomialIntervention.reference constantOne) (queryReference constantOne))) := by
+  apply (formula_correct_iff_no_rational_zero constantOne).mpr
+  rintro ⟨_, zero⟩
+  exact (by decide : ¬ SignedRatio.one.Equiv SignedRatio.zero) zero
+
+/-- A root of the coordinate polynomial yields a fitting native model
+whose literal cell risk differs from the computed observational formula. -/
+theorem soluble_literal_formula_counterexample :
+    ∃ fit : PolynomialIntervention.NativeFit coordinate,
+      ¬ Nonempty (ProbabilityResult.Equivalent
+        (fit.val.model.termDenote (.kernel (source coordinate))
+          (queryReference coordinate))
+        ((formula coordinate).observationalDenote
+          (PolynomialIntervention.reference coordinate) (queryReference coordinate))) := by
+  obtain ⟨fit, high⟩ := (attainable_cell_risks coordinate upper).mpr
+    (Or.inr ⟨QProb.equiv_refl _, fun _ => SignedRatio.zero, SignedRatio.equiv_refl _⟩)
+  refine ⟨fit, ?_⟩
+  rintro ⟨agrees⟩
+  have different := ProbabilityResult.trans (ProbabilityResult.symm (source_value fit))
+    (ProbabilityResult.trans agrees (formula_value coordinate))
+  cases different with
+  | value equal =>
+    exact (by decide : ¬ upper.Equiv lower)
+      (QProb.equiv_trans (QProb.equiv_symm high) equal)
+
 end Thesis.Causality.ResponseParityMeasurement.BoundedCircuit.Examples
