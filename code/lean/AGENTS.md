@@ -820,9 +820,15 @@ consolidate overlaps, and request approval before changing this section.
   The encoding x ↦ (1+x)/16 is reversible on the rational unit
   interval. One fixed observed law realizes exactly the encoded
   addition triples whose decoded values satisfy z = x + y, including
-  zero operands and sums equal to one. The same encoding has an exact
-  multiplication balance. Native routing for that balance remains open.
-  General arithmetic compilation remains open.
+  zero operands and sums equal to one. A second fixed observed law
+  realizes exactly the encoded multiplication triples, including zero.
+  Bounded arithmetic programs compile to one native observation with
+  shared registers and exact witnesses in both directions. An integer
+  polynomial has a rational zero exactly when its compiled observation
+  has a finite rational fit on the declared projection. A switched
+  version with a copied output always fits. Its split intervention
+  attains risk 1/16 and also attains 1/8 exactly when the polynomial has
+  a rational zero. These results impose no rational denominator cutoff.
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
   of that projection fits it (`Thesis.Examples.FourCycleRationalFit`).
