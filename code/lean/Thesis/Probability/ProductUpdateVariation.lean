@@ -26,7 +26,7 @@ theorem normalized_slope_is_log (slope : PositiveRatio → ExactLog)
     ∀ a, Equiv (slope a) (log a) := by
   let S : CalibratedTicketScore := {
     score := slope
-    orders := orders
+    monotone a b := (orders a b).mpr
     oneBit := unit
     independent := fun a b => by
       have centered := add_congr (equiv_refl (slope (a.mul b))) (equiv_symm origin)

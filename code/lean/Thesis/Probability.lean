@@ -226,10 +226,13 @@ feasibility and approximation hypotheses.
 `Distros.UncertaintyCharacterization` derives Shannon entropy from explicit
 rational representation, permutation, grouping, uniform-order and fair-bit
 requirements. Null insertion follows from grouping. `CalibratedInformation`
-forces the log score without assuming a zero calibration or a logarithm
-formula. Its expected information yields an uncertainty measure.
+derives order reflection, the zero of the neutral comparison, and the log
+score from weak monotonicity, additive composition and the doubling benchmark.
+Its expected information yields an uncertainty measure.
 `Distros.RecordDescriptionEntropy` gives the grouped record factorization
 and integer bit-rate bounds for the same Shannon value.
+`Distros.RecordEntropyGrouping` derives Shannon grouping from that
+factorization with a common repetition bound for all groups.
 Maximum entropy is a further selection principle. The analytic optimization
 results give constructive existence, uniqueness, exact feasible rational
 approximation, multiplier fitting, signed interval KKT and forced-zero face

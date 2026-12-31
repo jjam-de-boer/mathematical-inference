@@ -352,10 +352,10 @@ and accuracy bound, not a practical compressor. -/
 def descriptionRepetitions (counts : List Nat) (precision : Nat) : Nat :=
   2 ^ (2 * (precision * (1 + counts.length * ((counts.sum + 1).log2 + 3))))
 
-private theorem repetition_width (counts : List Nat) (live : 0 < counts.sum) (precision : Nat) :
+private theorem repetition_width (counts : List Nat) (precision : Nat) :
     let r := descriptionRepetitions counts precision
     let n := r * counts.sum
-    precision * (1 + counts.length * ((n + 1).log2 + 1)) ≤ n := by
+    precision * (1 + counts.length * ((n + 1).log2 + 1)) ≤ r := by
   let base := (counts.sum + 1).log2
   let coefficient := 1 + counts.length * (base + 3)
   let k := precision * coefficient
@@ -393,9 +393,75 @@ private theorem repetition_width (counts : List Nat) (live : 0 < counts.sum) (pr
     _ ≤ 2 ^ k * 2 ^ k :=
       Nat.mul_le_mul (Nat.le_of_lt Nat.lt_two_pow_self) Nat.lt_two_pow_self
     _ = r := by rw [← Nat.pow_add, rForm, Nat.two_mul]
-    _ ≤ n := by
-      change r ≤ r * counts.sum
-      simpa only [Nat.mul_one] using Nat.mul_le_mul_left r live
+
+private theorem repeated_entropy (counts : List Nat) (live : 0 < counts.sum)
+    (r : Nat) (repeatedLive : 0 < (counts.map (r * ·)).sum) :
+    Equiv (ProbabilityVector.ofCounts (counts.map (r * ·)) _ repeatedLive rfl).entropy
+      (ProbabilityVector.ofCounts counts counts.sum live rfl).entropy := by
+  apply ProbabilityVector.entropy_congr
+  change ProbabilityVector.SameMasses
+    (((counts.map (r * ·)).map fun count => ⟨count, (counts.map (r * ·)).sum, repeatedLive⟩))
+    (counts.map fun count => ⟨count, counts.sum, live⟩)
+  rw [List.map_map]
+  apply ProbabilityVector.sameMasses_map
+  intro _ _
+  simp only [QProb.Equiv, Function.comp_apply, repeated_sum]
+  ac_rfl
+
+/-- One repetition count works for every supported histogram whose number of
+labels and total fit the given envelope. This lets several rates be compared
+at the same repetition, preserving the exact finite grouped-record identity. -/
+theorem recordedRate_approximate (counts envelope : List Nat) (live : 0 < counts.sum)
+    (lengthBound : counts.length ≤ envelope.length) (totalBound : counts.sum ≤ envelope.sum)
+    (precision : Nat) (positive : 0 < precision) :
+    let r := descriptionRepetitions envelope precision
+    let rate := recordedRate (counts.map (r * ·))
+    let entropy := (ProbabilityVector.ofCounts counts counts.sum live rfl).entropy
+    LE rate entropy ∧ LE entropy (add rate (ofSignedRatio ⟨1, precision, positive⟩)) := by
+  let r := descriptionRepetitions envelope precision
+  let repeated := counts.map (r * ·)
+  let n := repeated.sum
+  have nEq : n = r * counts.sum := repeated_sum counts r
+  have rLive : 0 < r := Nat.pow_pos (by decide)
+  have nLive : 0 < n := by rw [nEq]; exact Nat.mul_pos rLive live
+  have total : n ≤ r * envelope.sum := by rw [nEq]; exact Nat.mul_le_mul_left _ totalBound
+  have width :
+      precision * (1 + counts.length * ((n + 1).log2 + 1)) ≤ n := by
+    have logBound : (n + 1).log2 ≤ (r * envelope.sum + 1).log2 :=
+      (Nat.le_log2 (Nat.succ_ne_zero _)).mpr
+        (Nat.le_trans (Nat.log2_self_le (Nat.succ_ne_zero _)) (Nat.succ_le_succ total))
+    have shape := Nat.add_le_add_left
+      (Nat.mul_le_mul lengthBound (Nat.succ_le_succ logBound)) 1
+    calc
+      _ ≤ precision * (1 + envelope.length * ((r * envelope.sum + 1).log2 + 1)) :=
+        Nat.mul_le_mul_left _ shape
+      _ ≤ r := repetition_width envelope precision
+      _ ≤ n := by rw [nEq]; simpa only [Nat.mul_one] using Nat.mul_le_mul_left r live
+  let rate := recordedRate repeated
+  let entropy := (ProbabilityVector.ofCounts repeated n nLive rfl).entropy
+  let lower := (histogramMultiplicity repeated).log2
+  let error := 1 + counts.length * ((n + 1).log2 + 1)
+  have wallis := (finite_wallis repeated nLive).1
+  change LE zero (sub entropy (divideNat (recordedInformation repeated) repeated.sum nLive)) at wallis
+  rw [← recordedRate_of_live repeated nLive] at wallis
+  have low : LE rate entropy := (zero_le_sub_iff _ _).mp wallis
+  have approx := (recordDescription_entropy_bounds repeated nLive).2
+  have high : LE entropy (bits (lower + error) n nLive) := by
+    simpa only [lower, error, n, repeated, List.length_map, Nat.add_assoc] using approx
+  have split : Equiv (bits (lower + error) n nLive) (add (bits lower n nLive) (bits error n nLive)) := by
+    apply equiv_symm
+    refine equiv_trans (ofSignedRatio_add _ _) (ofSignedRatio_congr ?_)
+    simp only [SignedRatio.Equiv, SignedRatio.add, Int.natCast_add, Int.natCast_mul, Int.add_mul]
+    ac_rfl
+  have narrow : LE (bits error n nLive) (bits 1 precision positive) := by
+    apply (ofSignedRatio_le_iff _ _).mpr
+    change (↑error : Int) * ↑precision ≤ 1 * ↑n
+    rw [Int.one_mul, Int.mul_comm, ← Int.natCast_mul]
+    exact Int.ofNat_le.mpr width
+  have close := le_trans ((le_congr (equiv_refl _) split).mp high)
+    (add_le_add (recordedRate_binary_bracket repeated nLive).1 narrow)
+  have same := repeated_entropy counts live r nLive
+  exact ⟨(le_congr (equiv_refl _) same).mp low, (le_congr same (equiv_refl _)).mp close⟩
 
 /-- Every positive reciprocal error has a finite rational enclosure for
 the original law, obtained solely by counting a longer record with the
@@ -415,24 +481,13 @@ theorem recordDescription_refine (counts : List Nat) (live : 0 < counts.sum) (pr
   have total : repeated.sum = r * counts.sum := repeated_sum counts r
   have liveR : 0 < r := Nat.pow_pos (by decide)
   have liveN : 0 < repeated.sum := total.symm ▸ Nat.mul_pos liveR live
-  have table : ProbabilityVector.SameMasses
-      (ProbabilityVector.ofCounts repeated repeated.sum liveN rfl).masses
-      (ProbabilityVector.ofCounts counts counts.sum live rfl).masses := by
-    unfold ProbabilityVector.ofCounts
-    change ProbabilityVector.SameMasses
-      ((counts.map (r * ·)).map fun count => ⟨count, repeated.sum, liveN⟩)
-      (counts.map fun count => ⟨count, counts.sum, live⟩)
-    rw [List.map_map]
-    apply ProbabilityVector.sameMasses_map
-    intro _ _
-    simp only [Function.comp_apply, QProb.Equiv, total]
-    ac_rfl
-  have same := ProbabilityVector.entropy_congr table
+  have same := repeated_entropy counts live r liveN
   obtain ⟨low, high⟩ := recordDescription_entropy_bounds repeated liveN
   refine ⟨liveN, (le_congr (equiv_refl _) same).mp low, ?_, ?_⟩
   · have size : repeated.length = counts.length := List.length_map _
     simpa only [size, Nat.add_assoc] using (le_congr same (equiv_refl _)).mp high
   · rw [total]
-    exact repetition_width counts live precision
+    exact Nat.le_trans (repetition_width counts precision)
+      (by simpa only [Nat.mul_one] using Nat.mul_le_mul_left r live)
 
 end Thesis.Probability.Distros
