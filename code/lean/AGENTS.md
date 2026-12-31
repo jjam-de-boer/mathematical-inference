@@ -829,6 +829,13 @@ consolidate overlaps, and request approval before changing this section.
   version with a copied output always fits. Its split intervention
   attains risk 1/16 and also attains 1/8 exactly when the polynomial has
   a rational zero. These results impose no rational denominator cutoff.
+  For a fixed polynomial and designated input, one observed calibration
+  varies the report weights while preserving the graph, full observed
+  support and literal intervention query. The query always attains
+  1/32 and attains 1/16 exactly when a rational root matches the
+  calibration. Point identification and existence of an action-free
+  formula at the exact observed law both hold exactly when no such
+  root exists.
   A rational observed law on a bidirected four-cycle has a finite
   quadratic-rate realization. No rational model on any finite hidden DAG
   of that projection fits it (`Thesis.Examples.FourCycleRationalFit`).
