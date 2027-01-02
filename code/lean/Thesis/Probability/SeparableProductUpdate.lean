@@ -205,7 +205,8 @@ slope to be logarithmic at every positive rational likelihood ratio. -/
 theorem SmoothPenalty.slope_is_log (penalty : SmoothPenalty) (productFits : LocalProductOptimum penalty)
     (ratio : PositiveRatio) :
     ExactLog.Equiv (penalty.rationalSlope ratio) (ExactLog.log ratio) := by
-  apply normalized_slope_is_log penalty.rationalSlope penalty.ordered penalty.centered penalty.units _ ratio
+  apply normalized_slope_is_log penalty.rationalSlope
+    (fun a b => (penalty.ordered a b).mpr) penalty.centered penalty.units _ ratio
   intro a b
   let base := inside_path a b zero (within_refl _ _)
   let variation := (pathCost_derivative penalty a b base).neg

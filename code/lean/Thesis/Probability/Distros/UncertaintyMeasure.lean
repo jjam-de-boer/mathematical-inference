@@ -155,14 +155,15 @@ theorem ofDistro_entropy [DecidableEq A] (law : Distros.Distro A) (grid : Distro
 
 end ProbabilityVector
 
-/-- Explicit rational Shannon requirements. The value space is `ExactLog`
-with its existing rational-power equivalence and order. No uniform logarithm
-formula, derivative, continuity or uniqueness conclusion is assumed here. -/
+/-- Which functions of a finite rational law obey grouping and the stated
+uniform-choice requirements? This characterization concerns a general
+uncertainty measure. For the separate question of distinguishing ordered
+records with known proportions, `Distros.entropy_grouping_from_records`
+proves grouping from record counts. -/
 structure UncertaintyMeasure where
   value : ProbabilityVector → ExactLog
   representation : ∀ first second, ProbabilityVector.SameMasses first.masses second.masses →
     ExactLog.Equiv (value first) (value second)
-  permutation : ∀ first second, first.masses.Perm second.masses → ExactLog.Equiv (value first) (value second)
   grouping : ∀ choice : ProbabilityVector.Compound, ExactLog.Equiv (value choice.refined)
     (ExactLog.add (value choice.outer) (ExactLog.listSum (choice.branches.map
       (fun branch => ExactLog.scaleRatio branch.1 (value branch.2)))))
@@ -176,7 +177,6 @@ inhabited specification is a prerequisite, not yet the uniqueness theorem. -/
 def UncertaintyMeasure.shannon : UncertaintyMeasure where
   value := ProbabilityVector.entropy
   representation := fun _ _ same => ProbabilityVector.entropy_congr same
-  permutation := fun _ _ same => entropySum_perm same
   grouping := ProbabilityVector.Compound.entropy_grouping
   uniform_mono := ProbabilityVector.uniform_entropy_mono
   fair := ProbabilityVector.uniform_entropy 2 (by decide)
@@ -210,10 +210,6 @@ def uncertainty (score : CalibratedTicketScore) : UncertaintyMeasure where
   representation := fun first second same =>
     ExactLog.equiv_trans (score.expectedSurprise_eq_entropy first)
       (ExactLog.equiv_trans (ProbabilityVector.entropy_congr same)
-        (ExactLog.equiv_symm (score.expectedSurprise_eq_entropy second)))
-  permutation := fun first second same =>
-    ExactLog.equiv_trans (score.expectedSurprise_eq_entropy first)
-      (ExactLog.equiv_trans (entropySum_perm same)
         (ExactLog.equiv_symm (score.expectedSurprise_eq_entropy second)))
   grouping := by
     intro choice

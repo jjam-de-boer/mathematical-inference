@@ -15,18 +15,18 @@ def two : PositiveRatio := PositiveRatio.ofNat 2 (by decide)
 def ProductStationary (slope : PositiveRatio → ExactLog) : Prop :=
   ∀ a b, Equiv (add (slope (a.mul b)) (slope PositiveRatio.one)) (add (slope a) (slope b))
 
-/-- The order on the centered slopes is explicit regularity. Their value
+/-- Weak monotonicity on the centered slopes is explicit regularity. Their value
 at two fixes the positive scale, and centering at one fixes an affine
 term that does not alter any normalized probability-table objective. -/
 theorem normalized_slope_is_log (slope : PositiveRatio → ExactLog)
-    (orders : ∀ a b, LE (slope a) (slope b) ↔ PositiveRatio.LE a b)
+    (monotone : ∀ a b, PositiveRatio.LE a b → LE (slope a) (slope b))
     (origin : Equiv (slope PositiveRatio.one) zero)
     (unit : Equiv (slope two) (log two))
     (stationary : ProductStationary slope) :
     ∀ a, Equiv (slope a) (log a) := by
   let S : CalibratedTicketScore := {
     score := slope
-    monotone a b := (orders a b).mpr
+    monotone := monotone
     oneBit := unit
     independent := fun a b => by
       have centered := add_congr (equiv_refl (slope (a.mul b))) (equiv_symm origin)

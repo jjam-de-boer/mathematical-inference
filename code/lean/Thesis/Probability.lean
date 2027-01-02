@@ -223,14 +223,16 @@ information values and inequalities. `Distros.PartialMomentProblem`,
 constraint and certified optimization interfaces, with their explicit
 feasibility and approximation hypotheses.
 
-`Distros.UncertaintyCharacterization` derives Shannon entropy from explicit
-rational representation, permutation, grouping, uniform-order and fair-bit
-requirements. Null insertion follows from grouping. `CalibratedInformation`
-derives order reflection, the zero of the neutral comparison, and the log
+`Distros.UncertaintyCharacterization` asks which uncertainty measures obey
+rational representation, grouping, uniform order and the fair-bit benchmark.
+It derives Shannon entropy. Grouping and representation already imply
+invariance under inserting a null outcome or permuting outcomes.
+`CalibratedInformation` derives order reflection, the neutral score of zero, and the log
 score from weak monotonicity, additive composition and the doubling benchmark.
 Its expected information yields an uncertainty measure.
-`Distros.RecordDescriptionEntropy` gives the grouped record factorization
-and integer bit-rate bounds for the same Shannon value.
+`Distros.RecordDescriptionEntropy` asks how many bits per position distinguish
+ordered records with known proportions. It gives the grouped record
+factorization and integer bit-rate bounds for the same Shannon value.
 `Distros.RecordEntropyGrouping` derives Shannon grouping from that
 factorization with a common repetition bound for all groups.
 Maximum entropy is a further selection principle. The analytic optimization

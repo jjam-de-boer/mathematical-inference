@@ -56,36 +56,48 @@ theorem uniform_one (measure : UncertaintyMeasure) :
 
 /-- The sure branch is paired with an impossible branch. The latter can
 carry any normalized row, because its weight in the grouping rule is zero. -/
-private def nullChoice (impossible certain : ProbabilityVector) : Compound where
-  branches := [(QProb.zero, impossible), (QProb.one, certain)]
+private def nullChoice (leading : Bool) (impossible certain : ProbabilityVector) : Compound where
+  branches := if leading then [(QProb.zero, impossible), (QProb.one, certain)]
+    else [(QProb.one, certain), (QProb.zero, impossible)]
   normalized := by
-    change QProb.Equiv (QProb.listSum [QProb.zero, QProb.one]) QProb.one
-    decide
+    cases leading
+    · exact (by decide : QProb.Equiv (QProb.listSum [QProb.one, QProb.zero]) QProb.one)
+    · exact (by decide : QProb.Equiv (QProb.listSum [QProb.zero, QProb.one]) QProb.one)
 
-private theorem nullChoice_value (measure : UncertaintyMeasure)
+/-- The two-label law in which one label is certain and one is impossible. -/
+def certainWithNull (leading : Bool) : ProbabilityVector :=
+  (nullChoice leading (uniform 1 (by decide)) (uniform 1 (by decide))).outer
+
+private theorem nullChoice_value (measure : UncertaintyMeasure) (leading : Bool)
     (impossible certain : ProbabilityVector) :
-    ExactLog.Equiv (measure.value (nullChoice impossible certain).refined)
-      (ExactLog.add (measure.value (uniform 1 (by decide)).addNull) (measure.value certain)) := by
-  refine ExactLog.equiv_trans (measure.grouping (nullChoice impossible certain)) ?_
-  apply ExactLog.add_congr (ExactLog.equiv_refl _)
-  simp only [nullChoice, List.map_cons, List.map_nil, ExactLog.listSum,
-    ExactLog.scaleRatio_one, ExactLog.add_zero]
-  have zero := ExactLog.add_congr (ExactLog.scaleRatio_zero_weight (measure.value impossible))
-    (ExactLog.equiv_refl (measure.value certain))
-  simpa only [ExactLog.zero_add] using zero
+    ExactLog.Equiv (measure.value (nullChoice leading impossible certain).refined)
+      (ExactLog.add (measure.value (certainWithNull leading)) (measure.value certain)) := by
+  have outer : (nullChoice leading impossible certain).outer = certainWithNull leading := by
+    cases leading <;> rfl
+  rw [← outer]
+  refine ExactLog.equiv_trans (measure.grouping (nullChoice leading impossible certain))
+    (ExactLog.add_congr (ExactLog.equiv_refl _) ?_)
+  have zero := ExactLog.scaleRatio_zero_weight (measure.value impossible)
+  cases leading
+  · simp only [nullChoice, Bool.false_eq_true, if_false, List.map_cons, List.map_nil,
+      ExactLog.listSum, ExactLog.scaleRatio_one, ExactLog.add_zero]
+    simpa only [ExactLog.add_zero] using ExactLog.add_congr (ExactLog.equiv_refl _) zero
+  · simp only [nullChoice, if_true, List.map_cons, List.map_nil, ExactLog.listSum,
+      ExactLog.scaleRatio_one, ExactLog.add_zero]
+    simpa only [ExactLog.zero_add] using ExactLog.add_congr zero (ExactLog.equiv_refl _)
 
-/-- Two descriptions of the same three-label choice, `[0, 0, 1]`, split
-either its impossible branch or its certain branch. Their costs differ
-only by the uncertainty assigned to the two-label choice `[0, 1]`. -/
-theorem null_certain (measure : UncertaintyMeasure) :
-    ExactLog.Equiv (measure.value (uniform 1 (by decide)).addNull) ExactLog.zero := by
+/-- Splitting the impossible branch or the certain branch yields the same
+ordered three-label law. Cancelling their common cost forces the two-label
+law to have zero uncertainty in either order. -/
+theorem certainWithNull_zero (measure : UncertaintyMeasure) (leading : Bool) :
+    ExactLog.Equiv (measure.value (certainWithNull leading)) ExactLog.zero := by
   let sure := uniform 1 (by decide)
-  let withNull := sure.addNull
-  let splitNull := nullChoice withNull sure
-  let splitSure := nullChoice sure withNull
-  have same : SameMasses splitNull.refined.masses splitSure.refined.masses := by decide
-  have grouped := ExactLog.equiv_trans (ExactLog.equiv_symm (measure.nullChoice_value withNull sure))
-    (ExactLog.equiv_trans (measure.representation _ _ same) (measure.nullChoice_value sure withNull))
+  let withNull := certainWithNull leading
+  let splitNull := nullChoice leading withNull sure
+  let splitSure := nullChoice leading sure withNull
+  have same : SameMasses splitNull.refined.masses splitSure.refined.masses := by cases leading <;> decide
+  have grouped := ExactLog.equiv_trans (ExactLog.equiv_symm (measure.nullChoice_value leading withNull sure))
+    (ExactLog.equiv_trans (measure.representation _ _ same) (measure.nullChoice_value leading sure withNull))
   have neutral := ExactLog.add_congr (ExactLog.equiv_refl (measure.value withNull)) measure.uniform_one
   rw [ExactLog.add_zero] at neutral
   have doubled := ExactLog.equiv_trans (ExactLog.equiv_symm neutral) grouped
@@ -99,13 +111,17 @@ theorem null_certain (measure : UncertaintyMeasure) :
     ⟨(ExactLog.add_le_add_right_iff _ _ _).mp bounds.1,
       (ExactLog.add_le_add_right_iff _ _ _).mp bounds.2⟩
 
+theorem null_certain (measure : UncertaintyMeasure) :
+    ExactLog.Equiv (measure.value (uniform 1 (by decide)).addNull) ExactLog.zero :=
+  measure.certainWithNull_zero true
+
 /-- An outcome with no tickets adds no uncertainty. This follows from
 grouping with zero-weight branches and the derived value of certainty. -/
 theorem null (measure : UncertaintyMeasure) (vector : ProbabilityVector) :
     ExactLog.Equiv (measure.value vector.addNull) (measure.value vector) := by
-  let choice := nullChoice (uniform 1 (by decide)) vector
+  let choice := nullChoice true (uniform 1 (by decide)) vector
   have same : SameMasses vector.addNull.masses choice.refined.masses := by
-    simp only [choice, nullChoice, Compound.refined, ProbabilityVector.addNull, uniform,
+    simp only [choice, nullChoice, if_true, Compound.refined, ProbabilityVector.addNull, uniform,
       List.replicate_succ, List.replicate_zero, List.flatMap_cons, List.flatMap_nil,
       List.map_cons, List.map_nil, List.append_nil, List.cons_append, List.nil_append]
     refine ⟨by decide, ?_⟩
@@ -114,7 +130,7 @@ theorem null (measure : UncertaintyMeasure) (vector : ProbabilityVector) :
     | nil => trivial
     | cons mass tail ih => exact ⟨QProb.equiv_symm (QProb.one_mul mass), ih⟩
   refine ExactLog.equiv_trans (measure.representation _ _ same)
-    (ExactLog.equiv_trans (measure.nullChoice_value _ _) ?_)
+    (ExactLog.equiv_trans (measure.nullChoice_value true _ _) ?_)
   simpa only [ExactLog.zero_add] using
     (ExactLog.add_congr measure.null_certain (ExactLog.equiv_refl (measure.value vector)))
 
