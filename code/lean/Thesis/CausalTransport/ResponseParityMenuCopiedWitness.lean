@@ -299,7 +299,8 @@ theorem lift_projected (main proxy : Fin count)
   copied_projection defaultMenu main proxy base.toLatentRootSCM.latent
     (fun left right => (base.toLatentRootSCM_projectedGraph left right).trans (projected left right)) i j
 
-private theorem synchronize_at_atom (law : MenuLaw count menus) (main proxy : Fin count)
+/-- Any positive root atom of a fitted endpoint law has the same setting at both inputs. -/
+theorem synchronize_at_atom (law : MenuLaw count menus) (main proxy : Fin count)
     (settings : law.settings = MenuLaw.endpointSettings count)
     {projection : FiniteLatentProjection (signature defaultMenu count)}
     (base : FiniteHiddenDAGSCM (signature defaultMenu count) projection)

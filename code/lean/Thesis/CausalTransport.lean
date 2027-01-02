@@ -308,6 +308,7 @@ import Thesis.CausalTransport.ResponseParityPolynomialContrast
 import Thesis.CausalTransport.ResponseParityMenuCopiedReadout
 import Thesis.CausalTransport.ResponseParityPolynomialIntervention
 import Thesis.CausalTransport.ResponseParityFixedGraph
+import Thesis.CausalTransport.ResponseParityConditionalReduction
 import Thesis.CausalTransport.HiddenDAG
 import Thesis.CausalTransport.HiddenDAGFullFamily
 import Thesis.CausalTransport.HiddenDAGCollapse

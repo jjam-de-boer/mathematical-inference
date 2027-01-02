@@ -222,6 +222,19 @@ private def assembly : MenuAssembly count blocks menus where
 
 def law : MenuLaw count menus := program.assembly.law
 
+/-- The gate constraints use only the compiled rows and the common
+factor bank. Extra menu rows may coexist with these constraints. -/
+theorem constraints_of_rows (factors : Fin count → FiniteProbRecord Bool)
+    (products : program.law.ProductEquations factors) (caps : program.law.PassCaps factors) :
+    ∀ block, (program.gates block).Constraint factors := fun block =>
+  (program.gates block).constraint_of_rows factors
+    ((program.assembly.products_iff factors).mp products block)
+    (program.assembly.source_pass_caps_of_caps factors caps block)
+
+/-- The compiled menu has supported endpoint settings and admissible reports. -/
+theorem law_admissible : program.law.Admissible :=
+  program.assembly.law_admissible
+
 /-- Every fitting full finite hidden DAG on the compiled projection
 satisfies all gate relations simultaneously at its recovered rates. -/
 theorem fitted_constraints

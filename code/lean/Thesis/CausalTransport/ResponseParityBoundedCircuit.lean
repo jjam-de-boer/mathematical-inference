@@ -423,6 +423,10 @@ theorem native_fit_iff (commands : List (BoundedConstraint n)) :
 
 /-! ## One extra calibration on an existing logical register -/
 
+/-- The arithmetic menu plus its single calibration row. -/
+def calibratedMenuCount (commands : List (BoundedConstraint n)) : Nat :=
+  ArithmeticMenu.rowCount (gateList commands).get + 1
+
 /-- The extra constant row comes first. The original placement of every
 other row is retained. The selector size is independent of the pinned rate. -/
 def calibratedProgram (commands : List (BoundedConstraint n)) (pin : Fin n) (rate : BoundedRate) :
@@ -470,6 +474,41 @@ structure CalibratedFit (pin : Fin n) (rate : BoundedRate) where
   projected : ∀ i j, projection.observedGraph.bidirected i j = (calibratedGraph commands).bidirected i j
   observed : ∀ event, (model.observationalValue event).Equiv ((calibratedReference commands pin rate).probVal event)
 
+/-- Decode registers from any bank satisfying the calibrated rows.
+The ambient selector may have other rows besides the compiled program. -/
+structure CalibratedBank (pin : Fin n) (rate : BoundedRate) where
+  factors : Fin (count n commands.length) → FiniteProbRecord Bool
+  constraints : ∀ block, ((calibratedProgram commands pin rate).gates block).Constraint factors
+
+namespace CalibratedBank
+
+variable {commands} {pin : Fin n} {rate : BoundedRate} (bank : CalibratedBank commands pin rate)
+
+private theorem original_constraints : ∀ gate ∈ gateList commands, gate.Constraint bank.factors := by
+  intro gate member
+  obtain ⟨index, rfl⟩ := List.mem_iff_get.mp member
+  exact bank.constraints index.succ
+
+def read : Fin n → BoundedRate := fun i =>
+  RegisterRate.decode (registerInput commands bank.factors bank.original_constraints i)
+
+theorem read_encoded (i : Fin n) :
+    (RegisterRate.encode (bank.read i).val).Equiv
+      (MultiplicationGate.armRate bank.factors (register commands.length i)) :=
+  RegisterRate.encode_decode _
+
+theorem read_correct : Solution commands bank.read := by
+  intro req member
+  obtain ⟨line, rfl⟩ := List.mem_iff_get.mp member
+  exact sound_line line (commands.get line) bank.factors bank.read
+    (fun i => QProb.equiv_symm (bank.read_encoded i))
+    (fun gate inside => bank.original_constraints gate (line_mem commands line inside))
+
+theorem read_pinned : (bank.read pin).val.Equiv rate.val :=
+  RegisterRate.encode_injective (QProb.equiv_trans (bank.read_encoded pin) (bank.constraints 0))
+
+end CalibratedBank
+
 namespace CalibratedFit
 
 variable {commands} {pin : Fin n} {rate : BoundedRate} (fit : CalibratedFit commands pin rate)
@@ -477,29 +516,18 @@ variable {commands} {pin : Fin n} {rate : BoundedRate} (fit : CalibratedFit comm
 def bank : Fin (count n commands.length) → FiniteProbRecord Bool :=
   MenuNative.nativeResponseParities (calibratedDefault commands) fit.model fit.projected
 
-private theorem original_constraints : ∀ gate ∈ gateList commands, gate.Constraint fit.bank := by
-  intro gate member
-  obtain ⟨i, rfl⟩ := List.mem_iff_get.mp member
-  exact (calibratedProgram commands pin rate).fitted_constraints fit.model fit.projected fit.observed i.succ
+private def calibratedBank : CalibratedBank commands pin rate :=
+  ⟨fit.bank, (calibratedProgram commands pin rate).fitted_constraints fit.model fit.projected fit.observed⟩
 
-def read : Fin n → BoundedRate := fun i =>
-  RegisterRate.decode (registerInput commands fit.bank fit.original_constraints i)
+def read : Fin n → BoundedRate := fit.calibratedBank.read
 
 theorem read_encoded (i : Fin n) :
     (RegisterRate.encode (fit.read i).val).Equiv (MultiplicationGate.armRate fit.bank (register commands.length i)) :=
-  RegisterRate.encode_decode _
+  fit.calibratedBank.read_encoded i
 
-theorem read_correct : Solution commands fit.read := by
-  intro req member
-  obtain ⟨line, rfl⟩ := List.mem_iff_get.mp member
-  exact sound_line line (commands.get line) fit.bank fit.read
-    (fun i => QProb.equiv_symm (fit.read_encoded i))
-    (fun gate inside => fit.original_constraints gate (line_mem commands line inside))
+theorem read_correct : Solution commands fit.read := fit.calibratedBank.read_correct
 
-theorem read_pinned : (fit.read pin).val.Equiv rate.val := by
-  have actual : (MultiplicationGate.armRate fit.bank (register commands.length pin)).Equiv (RegisterRate.encode rate.val) :=
-    (calibratedProgram commands pin rate).fitted_constraints fit.model fit.projected fit.observed 0
-  exact RegisterRate.encode_injective (QProb.equiv_trans (fit.read_encoded pin) actual)
+theorem read_pinned : (fit.read pin).val.Equiv rate.val := fit.calibratedBank.read_pinned
 
 end CalibratedFit
 
@@ -512,12 +540,19 @@ private theorem calibrated_routed {pin : Fin n} {rate : BoundedRate} (values : F
   rw [register_rates]
   exact RegisterRate.encode_congr pinned
 
+/-- Exact row allocations for the calibrated circuit. These keep the
+factor bank available when the compiled menu is extended. -/
+def calibratedAllocation {pin : Fin n} {rate : BoundedRate} (values : Fin n → BoundedRate)
+    (correct : Solution commands values) (pinned : (values pin).val.Equiv rate.val) :
+    MenuAllocation (calibratedProgram commands pin rate).law :=
+  (calibratedProgram commands pin rate).allocation (factors commands values)
+    (calibrated_routed commands values correct pinned)
+
 /-- Use the very same independent factor bank for the arithmetic rows
 and the additional calibration row. -/
 def realizeCalibrated {pin : Fin n} {rate : BoundedRate} (values : Fin n → BoundedRate)
     (correct : Solution commands values) (pinned : (values pin).val.Equiv rate.val) : CalibratedFit commands pin rate :=
-  let witness := (calibratedProgram commands pin rate).allocation (factors commands values)
-    (calibrated_routed commands values correct pinned)
+  let witness := calibratedAllocation commands values correct pinned
   ⟨_, MenuNative.model _ witness, fun _ _ => rfl, MenuNative.model_fits _ witness⟩
 
 theorem read_realizeCalibrated {pin : Fin n} {rate : BoundedRate} (values : Fin n → BoundedRate)
@@ -538,15 +573,10 @@ theorem calibrated_reports_succ (pin : Fin n) (left right : BoundedRate)
     (calibratedProgram commands pin left).law.reports row.succ =
       (calibratedProgram commands pin right).law.reports row.succ := rfl
 
-/-- The extra row changes just the probability of its two reports.
-The encoded rates are strictly between zero and one, so both results
-remain supported even when the decoded input is zero or one. -/
-theorem calibratedReference_positive_iff (pin : Fin n) (left right : BoundedRate)
-    (event : Event (calibratedSignature commands).Assignment) :
-    (calibratedReference commands pin left).EventPositive event ↔
-      (calibratedReference commands pin right).EventPositive event := by
-  let l := (calibratedProgram commands pin left).law
-  let r := (calibratedProgram commands pin right).law
+/-- The two calibration reports are supported even at the endpoints. -/
+theorem calibrated_reports_support_eq (pin : Fin n) (left right : BoundedRate) :
+    ∀ row, ((calibratedProgram commands pin left).law.reports row).support =
+      ((calibratedProgram commands pin right).law.reports row).support := by
   have interior (rate : BoundedRate) : 0 < (RegisterRate.encode rate.val).num ∧
       (RegisterRate.encode rate.val).num < (RegisterRate.encode rate.val).den := by
     have bound : rate.val.num ≤ rate.val.den := by simpa [QProb.LE, QProb.one] using rate.property
@@ -558,36 +588,35 @@ theorem calibratedReference_positive_iff (pin : Fin n) (left right : BoundedRate
         rw [Nat.two_mul]
         exact Nat.add_le_add_right bound _
       _ < 16 * rate.val.den := Nat.mul_lt_mul_of_pos_right (by decide) den
-  have reports : ∀ i, (l.reports i).support = (r.reports i).support := by
-    refine Fin.cases ?_ (fun row => congrArg support (calibrated_reports_succ commands pin left right row))
-    exact RateConstant.report_support_eq _ _ _ (interior left).1 (interior left).2
-      (interior right).1 (interior right).2
-  have active : l.active = r.active := by
-    funext row
-    exact Fin.cases rfl (fun _ => rfl) row
-  have demand : l.demand = r.demand := by
-    funext row
-    exact Fin.cases rfl (fun _ => rfl) row
-  have readSame : l.referenceRead = r.referenceRead := by
-    funext context
-    unfold MenuLaw.referenceRead
-    rw [active, demand]
-  letI : DecidableEq (MenuContext (count n commands.length) (ArithmeticMenu.rowCount (gateList commands).get + 1)) :=
-    contextDecidableEq _ _
-  letI : DecidableEq (Word (count n commands.length)) := (wordWitness _).decidableEq
-  letI : DecidableEq (Fin (ArithmeticMenu.rowCount (gateList commands).get + 1) → Route (count n commands.length)) :=
-    FiniteProduct.assignmentDecidableEq _ _ (fun _ => inferInstance)
-  have tables : l.reportTable.support = r.reportTable.support :=
-    FiniteProduct.record_support_eq_of_factor_support_eq _ _ reports
-  let signsLaw := fairSigns (count n commands.length)
-  have samples : (l.context.product (l.reportTable.product signsLaw)).support =
-      (r.context.product (r.reportTable.product signsLaw)).support := by
-    have signs : signsLaw.support = signsLaw.support := rfl
-    have contexts : l.context.support = r.context.support := rfl
-    exact product_support_eq contexts (product_support_eq tables signs)
-  change (l.reference.map (MenuNative.encodeObservation _)).EventPositive event ↔
-    (r.reference.map (MenuNative.encodeObservation _)).EventPositive event
-  simp only [MenuLaw.reference, map_eventPositive_iff, readSame]
-  exact eventPositive_iff_of_support_eq samples _
+  refine Fin.cases ?_ (fun row => congrArg support (calibrated_reports_succ commands pin left right row))
+  exact RateConstant.report_support_eq _ _ _ (interior left).1 (interior left).2
+    (interior right).1 (interior right).2
+
+
+/-- Calibration changes only the quotas of the first row. Its tested
+arm and demand remain the same. -/
+theorem calibrated_active_eq (pin : Fin n) (left right : BoundedRate) :
+    (calibratedProgram commands pin left).law.active = (calibratedProgram commands pin right).law.active := by
+  funext row
+  exact Fin.cases rfl (fun _ => rfl) row
+
+theorem calibrated_demand_eq (pin : Fin n) (left right : BoundedRate) :
+    (calibratedProgram commands pin left).law.demand = (calibratedProgram commands pin right).law.demand := by
+  funext row
+  exact Fin.cases rfl (fun _ => rfl) row
+
+/-- All calibrations have the same support for the complete observed law. -/
+theorem calibratedReference_positive_iff (pin : Fin n) (left right : BoundedRate)
+    (event : Event (calibratedSignature commands).Assignment) :
+    (calibratedReference commands pin left).EventPositive event ↔
+      (calibratedReference commands pin right).EventPositive event := by
+  let l := (calibratedProgram commands pin left).law
+  let r := (calibratedProgram commands pin right).law
+  have contexts : l.context = r.context := rfl
+  change (MenuNative.reference (calibratedDefault commands) l).EventPositive event ↔
+    (MenuNative.reference (calibratedDefault commands) r).EventPositive event
+  exact MenuNative.reference_eventPositive_iff_of_support (calibratedDefault commands) l r contexts
+    (calibrated_active_eq commands pin left right) (calibrated_demand_eq commands pin left right)
+    (calibrated_reports_support_eq commands pin left right) event
 
 end Thesis.Causality.ResponseParityMeasurement.BoundedCircuit

@@ -1,5 +1,6 @@
 import Thesis.CausalTransport.ResponseParityMenuConverse
 import Thesis.Causality.ResponseParityMaskedRouting
+import Thesis.Probability.FiniteProductSupportLaw
 
 namespace Thesis.Causality.ResponseParityMeasurement
 
@@ -31,6 +32,35 @@ def MenuLaw.PassCaps {count menus : Nat} (law : MenuLaw count menus)
     (factors : Fin count → FiniteProbRecord Bool) : Prop :=
   ∀ menu arm, ((factors arm).probVal (singletonEvent (law.demand menu arm))).LE
       ((law.reports menu).probVal (fun route => !(singletonEvent (some arm) route)))
+
+/-- The complete native reference support depends on the context,
+the deterministic row readout, and each row's report support. -/
+theorem MenuNative.reference_eventPositive_iff_of_support
+    {count menus : Nat} (defaultMenu : Fin menus) (left right : MenuLaw count menus)
+    (contexts : left.context = right.context)
+    (active : left.active = right.active) (demand : left.demand = right.demand)
+    (reports : ∀ i, (left.reports i).support = (right.reports i).support)
+    (event : Event (MenuNative.signature defaultMenu count).Assignment) :
+    (MenuNative.reference defaultMenu left).EventPositive event ↔
+      (MenuNative.reference defaultMenu right).EventPositive event := by
+  have readSame : left.referenceRead = right.referenceRead := by
+    funext context
+    unfold MenuLaw.referenceRead
+    rw [active, demand]
+  letI : DecidableEq (MenuContext count menus) := contextDecidableEq _ _
+  letI : DecidableEq (Word count) := (wordWitness _).decidableEq
+  letI : DecidableEq (Fin menus → Route count) :=
+    FiniteProduct.assignmentDecidableEq _ _ (fun _ => inferInstance)
+  have tables : left.reportTable.support = right.reportTable.support :=
+    FiniteProduct.record_support_eq_of_factor_support_eq _ _ reports
+  let signs := fairSigns count
+  have samples : (left.context.product (left.reportTable.product signs)).support =
+      (right.context.product (right.reportTable.product signs)).support :=
+    product_support_eq (congrArg support contexts)
+      (product_support_eq tables (show signs.support = signs.support from rfl))
+  unfold MenuNative.reference
+  simp only [MenuLaw.reference, map_eventPositive_iff, readSame]
+  exact eventPositive_iff_of_support_eq samples _
 
 namespace MenuAssembly
 
@@ -83,17 +113,22 @@ theorem fitted_products
 /-- Honest allocations of the combined menu enforce the failure
 capacities of every source row on the original shared factor bank.
 Reordering or repeating a row cannot change these capacities. -/
-theorem source_pass_caps (allocation : MenuAllocation assembly.law) (block : Fin blocks) :
-    (assembly.source block).PassCaps allocation.factors := by
+theorem source_pass_caps_of_caps (factors : Fin count → FiniteProbRecord Bool)
+    (caps : assembly.law.PassCaps factors) (block : Fin blocks) :
+    (assembly.source block).PassCaps factors := by
   intro row arm
   obtain ⟨index, placed⟩ := assembly.covers block row
   let cap := fun place : (Σ block, Fin (assembly.width block)) =>
     let source := assembly.source place.1
-    ((allocation.factors arm).probVal (singletonEvent (source.demand place.2 arm))).LE
+    ((factors arm).probVal (singletonEvent (source.demand place.2 arm))).LE
       ((source.reports place.2).probVal (fun route => !(singletonEvent (some arm) route)))
-  have holds : cap (assembly.rowAt index) := allocation.pass_le_avoids index arm
+  have holds : cap (assembly.rowAt index) := caps index arm
   change cap ⟨block, row⟩
   exact placed ▸ holds
+
+theorem source_pass_caps (allocation : MenuAllocation assembly.law) (block : Fin blocks) :
+    (assembly.source block).PassCaps allocation.factors :=
+  assembly.source_pass_caps_of_caps allocation.factors allocation.pass_le_avoids block
 
 /-- Local routing witnesses over a common bank assemble without
 changing any factor, even at an arm used by several blocks. -/
